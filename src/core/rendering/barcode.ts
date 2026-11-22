@@ -41,19 +41,26 @@ export function renderBarcodeCanvas(el: Pick<BarcodeElement, 'barcodeData' | 'ba
     const canvas = document.createElement('canvas');
     const barHeightMm = Math.max(4, Math.round((el.height * (el.showText ? 0.65 : 0.88)) / 3.5));
 
-    bwipjs.toCanvas(canvas, {
+    const options: bwipjs.RenderOptions = {
       bcid: BCID_MAP[el.barcodeFormat],
       text: data,
       scale: 2,
       height: barHeightMm,
       includetext: el.showText,
-      textxalign: 'center',
       backgroundcolor: 'ffffff',
       barcolor: '000000',
       monochrome: true,
       paddingwidth: 2,
       paddingheight: 1,
-    });
+    };
+
+    // EAN-13 and UPC-A have built-in split-digit cutouts around the center guard bars;
+    // forcing textxalign='center' collapses digits into one string across those bars.
+    if (el.barcodeFormat !== 'EAN13' && el.barcodeFormat !== 'UPCA') {
+      options.textxalign = 'center';
+    }
+
+    bwipjs.toCanvas(canvas, options);
 
     const tooSmall = canvas.width > el.width * 2.5 || el.width < 60;
     const result: CodeRenderResult = { canvas, error: null, tooSmall };
