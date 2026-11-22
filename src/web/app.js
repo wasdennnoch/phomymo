@@ -4436,11 +4436,13 @@ function handleCanvasTouchCancel(e) {
 function addTextElement() {
   saveHistory();
   const dims = state.renderer.getSingleLabelDimensions();
+  const width = Math.min(150, dims.width);
+  const height = dims.height;
   const element = createTextElement('New Text', {
-    x: dims.width / 2 - 75,
-    y: dims.height / 2 - 20,
-    width: 150,
-    height: 40,
+    x: (dims.width - width) / 2,
+    y: 0,
+    width,
+    height,
     zone: state.activeZone,
   });
   state.elements.push(element);
