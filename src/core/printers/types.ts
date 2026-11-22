@@ -43,6 +43,9 @@ export interface PrinterDefinition {
   description: string;
   dpi: number;
   maxPrintWidthMm: number;
+  densityLevels: number;
+  defaultDensity: number;
+  densityLabels?: string[];
   rotated: boolean;
   supportsContinuous: boolean;
   tapeWidthsMm: number[] | null;
@@ -53,7 +56,7 @@ export interface PrinterDefinition {
 }
 
 export interface PrintJobOptions {
-  density: number; // 1-8
+  density: number; // 1..definition.densityLevels
   feedAfterPrint: boolean;
   leadMarginMm: number;
   trailMarginMm: number;

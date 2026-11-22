@@ -19,9 +19,7 @@ import { useDesignStore } from '@/stores/useDesignStore';
 import { useEditorStore } from '@/stores/useEditorStore';
 import { usePrinterStore } from '@/stores/usePrinterStore';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { AppPopover } from '@/components/ui/popover';
-import { AppSelect } from '@/components/ui/select';
 import { SaveDesignDialog } from '@/components/dialogs/SaveDesignDialog';
 
 export function AppHeader() {
@@ -31,8 +29,6 @@ export function AppHeader() {
 
   const elements = useDesignStore((s) => s.elements);
   const labelSize = useDesignStore((s) => s.labelSize);
-  const setLabelPreset = useDesignStore((s) => s.setLabelPreset);
-  const setCustomLabelSize = useDesignStore((s) => s.setCustomLabelSize);
 
   const ditherPreview = useEditorStore((s) => s.ditherPreview);
   const setDitherPreview = useEditorStore((s) => s.setDitherPreview);
@@ -50,26 +46,6 @@ export function AppHeader() {
   const printLabel = usePrinterStore((s) => s.printLabel);
 
   const driver = getPrinterDriver(settings.printerId);
-  const presets = driver.definition.presets;
-
-  const currentSelectValue =
-    labelSize.mode === 'custom'
-      ? 'custom'
-      : labelSize.presetId ?? (labelSize.autoWidth ? 'continuous' : presets[0].id);
-
-  const sizeOptions = [
-    ...presets.map((p) => ({ value: p.id, label: p.label })),
-    { value: 'custom', label: 'Custom size…' },
-  ];
-
-  const handleSizeChange = (value: string) => {
-    if (value === 'custom') {
-      setCustomLabelSize(labelSize.widthMm, labelSize.heightMm);
-      return;
-    }
-    const preset = presets.find((p) => p.id === value);
-    if (preset) setLabelPreset(preset);
-  };
 
   const handleConnect = async (showAllDevices = false) => {
     try {
@@ -83,15 +59,16 @@ export function AppHeader() {
   };
 
   const handlePrint = async () => {
-    if (!connected) {
-      toast.error('Connect to your Phomemo printer first');
-      return;
-    }
     if (elements.length === 0) {
       toast.error('Add an element to the label before printing');
       return;
     }
     try {
+      if (!usePrinterStore.getState().connected) {
+        const ok = await connect();
+        if (!ok) return;
+        toast.success(`Connected to ${usePrinterStore.getState().deviceName}`);
+      }
       await printLabel(elements, labelSize);
       toast.success('Label printed');
     } catch (err) {
@@ -100,20 +77,22 @@ export function AppHeader() {
   };
 
   return (
-    <header className="flex items-center gap-2 border-b border-neutral-200 bg-white px-2.5 sm:px-4 h-12 shrink-0">
+    <header className="flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-2.5 sm:px-4 h-12 shrink-0">
       {/* Brand & Navigation */}
       <div className="flex items-center gap-1 shrink-0">
         <Link
           to="/"
+          aria-label="Phomymo Editor"
           className="flex items-center gap-1.5 rounded-md px-1.5 py-1 font-semibold text-sm text-neutral-900 hover:bg-neutral-100"
         >
           <Tag className="h-4 w-4" />
           <span className="hidden sm:inline">Phomymo</span>
         </Link>
 
-        <nav className="flex items-center gap-0.5 ml-1" aria-label="Primary">
+        <nav className="flex items-center gap-0.5 ml-0.5" aria-label="Primary">
           <Link
             to="/designs"
+            aria-label="Designs"
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
               pathname === '/designs'
                 ? 'bg-neutral-900 text-white'
@@ -125,6 +104,7 @@ export function AppHeader() {
           </Link>
           <Link
             to="/settings"
+            aria-label="Settings"
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
               pathname === '/settings'
                 ? 'bg-neutral-900 text-white'
@@ -137,77 +117,37 @@ export function AppHeader() {
         </nav>
       </div>
 
-      {/* Label Size Selector (Editor route) */}
-      {isEditor && (
-        <div className="flex items-center gap-1.5 min-w-0">
-          <div className="w-36 sm:w-44">
-            <AppSelect
-              id="label-size-select"
-              ariaLabel="Label size"
-              value={currentSelectValue}
-              options={sizeOptions}
-              onValueChange={handleSizeChange}
-            />
-          </div>
-
-          {labelSize.mode === 'custom' && (
-            <div className="hidden sm:flex items-center gap-1">
-              <Input
-                aria-label="Custom width in mm"
-                type="number"
-                min={10}
-                max={500}
-                value={labelSize.widthMm}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (Number.isFinite(val) && val >= 10) setCustomLabelSize(val, labelSize.heightMm);
-                }}
-                className="w-16 h-8 text-xs px-2"
-              />
-              <span className="text-xs text-neutral-400">×</span>
-              <Input
-                aria-label="Custom height in mm"
-                type="number"
-                min={10}
-                max={200}
-                value={labelSize.heightMm}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (Number.isFinite(val) && val >= 10) setCustomLabelSize(labelSize.widthMm, val);
-                }}
-                className="w-16 h-8 text-xs px-2"
-              />
-            </div>
-          )}
-
-          <Button
-            variant="outline"
-            size="sm"
-            active={ditherPreview}
-            data-testid="dither-preview-btn"
-            title="Toggle 1-bit thermal print preview"
-            onClick={() => setDitherPreview(!ditherPreview)}
-            className="px-2"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Preview</span>
-          </Button>
-        </div>
-      )}
-
-      {/* Right actions: Save, BLE status, Print */}
-      <div className="ml-auto flex items-center gap-1.5 shrink-0">
+      {/* Right actions: Preview, Save, BLE status, Print */}
+      <div className="flex items-center gap-1.5 shrink-0">
         {isEditor && (
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="save-btn"
-            title="Save or export label"
-            onClick={() => setSaveOpen(true)}
-          >
-            <Save className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Save</span>
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              active={ditherPreview}
+              data-testid="dither-preview-btn"
+              aria-label="Toggle 1-bit print preview"
+              title="Toggle 1-bit thermal print preview"
+              onClick={() => setDitherPreview(!ditherPreview)}
+              className="px-2"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Preview</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="save-btn"
+              aria-label="Save or export label"
+              title="Save or export label"
+              onClick={() => setSaveOpen(true)}
+              className="px-2 sm:px-2.5"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Save</span>
+            </Button>
+          </>
         )}
 
         <AppPopover
@@ -336,11 +276,11 @@ export function AppHeader() {
           variant="default"
           size="sm"
           data-testid="print-btn"
-          disabled={printing}
+          disabled={printing || connecting}
           onClick={() => void handlePrint()}
         >
           <Printer className="h-3.5 w-3.5" />
-          <span>{printing ? `${printProgress}%` : 'Print'}</span>
+          <span>{connecting ? 'Pairing…' : printing ? `${printProgress}%` : 'Print'}</span>
         </Button>
       </div>
 

@@ -25,7 +25,7 @@ export function getPrinterTransport(): PrinterTransport {
 
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   printerId: getDefaultPrinter().definition.id,
-  density: 6,
+  density: getDefaultPrinter().definition.defaultDensity,
   copies: 1,
   feedAfterPrint: true,
   leadMarginMm: 0,
@@ -181,18 +181,17 @@ export const usePrinterStore = create<PrinterState>()(
       name: 'phomymo-print-settings-v2',
       partialize: (state) => ({ settings: state.settings }),
       merge: (persisted, current) => {
-        const raw = (persisted as { settings?: Record<string, unknown> } | undefined)?.settings;
-        if (!raw || typeof raw !== 'object') return current;
-
-        // Migrate legacy dot-based `feed` setting to mm-based `trailMarginMm`
-        const migrated: Record<string, unknown> = { ...raw };
-        if (typeof raw.feed === 'number' && typeof raw.trailMarginMm !== 'number') {
-          migrated.trailMarginMm = Math.max(0, Math.min(50, Math.round(raw.feed / PX_PER_MM)));
-        }
-
-        const parsed = v.safeParse(PrintSettingsSchema, migrated);
+        const candidate = (persisted as { settings?: unknown } | undefined)?.settings;
+        const parsed = v.safeParse(PrintSettingsSchema, candidate);
         if (!parsed.success) return current;
-        return { ...current, settings: parsed.output };
+        const maxDensity = getPrinterDriver(parsed.output.printerId).definition.densityLevels;
+        return {
+          ...current,
+          settings: {
+            ...parsed.output,
+            density: Math.min(maxDensity, Math.max(1, parsed.output.density)),
+          },
+        };
       },
     }
   )

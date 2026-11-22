@@ -26,8 +26,8 @@ function createMockTransport() {
 }
 
 describe('P12 driver & printer registry', () => {
-  it('maps UI density 1-8 to P12 levels 1-4', () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 8].map(p12DensityLevel)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+  it('clamps density directly to P12 levels 1-4', () => {
+    expect([1, 2, 3, 4].map(p12DensityLevel)).toEqual([1, 2, 3, 4]);
     expect(p12DensityLevel(0)).toBe(1);
     expect(p12DensityLevel(99)).toBe(4);
   });
@@ -57,7 +57,7 @@ describe('P12 driver & printer registry', () => {
     const progressValues: number[] = [];
 
     await p12Driver.print(transport, raster, {
-      density: 6,
+      density: 3,
       feedAfterPrint: true,
       leadMarginMm: 0,
       trailMarginMm: 0,
@@ -69,7 +69,7 @@ describe('P12 driver & printer registry', () => {
     for (let i = 0; i < P12_CMD.INIT_SEQUENCE.length; i++) {
       expect(Array.from(sent[i])).toEqual(Array.from(P12_CMD.INIT_SEQUENCE[i]));
     }
-    // Density command: density 6 -> level 3
+    // Density command: level 3
     expect(Array.from(sent[6])).toEqual([0x1f, 0x11, 0x02, 3]);
     // Header: ESC @ GS v 0 \0, rotated widthBytes=1 (8px), rows=96
     expect(Array.from(sent[7])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 96, 0]);

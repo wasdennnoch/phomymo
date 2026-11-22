@@ -1,6 +1,5 @@
 import { Bluetooth, FlaskConical, Printer, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
-import { p12DensityLevel } from '@/core/printers/p12Driver';
 import { listPrinterDefinitions, getPrinterDriver } from '@/core/printers/registry';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { usePrinterStore } from '@/stores/usePrinterStore';
@@ -9,13 +8,6 @@ import { Input, Label } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/select';
 import { AppSlider } from '@/components/ui/slider';
 import { AppSwitch } from '@/components/ui/switch';
-
-const P12_DENSITY_LABELS: Record<number, string> = {
-  1: 'Level 1/4 · Light',
-  2: 'Level 2/4 · Medium',
-  3: 'Level 3/4 · Dark',
-  4: 'Level 4/4 · Very Dark',
-};
 
 const MARGIN_PRESETS_MM = [0, 2, 4, 6, 10] as const;
 
@@ -32,18 +24,46 @@ export function SettingsPage() {
   const disconnect = usePrinterStore((s) => s.disconnect);
   const printDensityTest = usePrinterStore((s) => s.printDensityTest);
 
+  const labelSize = useDesignStore((s) => s.labelSize);
   const setLabelPreset = useDesignStore((s) => s.setLabelPreset);
+  const setCustomLabelSize = useDesignStore((s) => s.setCustomLabelSize);
   const constrainToBounds = useDesignStore((s) => s.constrainToBounds);
   const setConstrainToBounds = useDesignStore((s) => s.setConstrainToBounds);
 
   const definitions = listPrinterDefinitions();
   const activeDriver = getPrinterDriver(settings.printerId);
   const activeDef = activeDriver.definition;
-  const p12Level = p12DensityLevel(settings.density);
+  const presets = activeDef.presets;
+
+  const maxDensity = activeDef.densityLevels;
+  const clampedDensity = Math.min(maxDensity, Math.max(1, settings.density));
+  const densityLabel = activeDef.densityLabels?.[clampedDensity - 1];
+
+  const currentSizeValue =
+    labelSize.mode === 'custom'
+      ? 'custom'
+      : labelSize.presetId ?? (labelSize.autoWidth ? 'continuous' : presets[0].id);
+
+  const sizeOptions = [
+    ...presets.map((p) => ({ value: p.id, label: p.label })),
+    { value: 'custom', label: 'Custom size…' },
+  ];
+
+  const handleSizeChange = (value: string) => {
+    if (value === 'custom') {
+      setCustomLabelSize(labelSize.widthMm, labelSize.heightMm);
+      return;
+    }
+    const preset = presets.find((p) => p.id === value);
+    if (preset) setLabelPreset(preset);
+  };
 
   const handlePrinterChange = (printerId: string) => {
-    updateSettings({ printerId });
     const nextDef = getPrinterDriver(printerId).definition;
+    updateSettings({
+      printerId,
+      density: Math.min(nextDef.densityLevels, Math.max(1, nextDef.defaultDensity)),
+    });
     const defaultPreset =
       nextDef.presets.find((p) => p.id === nextDef.defaultPresetId) ?? nextDef.presets[0];
     if (defaultPreset) {
@@ -59,7 +79,9 @@ export function SettingsPage() {
         if (!ok) return;
       }
       await printDensityTest();
-      toast.success('Density test complete — compare strips 1 (light) to 4 (dark)');
+      toast.success(
+        `Density test complete — compare strips 1 (light) to ${maxDensity} (dark)`
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Density test failed');
     }
@@ -69,58 +91,106 @@ export function SettingsPage() {
     <div className="flex-1 overflow-y-auto p-4 sm:p-6">
       <div className="mx-auto max-w-xl space-y-5">
         <div>
-          <h1 className="text-lg font-semibold text-neutral-900">Print Settings</h1>
+          <h1 className="text-lg font-semibold text-neutral-900">Settings</h1>
           <p className="text-xs text-neutral-500">
-            Configure your Phomemo thermal printer and editor behavior. Settings save automatically.
+            Configure your printer, tape/label size, and editor behavior. Changes save automatically.
           </p>
         </div>
 
         <section className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
             <Printer className="h-4 w-4" />
-            <span>Printer Profile</span>
+            <span>Printer & Label</span>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="settings-printer">Printer Model</Label>
-            <AppSelect
-              id="settings-printer"
-              ariaLabel="Printer model"
-              value={settings.printerId}
-              options={definitions.map((d) => ({ value: d.id, label: d.name }))}
-              onValueChange={handlePrinterChange}
-            />
-            <p className="text-[11px] text-neutral-500">{activeDef.description}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="settings-printer">Printer Model</Label>
+              <AppSelect
+                id="settings-printer"
+                ariaLabel="Printer model"
+                value={settings.printerId}
+                options={definitions.map((d) => ({ value: d.id, label: d.name }))}
+                onValueChange={handlePrinterChange}
+              />
+              <p className="text-[11px] text-neutral-500">{activeDef.description}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="label-size-select">Label / Tape Size</Label>
+              <AppSelect
+                id="label-size-select"
+                ariaLabel="Label size"
+                value={currentSizeValue}
+                options={sizeOptions}
+                onValueChange={handleSizeChange}
+              />
+              <p className="text-[11px] text-neutral-500">
+                {labelSize.autoWidth
+                  ? 'Automatically resizes tape length to fit your design.'
+                  : `${labelSize.widthMm} × ${labelSize.heightMm} mm fixed label.`}
+              </p>
+            </div>
           </div>
 
-          <div className="space-y-2">
+          {labelSize.mode === 'custom' && (
+            <div className="grid grid-cols-2 gap-3 rounded-lg bg-neutral-50 p-3">
+              <div className="space-y-1">
+                <Label htmlFor="custom-width-mm">Custom Width (mm)</Label>
+                <Input
+                  id="custom-width-mm"
+                  type="number"
+                  min={10}
+                  max={500}
+                  value={labelSize.widthMm}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val) && val >= 10) setCustomLabelSize(val, labelSize.heightMm);
+                  }}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="custom-height-mm">Custom Height (mm)</Label>
+                <Input
+                  id="custom-height-mm"
+                  type="number"
+                  min={10}
+                  max={200}
+                  value={labelSize.heightMm}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val) && val >= 10) setCustomLabelSize(labelSize.widthMm, val);
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="border-t border-neutral-100 pt-3 space-y-2">
             <div className="flex items-center justify-between">
               <Label>Print Density</Label>
               <span
                 data-testid="density-value"
                 className="text-xs font-medium text-neutral-900 tabular-nums"
               >
-                {settings.density} / 8
-                {settings.printerId === 'p12' && (
+                {clampedDensity} / {maxDensity}
+                {densityLabel && (
                   <span className="ml-1.5 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">
-                    {P12_DENSITY_LABELS[p12Level]}
+                    {densityLabel}
                   </span>
                 )}
               </span>
             </div>
             <AppSlider
               ariaLabel="Print density"
-              value={settings.density}
+              value={clampedDensity}
               min={1}
-              max={8}
+              max={maxDensity}
               step={1}
               onValueChange={(val) => updateSettings({ density: val })}
             />
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] text-neutral-500">
-                Sent to the P12 via <code className="font-mono">1F 11 02</code>.
-              </p>
-              {activeDriver.printDensityTest && (
+            {activeDriver.printDensityTest && (
+              <div className="flex justify-end">
                 <Button
                   variant="outline"
                   size="sm"
@@ -131,8 +201,8 @@ export function SettingsPage() {
                   <FlaskConical className="h-3.5 w-3.5" />
                   {printing ? `Testing ${printProgress}%…` : 'Print Density Test'}
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           <div className="border-t border-neutral-100 pt-3 space-y-3">
@@ -140,7 +210,7 @@ export function SettingsPage() {
               <div>
                 <Label htmlFor="settings-feed-after-print">Feed after print</Label>
                 <p className="text-[11px] text-neutral-500">
-                  Advance tape past the cutter after each label finishes printing.
+                  Ejects the finished label past the cutter blade. Turn off only when chaining multiple prints on one strip.
                 </p>
               </div>
               <AppSwitch

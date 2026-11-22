@@ -34,11 +34,10 @@ export const P12_CMD = {
 } as const;
 
 /**
- * Map UI density (1-8) to the P12's four density levels (1-4):
- * 1-2 -> 1 (light), 3-4 -> 2, 5-6 -> 3, 7-8 -> 4 (very dark)
+ * Clamp density to the P12's four hardware levels (1 = light ... 4 = very dark).
  */
 export function p12DensityLevel(density: number): number {
-  return Math.min(4, Math.max(1, Math.ceil(density / 2)));
+  return Math.min(4, Math.max(1, Math.round(density)));
 }
 
 /**
@@ -165,6 +164,9 @@ export const p12PrinterDefinition: PrinterDefinition = {
   description: '12mm continuous tape label maker (203 DPI)',
   dpi: 203,
   maxPrintWidthMm: 12,
+  densityLevels: 4,
+  defaultDensity: 3,
+  densityLabels: ['Light', 'Medium', 'Dark', 'Very Dark'],
   rotated: true,
   supportsContinuous: true,
   tapeWidthsMm: [12],
