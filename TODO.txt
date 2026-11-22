@@ -2,6 +2,7 @@ TODO
 ====
 
 [ ] Containerization: Add Dockerfile and .dockerignore (skipped for now - Docker not yet set up on this machine)
+[ ] Add additional Phomemo printer drivers (D-series, M-series, TSPL) via `src/core/printers/registry.ts` as needed
 [x] Integrate P12 print density fix from upstream PR #53
 [x] Enable text auto-fit by default
 [x] Default new text box height to match label height
@@ -11,4 +12,5 @@ TODO
 [x] Auto-snap when resizing elements (to label edges/center and adjacent elements)
 [x] Add canvas panning & fix mobile two-finger pinch-zoom / zoom toward pointer
 [x] Add "Continuous" auto-width mode in Label Size dropdown (persisted) that auto-resizes label width to content
-[x] Run Playwright tests (desktop + mobile) to verify all fixes
+[x] Fresh-slate React 19 + TypeScript + Vite + Tailwind v4 + Base UI + react-konva + Zustand/Zundo + TanStack Router + Valibot + Offline PWA rewrite
+[x] Run Vitest (jsdom unit + component) and Playwright (desktop + mobile browser) tests

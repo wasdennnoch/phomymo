@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { LabelCanvas } from '@/components/canvas/LabelCanvas';
 import { ElementInspector } from '@/components/inspector/ElementInspector';
 import {
@@ -10,7 +10,27 @@ import { BottomSheet } from '@/components/ui/dialog';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { useEditorStore } from '@/stores/useEditorStore';
 
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 768px)').matches
+      : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return isDesktop;
+}
+
 export function EditorPage() {
+  const isDesktop = useIsDesktop();
   const { inputRef, openPicker, onFileChange } = useImageUploadInput();
 
   const selectedIds = useEditorStore((s) => s.selectedIds);
@@ -107,27 +127,31 @@ export function EditorPage() {
         <LabelCanvas />
 
         {/* Desktop Properties Sidebar */}
-        <aside
-          aria-label="Element properties"
-          className="hidden md:flex w-72 shrink-0 flex-col border-l border-neutral-200 bg-white overflow-y-auto p-3.5"
-        >
-          <div className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-3">
-            Properties
-          </div>
-          <ElementInspector />
-        </aside>
+        {isDesktop && (
+          <aside
+            aria-label="Element properties"
+            className="flex w-72 shrink-0 flex-col border-l border-neutral-200 bg-white overflow-y-auto p-3.5"
+          >
+            <div className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-3">
+              Properties
+            </div>
+            <ElementInspector />
+          </aside>
+        )}
       </div>
 
       <MobileBottomBar onOpenImagePicker={openPicker} />
 
       {/* Mobile Properties Bottom Sheet (Base UI Dialog) */}
-      <BottomSheet
-        open={mobileInspectorOpen && selectedIds.length > 0}
-        onOpenChange={setMobileInspectorOpen}
-        title="Element Properties"
-      >
-        <ElementInspector />
-      </BottomSheet>
+      {!isDesktop && (
+        <BottomSheet
+          open={mobileInspectorOpen && selectedIds.length > 0}
+          onOpenChange={setMobileInspectorOpen}
+          title="Element Properties"
+        >
+          <ElementInspector />
+        </BottomSheet>
+      )}
     </div>
   );
 }
