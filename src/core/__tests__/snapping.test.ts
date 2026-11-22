@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LabelElement } from '../schemas/label';
 import {
   calculateAutoWidthMm,
+  clampElementToBounds,
   detectMoveSnap,
   detectResizeSnap,
   getElementBounds,
@@ -107,5 +108,60 @@ describe('geometry and snapping', () => {
     expect(b.height).toBeCloseTo(100, 5);
     expect(b.centerX).toBeCloseTo(50, 5);
     expect(b.centerY).toBeCloseTo(10, 5);
+  });
+
+  it('clamps unrotated elements inside label bounds while allowing rightward continuous expansion and rotated corners', () => {
+    // Unrotated in continuous mode: left/top/bottom clamped, right unrestricted
+    const cont = clampElementToBounds({
+      x: -20,
+      y: 50,
+      width: 100,
+      height: 60,
+      rotation: 0,
+      labelWidth: 320,
+      labelHeight: 96,
+      autoWidth: true,
+    });
+    expect(cont.x).toBe(0);
+    expect(cont.y).toBe(36);
+
+    const contRight = clampElementToBounds({
+      x: 500,
+      y: 0,
+      width: 100,
+      height: 96,
+      rotation: 0,
+      labelWidth: 320,
+      labelHeight: 96,
+      autoWidth: true,
+    });
+    expect(contRight.x).toBe(500);
+
+    // Unrotated in fixed mode: right clamped to labelWidth
+    const fixed = clampElementToBounds({
+      x: 280,
+      y: -10,
+      width: 100,
+      height: 40,
+      rotation: 0,
+      labelWidth: 320,
+      labelHeight: 96,
+      autoWidth: false,
+    });
+    expect(fixed.x).toBe(220);
+    expect(fixed.y).toBe(0);
+
+    // Rotated element: center clamped inside label, allowing corners to extend past top/bottom
+    const rotated = clampElementToBounds({
+      x: 50,
+      y: -10,
+      width: 100,
+      height: 96,
+      rotation: 15,
+      labelWidth: 320,
+      labelHeight: 96,
+      autoWidth: false,
+    });
+    expect(rotated.y).toBe(-10); // centerY = 38 is inside [0, 96], so corner poke-out is preserved
   });
 });

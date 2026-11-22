@@ -335,3 +335,60 @@ export function detectResizeSnap(input: ResizeSnapInput): {
 
   return { x: left, y: top, width, height, guides };
 }
+
+export interface ClampBoundsInput {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+  labelWidth: number;
+  labelHeight: number;
+  autoWidth: boolean;
+  minWidth?: number;
+  minHeight?: number;
+}
+
+/**
+ * Clamp element geometry inside the label area.
+ * - Unrotated elements stay within [0, labelHeight] vertically and >= 0 horizontally
+ *   (right edge is unrestricted up to maxWidthMm in Continuous auto-width mode).
+ * - Rotated elements clamp their center point so empty bounding-box corners can
+ *   intentionally extend past edges during rotation.
+ */
+export function clampElementToBounds(input: ClampBoundsInput): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const maxContinuousPx = LABEL_LIMITS.maxWidthMm * PX_PER_MM;
+  const rotation = (((input.rotation ?? 0) % 360) + 360) % 360;
+  const isRotated = rotation >= 0.5 && rotation <= 359.5;
+
+  if (isRotated) {
+    let cx = input.x + input.width / 2;
+    let cy = input.y + input.height / 2;
+    const maxCx = input.autoWidth ? maxContinuousPx : input.labelWidth;
+    cx = Math.max(0, Math.min(maxCx, cx));
+    cy = Math.max(0, Math.min(input.labelHeight, cy));
+    return {
+      x: cx - input.width / 2,
+      y: cy - input.height / 2,
+      width: input.width,
+      height: input.height,
+    };
+  }
+
+  const maxW = input.autoWidth ? maxContinuousPx : input.labelWidth;
+  const minW = Math.min(input.minWidth ?? 1, maxW);
+  const minH = Math.min(input.minHeight ?? 1, input.labelHeight);
+
+  const width = Math.max(minW, Math.min(maxW, input.width));
+  const height = Math.max(minH, Math.min(input.labelHeight, input.height));
+
+  const x = Math.max(0, Math.min(Math.max(0, maxW - width), input.x));
+  const y = Math.max(0, Math.min(Math.max(0, input.labelHeight - height), input.y));
+
+  return { x, y, width, height };
+}

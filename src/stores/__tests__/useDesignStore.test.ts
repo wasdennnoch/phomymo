@@ -92,4 +92,16 @@ describe('useDesignStore', () => {
     useDesignStore.getState().reorderElement(c, 'back');
     expect(useDesignStore.getState().elements.map((e) => e.id)).toEqual([c, b, a]);
   });
+
+  it('defaults QR code URL to https://example.com and clamps elements to label bounds by default', () => {
+    const qrId = useDesignStore.getState().addQr();
+    const qr = useDesignStore.getState().elements[0];
+    expect(qr.type === 'qr' && qr.qrData).toBe('https://example.com');
+
+    // Attempt to move past left and bottom edges -> clamped to bounds
+    useDesignStore.getState().updateElement(qrId, { x: -30, y: 50 });
+    const clamped = useDesignStore.getState().elements[0];
+    expect(clamped.x).toBe(0);
+    expect(clamped.y).toBe(96 - clamped.height);
+  });
 });

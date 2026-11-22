@@ -12,11 +12,13 @@ import {
 } from 'react-konva';
 import {
   ELEMENT_MIN_SIZES,
+  LABEL_LIMITS,
   PX_PER_MM,
   type LabelElement,
   type TextElement,
 } from '@/core/schemas/label';
 import {
+  clampElementToBounds,
   detectMoveSnap,
   detectResizeSnap,
   type ResizeHandle,
@@ -87,6 +89,7 @@ export function LabelCanvas() {
 
   const elements = useDesignStore((s) => s.elements);
   const labelSize = useDesignStore((s) => s.labelSize);
+  const constrainToBounds = useDesignStore((s) => s.constrainToBounds);
   const updateElement = useDesignStore((s) => s.updateElement);
 
   const selectedIds = useEditorStore((s) => s.selectedIds);
@@ -469,11 +472,28 @@ export function LabelCanvas() {
         autoWidth: labelSize.autoWidth,
       });
 
-      node.x(snapped.x + el.width / 2);
-      node.y(snapped.y + el.height / 2);
+      let finalX = snapped.x;
+      let finalY = snapped.y;
+      if (constrainToBounds) {
+        const clamped = clampElementToBounds({
+          x: finalX,
+          y: finalY,
+          width: el.width,
+          height: el.height,
+          rotation: el.rotation,
+          labelWidth,
+          labelHeight,
+          autoWidth: labelSize.autoWidth,
+        });
+        finalX = clamped.x;
+        finalY = clamped.y;
+      }
+
+      node.x(finalX + el.width / 2);
+      node.y(finalY + el.height / 2);
       setAlignmentGuides(snapped.guides);
     },
-    [elements, labelWidth, labelHeight, labelSize.autoWidth, setAlignmentGuides]
+    [elements, labelWidth, labelHeight, labelSize.autoWidth, constrainToBounds, setAlignmentGuides]
   );
 
   const handleElementDragEnd = useCallback(
@@ -571,6 +591,36 @@ export function LabelCanvas() {
         setAlignmentGuides([]);
       }
 
+      if (constrainToBounds && isAxisAligned) {
+        const maxRight = labelSize.autoWidth ? LABEL_LIMITS.maxWidthMm * PX_PER_MM : labelWidth;
+        let left = nextX;
+        let right = nextX + nextW;
+        let top = nextY;
+        let bottom = nextY + nextH;
+
+        if (left < 0) {
+          left = 0;
+          right = Math.max(minSize.width, right);
+        }
+        if (right > maxRight) {
+          right = maxRight;
+          left = Math.min(left, Math.max(0, right - minSize.width));
+        }
+        if (top < 0) {
+          top = 0;
+          bottom = Math.max(minSize.height, bottom);
+        }
+        if (bottom > labelHeight) {
+          bottom = labelHeight;
+          top = Math.min(top, Math.max(0, bottom - minSize.height));
+        }
+
+        nextX = left;
+        nextY = top;
+        nextW = Math.max(minSize.width, right - left);
+        nextH = Math.max(minSize.height, bottom - top);
+      }
+
       // Reset scale to 1 immediately so text auto-fit and shapes redraw crisply with zero stretch.
       node.scaleX(1);
       node.scaleY(1);
@@ -591,7 +641,7 @@ export function LabelCanvas() {
       liveOverridesRef.current = { ...liveOverridesRef.current, [el.id]: nextOverride };
       setLiveOverrides(liveOverridesRef.current);
     },
-    [elements, labelWidth, labelHeight, labelSize.autoWidth, setAlignmentGuides]
+    [elements, labelWidth, labelHeight, labelSize.autoWidth, constrainToBounds, setAlignmentGuides]
   );
 
   const handleElementTransformEnd = useCallback(

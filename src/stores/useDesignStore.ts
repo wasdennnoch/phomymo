@@ -4,6 +4,7 @@ import { temporal } from 'zundo';
 import * as v from 'valibot';
 import {
   AVAILABLE_FONTS,
+  ELEMENT_MIN_SIZES,
   LABEL_LIMITS,
   LabelSizeSchema,
   PX_PER_MM,
@@ -18,7 +19,11 @@ import {
 } from '@/core/schemas/label';
 import { getDefaultPrinter } from '@/core/printers/registry';
 import type { LabelPreset } from '@/core/printers/types';
-import { calculateAutoWidthMm, getNextElementX } from '@/core/geometry/snapping';
+import {
+  calculateAutoWidthMm,
+  clampElementToBounds,
+  getNextElementX,
+} from '@/core/geometry/snapping';
 
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -56,6 +61,7 @@ export interface DesignState {
   elements: LabelElement[];
   labelSize: LabelSize;
   currentDesignName: string;
+  constrainToBounds: boolean;
 
   addText: (overrides?: Partial<Omit<TextElement, 'id' | 'type'>>) => string;
   addShape: (shapeType?: ShapeType, overrides?: Partial<Omit<ShapeElement, 'id' | 'type' | 'shapeType'>>) => string;
@@ -71,9 +77,32 @@ export interface DesignState {
 
   setLabelPreset: (preset: LabelPreset) => void;
   setCustomLabelSize: (widthMm: number, heightMm: number) => void;
+  setConstrainToBounds: (enabled: boolean) => void;
   loadDesign: (name: string, labelSize: LabelSize, elements: LabelElement[]) => void;
   clearDesign: () => void;
   setDesignName: (name: string) => void;
+}
+
+function maybeClampElement(
+  el: LabelElement,
+  labelSize: LabelSize,
+  constrainToBounds: boolean
+): LabelElement {
+  if (!constrainToBounds) return el;
+  const minSize = ELEMENT_MIN_SIZES[el.type];
+  const clamped = clampElementToBounds({
+    x: el.x,
+    y: el.y,
+    width: el.width,
+    height: el.height,
+    rotation: el.rotation,
+    labelWidth: labelSize.widthMm * PX_PER_MM,
+    labelHeight: labelSize.heightMm * PX_PER_MM,
+    autoWidth: labelSize.autoWidth,
+    minWidth: minSize.width,
+    minHeight: minSize.height,
+  });
+  return { ...el, ...clamped } as LabelElement;
 }
 
 export const useDesignStore = create<DesignState>()(
@@ -83,6 +112,7 @@ export const useDesignStore = create<DesignState>()(
         elements: [],
         labelSize: getDefaultLabelSize(),
         currentDesignName: 'Untitled Label',
+        constrainToBounds: true,
 
         addText: (overrides) => {
           const { elements, labelSize } = get();
@@ -198,7 +228,7 @@ export const useDesignStore = create<DesignState>()(
             width: side,
             height: side,
             rotation: 0,
-            qrData: 'https://phomymo.app',
+            qrData: 'https://example.com',
             errorCorrection: 'M',
             ...overrides,
           };
@@ -245,12 +275,15 @@ export const useDesignStore = create<DesignState>()(
         },
 
         updateElement: (id, patch) => {
-          const { elements, labelSize } = get();
+          const { elements, labelSize, constrainToBounds } = get();
           let changed = false;
+          const hasGeomPatch =
+            'x' in patch || 'y' in patch || 'width' in patch || 'height' in patch;
           const nextElements = elements.map((el) => {
             if (el.id !== id) return el;
             changed = true;
-            return { ...el, ...patch } as LabelElement;
+            const merged = { ...el, ...patch } as LabelElement;
+            return hasGeomPatch ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
           });
           if (!changed) return;
           set({
@@ -260,10 +293,14 @@ export const useDesignStore = create<DesignState>()(
         },
 
         updateElements: (patches) => {
-          const { elements, labelSize } = get();
+          const { elements, labelSize, constrainToBounds } = get();
           const nextElements = elements.map((el) => {
             const patch = patches[el.id];
-            return patch ? ({ ...el, ...patch } as LabelElement) : el;
+            if (!patch) return el;
+            const merged = { ...el, ...patch } as LabelElement;
+            const hasGeomPatch =
+              'x' in patch || 'y' in patch || 'width' in patch || 'height' in patch;
+            return hasGeomPatch ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
           });
           set({
             elements: nextElements,
@@ -352,6 +389,8 @@ export const useDesignStore = create<DesignState>()(
           });
         },
 
+        setConstrainToBounds: (constrainToBounds) => set({ constrainToBounds }),
+
         loadDesign: (name, labelSize, elements) => {
           set({
             currentDesignName: name,
@@ -381,13 +420,21 @@ export const useDesignStore = create<DesignState>()(
     ),
     {
       name: 'phomymo-label-size-v2',
-      partialize: (state) => ({ labelSize: state.labelSize }),
+      partialize: (state) => ({
+        labelSize: state.labelSize,
+        constrainToBounds: state.constrainToBounds,
+      }),
       merge: (persisted, current) => {
-        const candidate = (persisted as { labelSize?: unknown } | undefined)?.labelSize;
-        const parsed = v.safeParse(LabelSizeSchema, candidate);
-        if (!parsed.success) return current;
+        const raw = persisted as { labelSize?: unknown; constrainToBounds?: unknown } | undefined;
+        const parsed = v.safeParse(LabelSizeSchema, raw?.labelSize);
+        const constrainToBounds =
+          typeof raw?.constrainToBounds === 'boolean'
+            ? raw.constrainToBounds
+            : current.constrainToBounds;
+        if (!parsed.success) return { ...current, constrainToBounds };
         return {
           ...current,
+          constrainToBounds,
           labelSize: syncAutoWidth(current.elements, parsed.output),
         };
       },
