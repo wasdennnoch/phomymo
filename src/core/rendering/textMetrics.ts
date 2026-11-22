@@ -159,6 +159,66 @@ export function calculateAutoScaleFontSize(
 }
 
 /**
+ * Compute the snug width needed to fit a text element's content without wasted horizontal space.
+ * When autoScale is enabled, picks the largest font size that fits boxHeight first (wrapping
+ * only on explicit newlines), then measures the resulting text width.
+ */
+export function calculateAutoTextWidth(
+  ctx: CanvasRenderingContext2D,
+  el: Pick<
+    TextElement,
+    'text' | 'fontSize' | 'fontStyle' | 'fontWeight' | 'fontFamily' | 'autoScale'
+  >,
+  boxHeight: number,
+  minWidth = 32
+): number {
+  const lines = el.text.split('\n');
+  const hasContent = el.text.trim().length > 0;
+  if (!hasContent) {
+    return Math.max(minWidth, 48);
+  }
+
+  let fontSize = el.fontSize;
+  if (el.autoScale) {
+    const availableHeight = Math.max(1, boxHeight);
+    let low = 6;
+    let high = Math.max(200, Math.ceil(availableHeight * 2));
+    let best = low;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      ctx.font = buildFontString(el, mid);
+      const metrics = measureTextBlock(ctx, lines, mid);
+      if (metrics.height <= availableHeight) {
+        best = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    fontSize = best;
+  }
+
+  ctx.font = buildFontString(el, fontSize);
+  const metrics = measureTextBlock(ctx, lines, fontSize);
+  return Math.max(minWidth, Math.ceil(metrics.width + TEXT_HORIZONTAL_PADDING + 2));
+}
+
+let sharedTextMeasureCtx: CanvasRenderingContext2D | null = null;
+let didInitTextMeasureCtx = false;
+export function getTextMeasureContext(): CanvasRenderingContext2D | null {
+  if (didInitTextMeasureCtx) return sharedTextMeasureCtx;
+  didInitTextMeasureCtx = true;
+  if (typeof document === 'undefined') return null;
+  try {
+    const canvas = document.createElement('canvas');
+    sharedTextMeasureCtx = canvas.getContext('2d');
+  } catch {
+    return null;
+  }
+  return sharedTextMeasureCtx;
+}
+
+/**
  * Shared text renderer used by both the interactive Konva canvas and the 203 DPI
  * thermal print rasterizer so preview and printed output match pixel-for-pixel.
  */

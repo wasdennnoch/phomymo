@@ -50,6 +50,7 @@ export const TextElementSchema = v.object({
   noWrap: v.optional(v.boolean(), false),
   clipOverflow: v.optional(v.boolean(), false),
   autoScale: v.optional(v.boolean(), true),
+  autoWidth: v.optional(v.boolean(), true),
 });
 
 export const ShapeTypeSchema = v.picklist(['rectangle', 'ellipse', 'triangle', 'line']);

@@ -179,6 +179,16 @@ export function ElementInspector() {
             />
           </div>
 
+          <div className="flex items-center justify-between py-0.5">
+            <Label htmlFor="prop-auto-width">Auto-fit width to content</Label>
+            <AppSwitch
+              id="prop-auto-width"
+              ariaLabel="Auto-fit width to content"
+              checked={selected.autoWidth}
+              onCheckedChange={(checked) => update({ autoWidth: checked })}
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
               <Label htmlFor="prop-font-size">Font Size</Label>

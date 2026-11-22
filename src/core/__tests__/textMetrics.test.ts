@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateAutoScaleFontSize,
+  calculateAutoTextWidth,
   computeTextVerticalStart,
   measureTextBlock,
   wrapText,
@@ -83,5 +84,29 @@ describe('textMetrics', () => {
     const metrics = measureTextBlock(ctx, ['HI'], fontSize);
     expect(metrics.height).toBeLessThanOrEqual(boxHeight);
     expect(metrics.height).toBeGreaterThan(boxHeight - 2);
+  });
+
+  it('auto-computes snug box width matching text content length', () => {
+    const ctx = createMockCtx();
+    const base = {
+      fontSize: 24,
+      fontFamily: 'sans-serif',
+      fontWeight: 'normal' as const,
+      fontStyle: 'normal' as const,
+      autoScale: true,
+    };
+
+    const shortW = calculateAutoTextWidth(ctx, { ...base, text: 'HI' }, 96);
+    const longW = calculateAutoTextWidth(ctx, { ...base, text: 'KITCHEN SPICES' }, 96);
+    expect(longW).toBeGreaterThan(shortW * 4);
+
+    // Fixed font size mode measures directly at fontSize
+    const manualW = calculateAutoTextWidth(
+      ctx,
+      { ...base, autoScale: false, fontSize: 20, text: 'ABCD' },
+      96
+    );
+    expect(manualW).toBeGreaterThanOrEqual(48);
+    expect(manualW).toBeLessThan(shortW);
   });
 });

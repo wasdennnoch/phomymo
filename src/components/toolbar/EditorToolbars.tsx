@@ -66,6 +66,7 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
   const selectedIds = useEditorStore((s) => s.selectedIds);
   const select = useEditorStore((s) => s.select);
   const clearSelection = useEditorStore((s) => s.clearSelection);
+  const setEditingTextId = useEditorStore((s) => s.setEditingTextId);
 
   const canUndo = useStore(useDesignStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useDesignStore.temporal, (s) => s.futureStates.length > 0);
@@ -106,7 +107,11 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
         variant="outline"
         size="sm"
         data-testid="add-text-btn"
-        onClick={() => select([addText()])}
+        onClick={() => {
+          const id = addText();
+          select([id]);
+          setEditingTextId(id);
+        }}
       >
         <Type className="h-3.5 w-3.5" /> Text
       </Button>
@@ -231,6 +236,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
   const setMobileInspectorOpen = useEditorStore((s) => s.setMobileInspectorOpen);
 
   const canUndo = useStore(useDesignStore.temporal, (s) => s.pastStates.length > 0);
+  const canRedo = useStore(useDesignStore.temporal, (s) => s.futureStates.length > 0);
   const selectedSingle =
     selectedIds.length === 1 ? elements.find((e) => e.id === selectedIds[0]) : null;
 
@@ -294,12 +300,16 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
           </button>
         </div>
       ) : (
-        <div className="flex items-center justify-around gap-1">
+        <div className="flex items-center justify-around gap-0.5">
           <button
             type="button"
             data-testid="mobile-add-text-btn"
-            onClick={() => select([addText()])}
-            className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-800 active:bg-neutral-100"
+            onClick={() => {
+              const id = addText();
+              select([id]);
+              setEditingTextId(id);
+            }}
+            className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100"
           >
             <Type className="h-4 w-4" />
             <span>Text</span>
@@ -308,7 +318,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
           <button
             type="button"
             onClick={() => select([addShape('rectangle')])}
-            className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-800 active:bg-neutral-100"
+            className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100"
           >
             <Square className="h-4 w-4" />
             <span>Shape</span>
@@ -317,7 +327,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
           <button
             type="button"
             onClick={() => select([addBarcode()])}
-            className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-800 active:bg-neutral-100"
+            className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100"
           >
             <Barcode className="h-4 w-4" />
             <span>Barcode</span>
@@ -326,7 +336,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
           <button
             type="button"
             onClick={() => select([addQr()])}
-            className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-800 active:bg-neutral-100"
+            className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100"
           >
             <QrCode className="h-4 w-4" />
             <span>QR</span>
@@ -335,7 +345,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
           <button
             type="button"
             onClick={onOpenImagePicker}
-            className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-800 active:bg-neutral-100"
+            className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100"
           >
             <ImagePlus className="h-4 w-4" />
             <span>Image</span>
@@ -343,12 +353,24 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 
           <button
             type="button"
+            data-testid="mobile-undo-btn"
             disabled={!canUndo}
             onClick={() => useDesignStore.temporal.getState().undo()}
-            className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-neutral-600 disabled:opacity-35 active:bg-neutral-100"
+            className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 disabled:opacity-35 active:bg-neutral-100"
           >
             <Undo2 className="h-4 w-4" />
             <span>Undo</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="mobile-redo-btn"
+            disabled={!canRedo}
+            onClick={() => useDesignStore.temporal.getState().redo()}
+            className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 disabled:opacity-35 active:bg-neutral-100"
+          >
+            <Redo2 className="h-4 w-4" />
+            <span>Redo</span>
           </button>
         </div>
       )}

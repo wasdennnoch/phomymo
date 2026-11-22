@@ -4,6 +4,7 @@ import {
   buildFontString,
   calculateAutoScaleFontSize,
   computeTextVerticalStart,
+  getTextMeasureContext,
   measureTextBlock,
   TEXT_HORIZONTAL_PADDING,
   wrapText,
@@ -16,15 +17,6 @@ export interface InlineTextEditorProps {
   zoom: number;
   onChange: (text: string) => void;
   onClose: () => void;
-}
-
-let sharedMeasureCtx: CanvasRenderingContext2D | null = null;
-function getMeasureCtx(): CanvasRenderingContext2D | null {
-  if (sharedMeasureCtx) return sharedMeasureCtx;
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  sharedMeasureCtx = canvas.getContext('2d');
-  return sharedMeasureCtx;
 }
 
 export function InlineTextEditor({
@@ -46,7 +38,7 @@ export function InlineTextEditor({
 
   // Compute the exact same font size and vertical offset as Konva's drawTextElement.
   const layout = useMemo(() => {
-    const ctx = getMeasureCtx();
+    const ctx = getTextMeasureContext();
     let effectiveFontSize = element.fontSize;
     let paddingTopPx = 0;
 

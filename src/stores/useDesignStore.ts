@@ -24,6 +24,10 @@ import {
   clampElementToBounds,
   getNextElementX,
 } from '@/core/geometry/snapping';
+import {
+  calculateAutoTextWidth,
+  getTextMeasureContext,
+} from '@/core/rendering/textMetrics';
 
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -83,6 +87,39 @@ export interface DesignState {
   setDesignName: (name: string) => void;
 }
 
+function maybeSyncTextAutoWidth(
+  el: LabelElement,
+  patch?: Partial<LabelElement>
+): LabelElement {
+  if (el.type !== 'text') return el;
+
+  // Manually changing width disables autoWidth unless autoWidth was explicitly re-enabled.
+  if (patch && 'width' in patch && !('autoWidth' in patch)) {
+    return { ...el, autoWidth: false };
+  }
+
+  if (!el.autoWidth) return el;
+
+  const shouldMeasure =
+    !patch ||
+    'text' in patch ||
+    'fontSize' in patch ||
+    'fontFamily' in patch ||
+    'fontWeight' in patch ||
+    'fontStyle' in patch ||
+    'autoScale' in patch ||
+    'autoWidth' in patch ||
+    'height' in patch;
+
+  if (!shouldMeasure) return el;
+
+  const ctx = getTextMeasureContext();
+  if (!ctx) return el;
+
+  const fittedWidth = calculateAutoTextWidth(ctx, el, el.height, ELEMENT_MIN_SIZES.text.width);
+  return { ...el, width: fittedWidth };
+}
+
 function maybeClampElement(
   el: LabelElement,
   labelSize: LabelSize,
@@ -115,18 +152,18 @@ export const useDesignStore = create<DesignState>()(
         constrainToBounds: true,
 
         addText: (overrides) => {
-          const { elements, labelSize } = get();
+          const { elements, labelSize, constrainToBounds } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const labelWidthPx = labelSize.widthMm * PX_PER_MM;
-          const width = labelSize.autoWidth ? 150 : Math.min(150, labelWidthPx);
+          const fallbackWidth = labelSize.autoWidth ? 150 : Math.min(150, labelWidthPx);
           const id = createId();
 
-          const el: TextElement = {
+          const baseEl: TextElement = {
             id,
             type: 'text',
             x: getNextElementX(elements),
             y: 0,
-            width,
+            width: fallbackWidth,
             height: labelHeightPx,
             rotation: 0,
             text: 'Text',
@@ -142,8 +179,12 @@ export const useDesignStore = create<DesignState>()(
             noWrap: false,
             clipOverflow: false,
             autoScale: true,
+            autoWidth: overrides?.width !== undefined ? false : true,
             ...overrides,
           };
+
+          const sized = overrides?.width !== undefined ? baseEl : maybeSyncTextAutoWidth(baseEl);
+          const el = maybeClampElement(sized, labelSize, constrainToBounds);
 
           const nextElements = [...elements, el];
           set({
@@ -188,7 +229,7 @@ export const useDesignStore = create<DesignState>()(
         addBarcode: (overrides) => {
           const { elements, labelSize } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const width = 160;
+          const width = 240;
           const height = labelHeightPx;
           const id = createId();
 
@@ -277,13 +318,16 @@ export const useDesignStore = create<DesignState>()(
         updateElement: (id, patch) => {
           const { elements, labelSize, constrainToBounds } = get();
           let changed = false;
-          const hasGeomPatch =
-            'x' in patch || 'y' in patch || 'width' in patch || 'height' in patch;
           const nextElements = elements.map((el) => {
             if (el.id !== id) return el;
             changed = true;
-            const merged = { ...el, ...patch } as LabelElement;
-            return hasGeomPatch ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
+            const merged = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
+            const hasGeomChange =
+              merged.x !== el.x ||
+              merged.y !== el.y ||
+              merged.width !== el.width ||
+              merged.height !== el.height;
+            return hasGeomChange ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
           });
           if (!changed) return;
           set({
@@ -297,10 +341,13 @@ export const useDesignStore = create<DesignState>()(
           const nextElements = elements.map((el) => {
             const patch = patches[el.id];
             if (!patch) return el;
-            const merged = { ...el, ...patch } as LabelElement;
-            const hasGeomPatch =
-              'x' in patch || 'y' in patch || 'width' in patch || 'height' in patch;
-            return hasGeomPatch ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
+            const merged = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
+            const hasGeomChange =
+              merged.x !== el.x ||
+              merged.y !== el.y ||
+              merged.width !== el.width ||
+              merged.height !== el.height;
+            return hasGeomChange ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
           });
           set({
             elements: nextElements,
