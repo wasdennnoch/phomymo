@@ -4,13 +4,15 @@
 !README.md
 !docs/manual.md
 node_modules/
+dist/
+dev-dist/
 
 # Playwright
 test-results/
 playwright-report/
 playwright/.cache/
 
-# Site-specific SEO files (contain domain-specific URLs)
+# Site-specific SEO files
 src/web/sitemap.xml
 src/web/robots.txt
 src/web/screenshot.png
