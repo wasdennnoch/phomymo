@@ -1,5 +1,6 @@
 .*
 !.github/
+!.forgejo/
 *.md
 !README.md
 !docs/manual.md
