@@ -48,3 +48,18 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     disconnect() {}
   };
 }
+
+if (typeof window !== 'undefined' && typeof window.PointerEvent === 'undefined') {
+  // jsdom omits PointerEvent, which @base-ui/react uses for synthetic click forwarding.
+  class PointerEventPolyfill extends MouseEvent {}
+  Object.defineProperty(window, 'PointerEvent', {
+    value: PointerEventPolyfill,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'PointerEvent', {
+    value: PointerEventPolyfill,
+    configurable: true,
+    writable: true,
+  });
+}
