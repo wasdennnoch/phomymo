@@ -20,6 +20,7 @@ import {
   bringToFront,
   sendToBack,
   getElementAtPoint,
+  getElementBounds,
   constrainSize,
   groupElements,
   ungroupElements,
@@ -4431,6 +4432,19 @@ function handleCanvasTouchCancel(e) {
 }
 
 /**
+ * Get the X coordinate for placing a new element:
+ * aligned to the right edge of the rightmost existing element in the zone, or 0 if empty
+ */
+function getNextElementX(zone = state.activeZone) {
+  const zoneElements = getElementsInZone(state.elements, zone);
+  if (zoneElements.length === 0) return 0;
+  return Math.max(...zoneElements.map(el => {
+    const bounds = getElementBounds(el);
+    return bounds.x + bounds.width;
+  }));
+}
+
+/**
  * Add a new text element
  */
 function addTextElement() {
@@ -4439,7 +4453,7 @@ function addTextElement() {
   const width = Math.min(150, dims.width);
   const height = dims.height;
   const element = createTextElement('New Text', {
-    x: (dims.width - width) / 2,
+    x: getNextElementX(),
     y: 0,
     width,
     height,
@@ -4482,7 +4496,7 @@ async function addImageElement(file) {
     const scaledH = height * scale;
 
     const element = createImageElement(dataUrl, {
-      x: (dims.width - scaledW) / 2,
+      x: getNextElementX(),
       y: (dims.height - scaledH) / 2,
       width: scaledW,
       height: scaledH,
@@ -4509,7 +4523,7 @@ function addBarcodeElement() {
   saveHistory();
   const dims = state.renderer.getSingleLabelDimensions();
   const element = createBarcodeElement('123456789012', {
-    x: dims.width / 2 - 90,
+    x: getNextElementX(),
     y: dims.height / 2 - 40,
     width: 180,
     height: 80,
@@ -4529,7 +4543,7 @@ function addQRElement() {
   const dims = state.renderer.getSingleLabelDimensions();
   const size = Math.min(dims.width, dims.height) * 0.5;
   const element = createQRElement('https://example.com', {
-    x: (dims.width - size) / 2,
+    x: getNextElementX(),
     y: (dims.height - size) / 2,
     width: size,
     height: size,
@@ -4550,7 +4564,7 @@ function addShapeElement(shapeType = 'rectangle') {
   const width = shapeType === 'line' ? 100 : 80;
   const height = shapeType === 'line' ? 4 : 60;
   const element = createShapeElement(shapeType, {
-    x: dims.width / 2 - width / 2,
+    x: getNextElementX(),
     y: dims.height / 2 - height / 2,
     width: width,
     height: height,
