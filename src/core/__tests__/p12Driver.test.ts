@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { P12_CMD, p12DensityLevel, p12Driver, rotateRaster90CW } from '../printers/p12Driver';
+import {
+  P12_CMD,
+  p12DensityLevel,
+  p12Driver,
+  padRasterRows,
+  rotateRaster90CW,
+} from '../printers/p12Driver';
 import { detectPrinterByDeviceName, getPrinterDriver } from '../printers/registry';
 import type { PrinterTransport, RasterData } from '../printers/types';
 
@@ -52,7 +58,9 @@ describe('P12 driver & printer registry', () => {
 
     await p12Driver.print(transport, raster, {
       density: 6,
-      feed: 32,
+      feedAfterPrint: true,
+      leadMarginMm: 0,
+      trailMarginMm: 0,
       continuous: true,
       onProgress: (p) => progressValues.push(p),
     });
@@ -66,6 +74,47 @@ describe('P12 driver & printer registry', () => {
     // Header: ESC @ GS v 0 \0, rotated widthBytes=1 (8px), rows=96
     expect(Array.from(sent[7])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 96, 0]);
     // Last two packets are ESC d 13 feeds
+    expect(Array.from(sent[sent.length - 2])).toEqual([0x1b, 0x64, 0x0d]);
+    expect(Array.from(sent[sent.length - 1])).toEqual([0x1b, 0x64, 0x0d]);
+    expect(progressValues.at(-1)).toBe(100);
+  });
+
+  it('pads leading and trailing blank rows in mm and respects feedAfterPrint=false', async () => {
+    const { transport, sent } = createMockTransport();
+    const raster: RasterData = {
+      data: new Uint8Array(12 * 8), // rotated -> widthBytes=1, heightLines=96
+      widthBytes: 12,
+      heightLines: 8,
+    };
+
+    const padded = padRasterRows({ data: new Uint8Array([0xff]), widthBytes: 1, heightLines: 1 }, 2, 3);
+    expect(padded.heightLines).toBe(6);
+    expect(Array.from(padded.data)).toEqual([0, 0, 0xff, 0, 0, 0]);
+
+    await p12Driver.print(transport, raster, {
+      density: 4,
+      feedAfterPrint: false,
+      leadMarginMm: 2,  // +16 rows
+      trailMarginMm: 4, // +32 rows -> total 96 + 48 = 144 rows
+      continuous: true,
+    });
+
+    // Header should report 144 rows (0x90, 0x00)
+    expect(Array.from(sent[7])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 144, 0]);
+    // Last packet should NOT be ESC d 13 when feedAfterPrint is false
+    expect(Array.from(sent[sent.length - 1])).not.toEqual([0x1b, 0x64, 0x0d]);
+  });
+
+  it('prints 4 P12 density test strips (levels 1-4) with density commands and eject feed', async () => {
+    const { transport, sent } = createMockTransport();
+    const progressValues: number[] = [];
+
+    await p12Driver.printDensityTest!(transport, (p) => progressValues.push(p));
+
+    const densityPackets = sent
+      .filter((p) => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x02)
+      .map((p) => p[3]);
+    expect(densityPackets).toEqual([1, 2, 3, 4]);
     expect(Array.from(sent[sent.length - 2])).toEqual([0x1b, 0x64, 0x0d]);
     expect(Array.from(sent[sent.length - 1])).toEqual([0x1b, 0x64, 0x0d]);
     expect(progressValues.at(-1)).toBe(100);

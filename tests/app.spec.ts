@@ -179,14 +179,52 @@ test.describe('Phomymo React Desktop Integration', () => {
     await page.getByRole('button', { name: /open in editor/i }).click();
     await expect(page.getByTestId('canvas-viewport')).toBeVisible();
 
-    // Verify Print Settings route & P12 density persistence
+    // Verify Print Settings route & P12 density + mm margins persistence
     await page.getByRole('link', { name: /settings/i }).click();
     await expect(page.getByTestId('density-value')).toContainText('6 / 8');
     await expect(page.getByTestId('density-value')).toContainText('Level 3/4');
+    await expect(page.getByTestId('density-test-btn')).toBeVisible();
 
+    await page.locator('#settings-lead-margin').fill('2');
+    await page.locator('#settings-trail-margin').fill('6');
     await page.locator('#settings-copies').fill('2');
     await page.reload();
+    await expect(page.locator('#settings-lead-margin')).toHaveValue('2');
+    await expect(page.locator('#settings-trail-margin')).toHaveValue('6');
     await expect(page.locator('#settings-copies')).toHaveValue('2');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('inline text editor matches auto-fit font size and QR defaults to example.com', async ({
+    page,
+  }) => {
+    const errors = await attachErrorCollectors(page);
+    await page.goto('/');
+
+    // Add QR and check default content is example.com
+    await page.getByTestId('add-qr-btn').click();
+    await expect(page.locator('#prop-qr-data')).toHaveValue('https://example.com');
+
+    // Add text, double-click it on the Konva canvas to open inline editor
+    await page.getByTestId('add-text-btn').click();
+    await page.locator('#prop-text-content').fill('HI');
+    await page.locator('#prop-w').fill('200');
+
+    // Double-click center of the newly added text element via Konva stage coordinates
+    const viewport = page.getByTestId('canvas-viewport');
+    const box = await viewport.boundingBox();
+    expect(box).not.toBeNull();
+    // Zoom to 100% first? Initial fit zoom is ~2.5x so computed fontSize should be well over 100px (not capped at 48px!)
+    await page.mouse.dblclick(box!.x + box!.width * 0.65, box!.y + box!.height / 2);
+
+    const inlineEditor = page.getByTestId('inline-text-editor');
+    await expect(inlineEditor).toBeVisible();
+    const fontSizePx = await inlineEditor.evaluate((el) =>
+      parseFloat(window.getComputedStyle(el).fontSize)
+    );
+    // For "HI" in a 200x96 auto-fit box at fit zoom (> 1.5x), actual scaled fontSize is > 150px
+    expect(fontSizePx).toBeGreaterThan(100);
 
     expect(errors).toEqual([]);
   });

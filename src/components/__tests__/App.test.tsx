@@ -27,7 +27,14 @@ describe('React UI components (jsdom)', () => {
       mobileInspectorOpen: false,
     });
     usePrinterStore.setState({
-      settings: { printerId: 'p12', density: 6, copies: 1, feed: 32 },
+      settings: {
+        printerId: 'p12',
+        density: 6,
+        copies: 1,
+        feedAfterPrint: true,
+        leadMarginMm: 0,
+        trailMarginMm: 4,
+      },
       connected: false,
       connecting: false,
       printing: false,
@@ -69,11 +76,24 @@ describe('React UI components (jsdom)', () => {
     expect(el.type === 'text' && el.text).toBe('SPICES');
   });
 
-  it('shows P12 hardware density mapping in SettingsPage and updates store', () => {
+  it('shows P12 hardware density mapping, density test, mm margins, and updates store', () => {
     render(<SettingsPage />);
 
     expect(screen.getByTestId('density-value')).toHaveTextContent('6 / 8');
     expect(screen.getByTestId('density-value')).toHaveTextContent('Level 3/4');
+    expect(screen.getByTestId('density-test-btn')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /feed after print/i })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+
+    const leadInput = screen.getByLabelText(/gap before print/i) as HTMLInputElement;
+    fireEvent.change(leadInput, { target: { value: '3' } });
+    expect(usePrinterStore.getState().settings.leadMarginMm).toBe(3);
+
+    const trailInput = screen.getByLabelText(/gap after print/i) as HTMLInputElement;
+    fireEvent.change(trailInput, { target: { value: '6' } });
+    expect(usePrinterStore.getState().settings.trailMarginMm).toBe(6);
 
     const copiesInput = screen.getByLabelText('Copies') as HTMLInputElement;
     fireEvent.change(copiesInput, { target: { value: '3' } });

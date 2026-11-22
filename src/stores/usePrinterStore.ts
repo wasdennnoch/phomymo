@@ -23,11 +23,13 @@ export function getPrinterTransport(): PrinterTransport {
   return activeTransport;
 }
 
-const DEFAULT_PRINT_SETTINGS: PrintSettings = {
+export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   printerId: getDefaultPrinter().definition.id,
   density: 6,
   copies: 1,
-  feed: 32,
+  feedAfterPrint: true,
+  leadMarginMm: 0,
+  trailMarginMm: 4,
 };
 
 export interface PrinterState {
@@ -45,6 +47,7 @@ export interface PrinterState {
   disconnect: () => Promise<void>;
   refreshPrinterInfo: () => Promise<void>;
   printLabel: (elements: LabelElement[], labelSize: LabelSize) => Promise<void>;
+  printDensityTest: () => Promise<void>;
 }
 
 const EMPTY_INFO: PrinterInfo = {
@@ -128,7 +131,9 @@ export const usePrinterStore = create<PrinterState>()(
           for (let copy = 0; copy < settings.copies; copy++) {
             await driver.print(activeTransport, raster, {
               density: settings.density,
-              feed: settings.feed,
+              feedAfterPrint: settings.feedAfterPrint,
+              leadMarginMm: settings.leadMarginMm,
+              trailMarginMm: settings.trailMarginMm,
               continuous: labelSize.continuous,
               onProgress: (pct) => {
                 const overall = Math.round(((copy + pct / 100) / settings.copies) * 100);
@@ -147,13 +152,45 @@ export const usePrinterStore = create<PrinterState>()(
           throw err;
         }
       },
+
+      printDensityTest: async () => {
+        const { settings } = get();
+        if (!activeTransport.isConnected()) {
+          throw new Error('Printer is not connected');
+        }
+
+        const driver = getPrinterDriver(settings.printerId) ?? getDefaultPrinter();
+        if (!driver.printDensityTest) {
+          throw new Error(`Density test is not supported for ${driver.definition.name}`);
+        }
+
+        set({ printing: true, printProgress: 0, lastError: null });
+        try {
+          await driver.printDensityTest(activeTransport, (pct) => {
+            set({ printProgress: pct });
+          });
+          set({ printing: false, printProgress: 100 });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Density test failed';
+          set({ printing: false, lastError: message });
+          throw err;
+        }
+      },
     }),
     {
       name: 'phomymo-print-settings-v2',
       partialize: (state) => ({ settings: state.settings }),
       merge: (persisted, current) => {
-        const candidate = (persisted as { settings?: unknown } | undefined)?.settings;
-        const parsed = v.safeParse(PrintSettingsSchema, candidate);
+        const raw = (persisted as { settings?: Record<string, unknown> } | undefined)?.settings;
+        if (!raw || typeof raw !== 'object') return current;
+
+        // Migrate legacy dot-based `feed` setting to mm-based `trailMarginMm`
+        const migrated: Record<string, unknown> = { ...raw };
+        if (typeof raw.feed === 'number' && typeof raw.trailMarginMm !== 'number') {
+          migrated.trailMarginMm = Math.max(0, Math.min(50, Math.round(raw.feed / PX_PER_MM)));
+        }
+
+        const parsed = v.safeParse(PrintSettingsSchema, migrated);
         if (!parsed.success) return current;
         return { ...current, settings: parsed.output };
       },

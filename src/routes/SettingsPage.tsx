@@ -1,4 +1,4 @@
-import { Bluetooth, Printer } from 'lucide-react';
+import { Bluetooth, FlaskConical, Printer, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { p12DensityLevel } from '@/core/printers/p12Driver';
 import { listPrinterDefinitions, getPrinterDriver } from '@/core/printers/registry';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/select';
 import { AppSlider } from '@/components/ui/slider';
+import { AppSwitch } from '@/components/ui/switch';
 
 const P12_DENSITY_LABELS: Record<number, string> = {
   1: 'Level 1/4 · Light',
@@ -16,20 +17,28 @@ const P12_DENSITY_LABELS: Record<number, string> = {
   4: 'Level 4/4 · Very Dark',
 };
 
+const MARGIN_PRESETS_MM = [0, 2, 4, 6, 10] as const;
+
 export function SettingsPage() {
   const settings = usePrinterStore((s) => s.settings);
   const connected = usePrinterStore((s) => s.connected);
   const connecting = usePrinterStore((s) => s.connecting);
+  const printing = usePrinterStore((s) => s.printing);
+  const printProgress = usePrinterStore((s) => s.printProgress);
   const deviceName = usePrinterStore((s) => s.deviceName);
   const printerInfo = usePrinterStore((s) => s.printerInfo);
   const updateSettings = usePrinterStore((s) => s.updateSettings);
   const connect = usePrinterStore((s) => s.connect);
   const disconnect = usePrinterStore((s) => s.disconnect);
+  const printDensityTest = usePrinterStore((s) => s.printDensityTest);
 
   const setLabelPreset = useDesignStore((s) => s.setLabelPreset);
+  const constrainToBounds = useDesignStore((s) => s.constrainToBounds);
+  const setConstrainToBounds = useDesignStore((s) => s.setConstrainToBounds);
 
   const definitions = listPrinterDefinitions();
-  const activeDef = getPrinterDriver(settings.printerId).definition;
+  const activeDriver = getPrinterDriver(settings.printerId);
+  const activeDef = activeDriver.definition;
   const p12Level = p12DensityLevel(settings.density);
 
   const handlePrinterChange = (printerId: string) => {
@@ -43,13 +52,26 @@ export function SettingsPage() {
     toast.success(`Switched printer to ${nextDef.name}`);
   };
 
+  const handleDensityTest = async () => {
+    try {
+      if (!connected) {
+        const ok = await connect();
+        if (!ok) return;
+      }
+      await printDensityTest();
+      toast.success('Density test complete — compare strips 1 (light) to 4 (dark)');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Density test failed');
+    }
+  };
+
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6">
       <div className="mx-auto max-w-xl space-y-5">
         <div>
           <h1 className="text-lg font-semibold text-neutral-900">Print Settings</h1>
           <p className="text-xs text-neutral-500">
-            Configure your Phomemo thermal printer. Settings are saved automatically.
+            Configure your Phomemo thermal printer and editor behavior. Settings save automatically.
           </p>
         </div>
 
@@ -71,7 +93,7 @@ export function SettingsPage() {
             <p className="text-[11px] text-neutral-500">{activeDef.description}</p>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>Print Density</Label>
               <span
@@ -94,13 +116,112 @@ export function SettingsPage() {
               step={1}
               onValueChange={(val) => updateSettings({ density: val })}
             />
-            <p className="text-[11px] text-neutral-500">
-              Sent directly to the P12 before printing via hardware command <code className="font-mono">1F 11 02</code>.
-            </p>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[11px] text-neutral-500">
+                Sent to the P12 via <code className="font-mono">1F 11 02</code>.
+              </p>
+              {activeDriver.printDensityTest && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="density-test-btn"
+                  disabled={printing || connecting}
+                  onClick={() => void handleDensityTest()}
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  {printing ? `Testing ${printProgress}%…` : 'Print Density Test'}
+                </Button>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
+          <div className="border-t border-neutral-100 pt-3 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <Label htmlFor="settings-feed-after-print">Feed after print</Label>
+                <p className="text-[11px] text-neutral-500">
+                  Advance tape past the cutter after each label finishes printing.
+                </p>
+              </div>
+              <AppSwitch
+                id="settings-feed-after-print"
+                ariaLabel="Feed after print"
+                checked={settings.feedAfterPrint}
+                onCheckedChange={(checked) => updateSettings({ feedAfterPrint: checked })}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-lead-margin">Gap before print (mm)</Label>
+                <Input
+                  id="settings-lead-margin"
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={settings.leadMarginMm}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val) && val >= 0) {
+                      updateSettings({ leadMarginMm: Math.min(50, Math.round(val * 10) / 10) });
+                    }
+                  }}
+                />
+                <div className="flex flex-wrap gap-1">
+                  {MARGIN_PRESETS_MM.map((mm) => (
+                    <button
+                      key={`lead-${mm}`}
+                      type="button"
+                      onClick={() => updateSettings({ leadMarginMm: mm })}
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border ${
+                        settings.leadMarginMm === mm
+                          ? 'border-neutral-900 bg-neutral-900 text-white'
+                          : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100'
+                      }`}
+                    >
+                      {mm}mm
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-trail-margin">Gap after print (mm)</Label>
+                <Input
+                  id="settings-trail-margin"
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={settings.trailMarginMm}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val) && val >= 0) {
+                      updateSettings({ trailMarginMm: Math.min(50, Math.round(val * 10) / 10) });
+                    }
+                  }}
+                />
+                <div className="flex flex-wrap gap-1">
+                  {MARGIN_PRESETS_MM.map((mm) => (
+                    <button
+                      key={`trail-${mm}`}
+                      type="button"
+                      onClick={() => updateSettings({ trailMarginMm: mm })}
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border ${
+                        settings.trailMarginMm === mm
+                          ? 'border-neutral-900 bg-neutral-900 text-white'
+                          : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100'
+                      }`}
+                    >
+                      {mm}mm
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="max-w-36 space-y-1">
               <Label htmlFor="settings-copies">Copies</Label>
               <Input
                 id="settings-copies"
@@ -116,23 +237,28 @@ export function SettingsPage() {
                 }}
               />
             </div>
+          </div>
+        </section>
 
-            <div className="space-y-1">
-              <Label htmlFor="settings-feed">Post-print Feed (dots)</Label>
-              <Input
-                id="settings-feed"
-                type="number"
-                min={0}
-                max={120}
-                value={settings.feed}
-                onChange={(e) => {
-                  const val = Math.round(Number(e.target.value));
-                  if (Number.isFinite(val) && val >= 0) {
-                    updateSettings({ feed: Math.min(120, val) });
-                  }
-                }}
-              />
+        <section className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
+            <SlidersHorizontal className="h-4 w-4" />
+            <span>Editor</span>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <Label htmlFor="settings-clamp-bounds">Keep elements within label bounds</Label>
+              <p className="text-[11px] text-neutral-500">
+                Prevents placing items past the top, bottom, or left edges (rightward still expands in Continuous mode; rotated corners may extend slightly).
+              </p>
             </div>
+            <AppSwitch
+              id="settings-clamp-bounds"
+              ariaLabel="Keep elements within label bounds"
+              checked={constrainToBounds}
+              onCheckedChange={setConstrainToBounds}
+            />
           </div>
         </section>
 

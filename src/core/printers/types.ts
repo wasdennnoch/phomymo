@@ -54,7 +54,9 @@ export interface PrinterDefinition {
 
 export interface PrintJobOptions {
   density: number; // 1-8
-  feed: number;
+  feedAfterPrint: boolean;
+  leadMarginMm: number;
+  trailMarginMm: number;
   continuous: boolean;
   onProgress?: (percent: number) => void;
 }
@@ -62,4 +64,8 @@ export interface PrintJobOptions {
 export interface PrinterDriver {
   definition: PrinterDefinition;
   print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void>;
+  printDensityTest?(
+    transport: PrinterTransport,
+    onProgress?: (percent: number) => void
+  ): Promise<void>;
 }

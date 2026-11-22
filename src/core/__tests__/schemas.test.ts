@@ -43,10 +43,16 @@ describe('Valibot label schemas', () => {
     ).toThrow();
   });
 
-  it('validates print density range 1..8', () => {
-    expect(v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 6, copies: 1, feed: 32 }).success).toBe(true);
-    expect(v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 9, copies: 1, feed: 32 }).success).toBe(false);
-    expect(v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 0, copies: 1, feed: 32 }).success).toBe(false);
+  it('validates print density range 1..8 and mm margin defaults', () => {
+    const parsed = v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 6, copies: 1 });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.output.feedAfterPrint).toBe(true);
+      expect(parsed.output.leadMarginMm).toBe(0);
+      expect(parsed.output.trailMarginMm).toBe(4);
+    }
+    expect(v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 9, copies: 1 }).success).toBe(false);
+    expect(v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 0, copies: 1 }).success).toBe(false);
   });
 
   it('validates exported design JSON payload', () => {
