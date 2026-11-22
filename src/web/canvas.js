@@ -1048,18 +1048,19 @@ export class CanvasRenderer {
    * Calculate optimal font size to fit text within box
    */
   calculateAutoScaleFontSize(text, width, height, fontFamily, fontWeight, fontStyle, noWrap) {
-    const padding = 8; // 4px on each side
-    const availableWidth = width - padding;
-    const availableHeight = height - padding;
+    const horizontalPadding = 8; // 4px on each side, matching renderTextElement padding
+    const availableWidth = width - horizontalPadding;
+    const availableHeight = height;
 
-    if (availableWidth <= 0 || availableHeight <= 0) return 8;
+    if (availableWidth <= 0 || availableHeight <= 0) return 6;
 
     const weight = fontWeight === 'bold' ? 'bold' : '';
     const style = fontStyle === 'italic' ? 'italic' : '';
 
-    // Binary search for optimal font size
+    // Binary search for optimal font size using actual rendered glyph bounds
+    // Cap height is smaller than CSS em-size, so allow fontSize above box height
     let minSize = 6;
-    let maxSize = 200;
+    let maxSize = Math.max(200, Math.ceil(height * 2));
     let bestSize = minSize;
 
     while (minSize <= maxSize) {
@@ -1067,30 +1068,13 @@ export class CanvasRenderer {
       const fontStr = `${style} ${weight} ${testSize}px ${fontFamily || 'Inter, sans-serif'}`.trim();
       this.ctx.font = fontStr;
 
-      let fits = false;
+      const lines = noWrap
+        ? text.split('\n')
+        : this.wrapText(text, availableWidth, testSize, fontFamily, fontWeight, fontStyle);
+      const lineHeight = testSize * 1.2;
+      const blockMetrics = this.measureTextBlock(lines, lineHeight, testSize);
 
-      if (noWrap) {
-        // For no-wrap, check if all lines fit
-        const lines = text.split('\n');
-        const lineHeight = testSize * 1.2;
-        const totalHeight = lines.length * lineHeight;
-
-        // Check width of longest line
-        let maxLineWidth = 0;
-        for (const line of lines) {
-          const metrics = this.ctx.measureText(line);
-          maxLineWidth = Math.max(maxLineWidth, metrics.width);
-        }
-
-        fits = maxLineWidth <= availableWidth && totalHeight <= availableHeight;
-      } else {
-        // For wrapped text, check if text fits with wrapping
-        const lines = this.wrapText(text, availableWidth, testSize, fontFamily, fontWeight, fontStyle);
-        const lineHeight = testSize * 1.2;
-        const totalHeight = lines.length * lineHeight;
-
-        fits = totalHeight <= availableHeight;
-      }
+      const fits = blockMetrics.width <= availableWidth && blockMetrics.height <= availableHeight;
 
       if (fits) {
         bestSize = testSize;
