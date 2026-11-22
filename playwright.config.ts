@@ -14,6 +14,7 @@ export default defineConfig({
     deviceScaleFactor: 2,
     screenshot: 'off',
     actionTimeout: 10_000,
+    ...(process.env.CHROME_PATH ? { launchOptions: { executablePath: process.env.CHROME_PATH } } : {}),
   },
 
   projects: [

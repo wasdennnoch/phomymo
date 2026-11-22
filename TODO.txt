@@ -1,0 +1,14 @@
+TODO
+====
+
+[ ] Containerization: Add Dockerfile and .dockerignore (skipped for now - Docker not yet set up on this machine)
+[x] Integrate P12 print density fix from upstream PR #53
+[x] Enable text auto-fit by default
+[x] Default new text box height to match label height
+[x] Place new items with left edge aligned to right edge of rightmost item
+[x] Fix vertical centering of text (shifted upward at larger font sizes)
+[x] Fix text auto-fit vertical margins so text fills full box height
+[x] Auto-snap when resizing elements (to label edges/center and adjacent elements)
+[x] Add canvas panning & fix mobile two-finger pinch-zoom / zoom toward pointer
+[x] Add "Continuous" auto-width mode in Label Size dropdown (persisted) that auto-resizes label width to content
+[x] Run Playwright tests (desktop + mobile) to verify all fixes
