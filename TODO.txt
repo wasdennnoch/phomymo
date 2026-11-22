@@ -1,7 +1,7 @@
 TODO
 ====
 
-[ ] Containerization: Add Dockerfile and .dockerignore (skipped for now - Docker not yet set up on this machine)
+[x] Containerization: Add Dockerfile, .dockerignore, and nginx SPA/PWA config
 [ ] Add additional Phomemo printer drivers (D-series, M-series, TSPL) via `src/core/printers/registry.ts` as needed
 [x] Integrate P12 print density fix from upstream PR #53
 [x] Enable text auto-fit by default

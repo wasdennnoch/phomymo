@@ -1,0 +1,14 @@
+.git
+.gitignore
+node_modules
+dist
+dev-dist
+tests
+test-results
+playwright-report
+coverage
+*.log
+.DS_Store
+TODO.txt
+README.md
+playwright.config.ts

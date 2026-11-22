@@ -1,6 +1,7 @@
 .*
 !.github/
 !.forgejo/
+!.dockerignore
 *.md
 !README.md
 !docs/manual.md
