@@ -50,7 +50,7 @@ import {
   drawGroupHandles,
   calculateGroupResize,
   calculateGroupRotation,
-} from './handles.js?v=100';
+} from './handles.js?v=101';
 import {
   saveDesign,
   loadDesign,
@@ -86,7 +86,7 @@ import {
   D_SERIES_ROUND_LABELS,
   TAPE_LABEL_SIZES,
   PM241_LABEL_SIZES,
-} from './constants.js?v=106';
+} from './constants.js?v=107';
 import {
   bindCheckbox,
   bindToggleButton,
@@ -210,13 +210,17 @@ const state = {
     lastTapTime: 0,             // Timestamp of last tap (for double-tap detection)
     lastTapPos: { x: 0, y: 0 }, // Position of last tap
     usingTouch: false,          // Flag to prevent pointer/touch event conflicts
-    // Two-finger gesture state
-    isPanning: false,           // Whether two-finger pan is active
+    // Two-finger & viewport pan/zoom gesture state
+    isPanning: false,           // Whether two-finger pan/zoom is active
     panStartMidpoint: null,     // Starting midpoint of two fingers
     panStartOffset: { x: 0, y: 0 }, // Pan offset when gesture started
-    gestureMode: null,          // null, 'zoom', or 'pan'
-    lastDistance: 0,            // Last distance between fingers
-    lastMidpoint: null,         // Last midpoint position
+    pinchAnchorRel: { x: 0, y: 0 }, // Midpoint offset from canvas center at pinch start
+    isViewportPanning: false,   // Whether single-pointer/mouse viewport pan is active
+    viewportPanStart: { x: 0, y: 0 },
+    viewportPanStartOffset: { x: 0, y: 0 },
+    viewportPanMoved: false,
+    hadMultiTouch: false,       // Prevents stray 1-finger drag right after 2-finger pinch
+    spacePressed: false,        // Spacebar held for desktop panning
   },
   // Canvas pan offset (for viewing when zoomed in)
   panOffset: { x: 0, y: 0 },
@@ -1146,11 +1150,38 @@ function updateZoom() {
 }
 
 /**
+ * Zoom to a target level while keeping the canvas point under (clientX, clientY) pinned
+ */
+function zoomAtPoint(newZoom, clientX, clientY) {
+  const clampedZoom = Math.max(ZOOM.MIN, Math.min(ZOOM.MAX, newZoom));
+  const oldZoom = state.zoom;
+  if (Math.abs(clampedZoom - oldZoom) < 0.0001) return;
+
+  const canvas = state.renderer?.canvas;
+  if (canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const canvasCenterX = rect.left + rect.width / 2;
+    const canvasCenterY = rect.top + rect.height / 2;
+    const anchorRelX = clientX - canvasCenterX;
+    const anchorRelY = clientY - canvasCenterY;
+    const scale = clampedZoom / oldZoom;
+
+    state.panOffset.x -= anchorRelX * (scale - 1);
+    state.panOffset.y -= anchorRelY * (scale - 1);
+  }
+
+  state.zoom = clampedZoom;
+  updateZoom();
+  applyPanOffset();
+}
+
+/**
  * Zoom in
  */
 function zoomIn() {
   state.zoom = Math.min(state.zoom + ZOOM.STEP, ZOOM.MAX);
   updateZoom();
+  applyPanOffset();
 }
 
 /**
@@ -1159,6 +1190,7 @@ function zoomIn() {
 function zoomOut() {
   state.zoom = Math.max(state.zoom - ZOOM.STEP, ZOOM.MIN);
   updateZoom();
+  applyPanOffset();
 }
 
 /**
@@ -3574,78 +3606,104 @@ function checkDoubleTap(pos) {
 }
 
 /**
- * Start two-finger gesture
+ * Check if an event target is an interactive UI overlay inside #canvas-viewport
  */
-function startPinchGesture() {
-  state.pointer.isPinching = true;
-  state.pointer.isPanning = true;
-  state.pointer.gestureMode = null;  // Will be set on first significant movement
-  state.pointer.pinchStartDistance = getPointerDistance(state.pointer.pointers);
-  state.pointer.pinchStartZoom = state.zoom;
-  state.pointer.lastDistance = state.pointer.pinchStartDistance;
-  state.pointer.panStartMidpoint = getPointerMidpoint(state.pointer.pointers);
-  state.pointer.lastMidpoint = { ...state.pointer.panStartMidpoint };
-  state.pointer.panStartOffset = { ...state.panOffset };
+function isViewportOverlayTarget(target) {
+  return !!(target && target.closest && target.closest('#zoom-controls, #inline-text-editor, #props-toggle'));
 }
 
 /**
- * Handle two-finger move - zoom OR pan based on movement type
+ * Cancel an active element drag (e.g., when a second finger lands for pinch/pan)
+ * Restores elements to their pre-drag positions so multi-touch never nudges elements
  */
-function handlePinchMove() {
-  const currentDistance = getPointerDistance(state.pointer.pointers);
-  const currentMidpoint = getPointerMidpoint(state.pointer.pointers);
-
-  // Calculate how much distance changed vs how much midpoint moved
-  const distanceChange = Math.abs(currentDistance - state.pointer.lastDistance);
-  const midpointDelta = Math.hypot(
-    currentMidpoint.x - state.pointer.lastMidpoint.x,
-    currentMidpoint.y - state.pointer.lastMidpoint.y
-  );
-
-  // Determine gesture type if not yet locked
-  if (!state.pointer.gestureMode) {
-    // Need some minimum movement to decide
-    if (distanceChange > 5 || midpointDelta > 5) {
-      // If distance is changing more than midpoint is moving, it's a zoom
-      // If midpoint is moving more than distance is changing, it's a pan
-      if (distanceChange > midpointDelta * 1.5) {
-        state.pointer.gestureMode = 'zoom';
-      } else if (midpointDelta > distanceChange * 1.5) {
-        state.pointer.gestureMode = 'pan';
-      }
+function cancelActiveElementDrag() {
+  if (!state.isDragging) return;
+  if (state.dragStartElements) {
+    const startMap = new Map(state.dragStartElements.map(el => [el.id, el]));
+    state.elements = state.elements.map(el => startMap.get(el.id) || el);
+    // Remove the history snapshot pushed when the cancelled drag started
+    if (state.history.length > 0 && state.historyIndex === state.history.length - 1) {
+      state.history.pop();
+      state.historyIndex--;
+      updateUndoRedoButtons();
     }
   }
+  state.isDragging = false;
+  state.dragType = null;
+  state.dragHandle = null;
+  state.dragStartElements = null;
+  state.dragStartBounds = null;
+  state.dragStartAngle = 0;
+  state.alignmentGuides = [];
+  render();
+}
 
-  // Handle zoom (pinch)
-  if (state.pointer.gestureMode === 'zoom' || !state.pointer.gestureMode) {
-    if (state.pointer.gestureMode === 'zoom' && state.pointer.pinchStartDistance >= 10) {
-      const scale = currentDistance / state.pointer.pinchStartDistance;
-      let newZoom = state.pointer.pinchStartZoom * scale;
-
-      newZoom = Math.max(ZOOM.MIN, Math.min(ZOOM.MAX, newZoom));
-      newZoom = Math.round(newZoom * 20) / 20;
-
-      if (newZoom !== state.zoom) {
-        state.zoom = newZoom;
-        updateZoom();
-      }
-    }
+/**
+ * Start two-finger simultaneous pinch-zoom + pan gesture
+ */
+function startPinchGesture(p0, p1) {
+  cancelLongPress();
+  cancelActiveElementDrag();
+  if (state.editingTextId) {
+    stopInlineEdit(true);
   }
+  state.pointer.isViewportPanning = false;
+  state.pointer.viewportPanMoved = false;
+  state.pointer.hadMultiTouch = true;
 
-  // Handle pan (two-finger drag)
-  if (state.pointer.gestureMode === 'pan') {
-    const deltaX = currentMidpoint.x - state.pointer.panStartMidpoint.x;
-    const deltaY = currentMidpoint.y - state.pointer.panStartMidpoint.y;
+  const dist = Math.hypot(p1.clientX - p0.clientX, p1.clientY - p0.clientY);
+  const mid = {
+    x: (p0.clientX + p1.clientX) / 2,
+    y: (p0.clientY + p1.clientY) / 2,
+  };
 
-    state.panOffset.x = state.pointer.panStartOffset.x + deltaX;
-    state.panOffset.y = state.pointer.panStartOffset.y + deltaY;
+  const rect = state.renderer.canvas.getBoundingClientRect();
+  const canvasCenterX = rect.left + rect.width / 2;
+  const canvasCenterY = rect.top + rect.height / 2;
 
-    applyPanOffset();
+  state.pointer.isPinching = true;
+  state.pointer.isPanning = true;
+  state.pointer.pinchStartDistance = Math.max(dist, 10);
+  state.pointer.pinchStartZoom = state.zoom;
+  state.pointer.panStartMidpoint = mid;
+  state.pointer.panStartOffset = { ...state.panOffset };
+  state.pointer.pinchAnchorRel = {
+    x: mid.x - canvasCenterX,
+    y: mid.y - canvasCenterY,
+  };
+}
+
+/**
+ * Handle two-finger move: simultaneous pinch-zoom anchored at midpoint + pan
+ */
+function handlePinchMove(p0, p1) {
+  const currentDistance = Math.hypot(p1.clientX - p0.clientX, p1.clientY - p0.clientY);
+  const currentMidpoint = {
+    x: (p0.clientX + p1.clientX) / 2,
+    y: (p0.clientY + p1.clientY) / 2,
+  };
+
+  const scale = currentDistance / state.pointer.pinchStartDistance;
+  let newZoom = state.pointer.pinchStartZoom * scale;
+  newZoom = Math.max(ZOOM.MIN, Math.min(ZOOM.MAX, newZoom));
+  newZoom = Math.round(newZoom * 100) / 100;
+
+  const effectiveScale = newZoom / state.pointer.pinchStartZoom;
+  const midDeltaX = currentMidpoint.x - state.pointer.panStartMidpoint.x;
+  const midDeltaY = currentMidpoint.y - state.pointer.panStartMidpoint.y;
+
+  state.panOffset.x = state.pointer.panStartOffset.x
+    - state.pointer.pinchAnchorRel.x * (effectiveScale - 1)
+    + midDeltaX;
+  state.panOffset.y = state.pointer.panStartOffset.y
+    - state.pointer.pinchAnchorRel.y * (effectiveScale - 1)
+    + midDeltaY;
+
+  if (Math.abs(newZoom - state.zoom) >= 0.005) {
+    state.zoom = newZoom;
+    updateZoom();
   }
-
-  // Update last values for next frame
-  state.pointer.lastDistance = currentDistance;
-  state.pointer.lastMidpoint = { ...currentMidpoint };
+  applyPanOffset();
 }
 
 /**
@@ -3654,19 +3712,27 @@ function handlePinchMove() {
 function endPinchGesture() {
   state.pointer.isPinching = false;
   state.pointer.isPanning = false;
-  state.pointer.gestureMode = null;
   state.pointer.pinchStartDistance = 0;
   state.pointer.pinchStartZoom = 1;
   state.pointer.panStartMidpoint = null;
-  state.pointer.lastDistance = 0;
-  state.pointer.lastMidpoint = null;
+  state.pointer.pinchAnchorRel = { x: 0, y: 0 };
 }
 
 /**
- * Apply pan offset to canvas container via CSS transform
+ * Apply pan offset to canvas container via CSS transform, clamped so the label stays reachable
  */
 function applyPanOffset() {
   const container = $('#canvas-container');
+  const viewport = $('#canvas-viewport');
+  const canvas = state.renderer?.canvas;
+  if (viewport && canvas) {
+    const canvasW = parseFloat(canvas.style.width) || canvas.width;
+    const canvasH = parseFloat(canvas.style.height) || canvas.height;
+    const maxPanX = Math.max(200, (canvasW / 2) + (viewport.clientWidth / 2) - 40);
+    const maxPanY = Math.max(200, (canvasH / 2) + (viewport.clientHeight / 2) - 40);
+    state.panOffset.x = Math.max(-maxPanX, Math.min(maxPanX, state.panOffset.x));
+    state.panOffset.y = Math.max(-maxPanY, Math.min(maxPanY, state.panOffset.y));
+  }
   if (container) {
     container.style.transform = `translate(${state.panOffset.x}px, ${state.panOffset.y}px)`;
   }
@@ -3681,46 +3747,102 @@ function resetPanOffset() {
 }
 
 /**
- * Handle canvas pointer down (unified touch/mouse)
+ * Begin single-pointer/mouse viewport pan
+ */
+function startViewportPan(clientX, clientY) {
+  state.pointer.isViewportPanning = true;
+  state.pointer.viewportPanStart = { x: clientX, y: clientY };
+  state.pointer.viewportPanStartOffset = { ...state.panOffset };
+  state.pointer.viewportPanMoved = false;
+}
+
+/**
+ * Update single-pointer/mouse viewport pan
+ * Returns true once pan movement exceeds the tap threshold
+ */
+function updateViewportPan(clientX, clientY) {
+  const dx = clientX - state.pointer.viewportPanStart.x;
+  const dy = clientY - state.pointer.viewportPanStart.y;
+  if (!state.pointer.viewportPanMoved && Math.hypot(dx, dy) > 4) {
+    state.pointer.viewportPanMoved = true;
+  }
+  if (state.pointer.viewportPanMoved) {
+    state.panOffset.x = state.pointer.viewportPanStartOffset.x + dx;
+    state.panOffset.y = state.pointer.viewportPanStartOffset.y + dy;
+    applyPanOffset();
+  }
+  return state.pointer.viewportPanMoved;
+}
+
+/**
+ * Handle desktop wheel zoom toward cursor
+ */
+function handleViewportWheel(e) {
+  if (isViewportOverlayTarget(e.target)) return;
+  e.preventDefault();
+
+  // Zoom smoothly toward the cursor position
+  const zoomFactor = e.ctrlKey
+    ? Math.exp(-e.deltaY * 0.01)
+    : (e.deltaY < 0 ? 1.12 : 1 / 1.12);
+  const newZoom = Math.round(state.zoom * zoomFactor * 100) / 100;
+  zoomAtPoint(newZoom, e.clientX, e.clientY);
+}
+
+/**
+ * Handle viewport pointer down (mouse/pen; touch is handled by touch events on touch devices)
  */
 function handleCanvasPointerDown(e) {
-  // Skip if touch events are handling this (prevents double-handling on iOS)
-  if (state.pointer.usingTouch && e.pointerType === 'touch') {
+  if (isViewportOverlayTarget(e.target)) return;
+
+  // On touch-capable devices, let touch events exclusively handle touch input to avoid
+  // pointerdown-before-touchstart duplicate tracking bugs
+  if (e.pointerType === 'touch' && ('ontouchstart' in window || state.pointer.usingTouch)) {
     return;
   }
 
-  // Prevent default to stop iOS Safari from scrolling/zooming
-  e.preventDefault();
-
-  const canvas = state.renderer.canvas;
-
-  // Capture pointer for reliable tracking on iOS Safari
-  if (e.pointerType === 'touch') {
-    canvas.setPointerCapture(e.pointerId);
+  // Ignore right-click
+  if (e.pointerType === 'mouse' && e.button === 2) {
+    return;
   }
 
-  // Track this pointer (raw coordinates for pinch)
+  e.preventDefault();
+
+  const viewport = $('#canvas-viewport') || state.renderer.canvas;
+  try {
+    viewport.setPointerCapture(e.pointerId);
+  } catch {
+    // Ignore if synthetic event cannot capture
+  }
+
+  // Track pointer for non-touch-event pointer pinch fallback
   state.pointer.pointers.set(e.pointerId, {
     clientX: e.clientX,
     clientY: e.clientY,
   });
 
-  // Check for pinch gesture (two fingers)
   if (state.pointer.pointers.size === 2) {
-    cancelLongPress();
-    startPinchGesture();
+    const pts = Array.from(state.pointer.pointers.values());
+    startPinchGesture(pts[0], pts[1]);
     return;
   }
 
-  // For single pointer, continue with normal handling
   if (state.pointer.pointers.size > 2) {
-    return; // Ignore 3+ finger gestures
+    return;
   }
 
-  // Use getCanvasPos for correct coordinate calculation
+  // Middle mouse button or Space+drag pans viewport from anywhere
+  if ((e.pointerType === 'mouse' && e.button === 1) || state.pointer.spacePressed) {
+    if (state.editingTextId) stopInlineEdit(true);
+    startViewportPan(e.clientX, e.clientY);
+    state.pointer.viewportPanMoved = true;
+    viewport.style.cursor = 'grabbing';
+    return;
+  }
+
   const pos = getCanvasPos(e);
 
-  // If inline editing is active, clicking on canvas closes it
+  // If inline editing is active, clicking outside closes it
   if (state.editingTextId) {
     stopInlineEdit(true);
     return;
@@ -3734,17 +3856,15 @@ function handleCanvasPointerDown(e) {
     }
   }
 
-  // Get element at click position for long-press handling
   const clickedElement = getElementAtCanvasPoint(pos.x, pos.y);
 
-  // Start long-press timer for touch input
   if (e.pointerType === 'touch') {
     startLongPressTimer(clickedElement, pos);
   }
 
-  // Continue with standard mouse-like handling
   const selectedElements = getSelectedElements();
   const isMultiSelect = state.selectedIds.length > 1;
+  const isTouch = e.pointerType === 'touch';
 
   // For multi-selection or groups, check group bounding box handles first
   if (isMultiSelect || (selectedElements.length === 1 && selectedElements[0].groupId)) {
@@ -3753,7 +3873,7 @@ function handleCanvasPointerDown(e) {
       ? getBoundsWithCanvasPos(rawBounds, selectedElements[0].zone || 0)
       : rawBounds;
     if (bounds) {
-      const handle = getGroupHandleAtPoint(pos.x, pos.y, bounds, e.pointerType === 'touch');
+      const handle = getGroupHandleAtPoint(pos.x, pos.y, bounds, isTouch, state.zoom);
       if (handle) {
         cancelLongPress();
         saveHistory();
@@ -3781,7 +3901,7 @@ function handleCanvasPointerDown(e) {
     const selected = selectedElements[0];
     if (selected) {
       const adjustedElement = getElementWithCanvasPos(selected);
-      const handle = getHandleAtPoint(pos.x, pos.y, adjustedElement, e.pointerType === 'touch');
+      const handle = getHandleAtPoint(pos.x, pos.y, adjustedElement, isTouch, state.zoom);
       if (handle) {
         cancelLongPress();
         saveHistory();
@@ -3803,7 +3923,6 @@ function handleCanvasPointerDown(e) {
 
   // Check if clicking on an element
   if (clickedElement) {
-    // Shift+click toggles selection (not applicable to touch)
     if (e.shiftKey) {
       toggleElementSelection(clickedElement.id);
     } else {
@@ -3813,7 +3932,6 @@ function handleCanvasPointerDown(e) {
       }
     }
 
-    // Start move drag for all selected elements
     const currentSelected = getSelectedElements();
     saveHistory();
     state.isDragging = true;
@@ -3825,35 +3943,25 @@ function handleCanvasPointerDown(e) {
     return;
   }
 
-  // Clicked on empty area
-  if (state.multiLabel.enabled) {
-    const { zoneIndex } = getZoneRelativePos(pos.x, pos.y);
-    if (zoneIndex === null) {
-      deselect();
-      return;
-    }
-  }
-
-  deselect();
+  // Empty area: allow dragging to pan viewport; a quick click without dragging deselects on pointerup
+  startViewportPan(e.clientX, e.clientY);
 }
 
 /**
- * Handle canvas pointer move (unified touch/mouse)
+ * Handle viewport pointer move (mouse/pen)
  */
 function handleCanvasPointerMove(e) {
-  // Skip if touch events are handling this
-  if (state.pointer.usingTouch && e.pointerType === 'touch') {
+  if (e.pointerType === 'touch' && ('ontouchstart' in window || state.pointer.usingTouch)) {
     return;
   }
 
-  // Prevent default to stop iOS Safari from scrolling
   if (e.pointerType === 'touch') {
     e.preventDefault();
   }
 
   const canvas = state.renderer.canvas;
+  const viewport = $('#canvas-viewport') || canvas;
 
-  // Update pointer position (raw for pinch)
   if (state.pointer.pointers.has(e.pointerId)) {
     state.pointer.pointers.set(e.pointerId, {
       clientX: e.clientX,
@@ -3861,16 +3969,23 @@ function handleCanvasPointerMove(e) {
     });
   }
 
-  // Handle pinch gesture
   if (state.pointer.isPinching && state.pointer.pointers.size === 2) {
-    handlePinchMove();
+    const pts = Array.from(state.pointer.pointers.values());
+    handlePinchMove(pts[0], pts[1]);
     return;
   }
 
-  // Use getCanvasPos for correct coordinates
+  if (state.pointer.isViewportPanning) {
+    if (updateViewportPan(e.clientX, e.clientY)) {
+      cancelLongPress();
+      viewport.style.cursor = 'grabbing';
+      canvas.style.cursor = 'grabbing';
+    }
+    return;
+  }
+
   const pos = getCanvasPos(e);
 
-  // Check if long-press should be cancelled due to movement
   if (state.pointer.longPressTimer && state.pointer.pointers.size === 1) {
     const dx = pos.x - state.dragStartX;
     const dy = pos.y - state.dragStartY;
@@ -3880,14 +3995,20 @@ function handleCanvasPointerMove(e) {
   }
 
   if (state.isDragging && state.dragStartElements) {
-    // Cancel long-press on any drag
     cancelLongPress();
     applyActiveDrag(pos, e.shiftKey);
     return;
   }
 
-  // Update cursor based on what's under pointer (only for mouse)
+  // Update cursor based on what's under pointer (mouse only)
   if (e.pointerType !== 'touch') {
+    if (state.pointer.spacePressed) {
+      viewport.style.cursor = 'grab';
+      canvas.style.cursor = 'grab';
+      return;
+    }
+    viewport.style.cursor = '';
+
     const selectedElements = getSelectedElements();
     const isMultiSelect = state.selectedIds.length > 1;
 
@@ -3897,7 +4018,7 @@ function handleCanvasPointerMove(e) {
         ? getBoundsWithCanvasPos(rawBounds, selectedElements[0].zone || 0)
         : rawBounds;
       if (bounds) {
-        const handle = getGroupHandleAtPoint(pos.x, pos.y, bounds, false);
+        const handle = getGroupHandleAtPoint(pos.x, pos.y, bounds, false, state.zoom);
         if (handle) {
           canvas.style.cursor = getCursorForHandle(handle, 0);
           return;
@@ -3909,7 +4030,7 @@ function handleCanvasPointerMove(e) {
       const selected = selectedElements[0];
       if (selected) {
         const adjustedElement = getElementWithCanvasPos(selected);
-        const handle = getHandleAtPoint(pos.x, pos.y, adjustedElement, false);
+        const handle = getHandleAtPoint(pos.x, pos.y, adjustedElement, false, state.zoom);
         if (handle) {
           canvas.style.cursor = getCursorForHandle(handle, selected.rotation);
           return;
@@ -3918,33 +4039,44 @@ function handleCanvasPointerMove(e) {
     }
 
     const hovered = getElementAtCanvasPoint(pos.x, pos.y);
-    canvas.style.cursor = hovered ? 'move' : 'crosshair';
+    canvas.style.cursor = hovered ? 'move' : 'grab';
   }
 }
 
 /**
- * Handle canvas pointer up (unified touch/mouse)
+ * Handle viewport pointer up (mouse/pen)
  */
 function handleCanvasPointerUp(e) {
-  // Skip if touch events are handling this
-  if (state.pointer.usingTouch && e.pointerType === 'touch') {
+  if (e.pointerType === 'touch' && ('ontouchstart' in window || state.pointer.usingTouch)) {
     return;
   }
 
   const pos = getCanvasPos(e);
-
-  // Cancel long-press
   cancelLongPress();
 
-  // Remove this pointer
   state.pointer.pointers.delete(e.pointerId);
 
-  // End pinch if we go below 2 fingers
   if (state.pointer.isPinching && state.pointer.pointers.size < 2) {
     endPinchGesture();
   }
 
-  // Check for double-tap on touch (for inline text editing)
+  if (state.pointer.pointers.size === 0) {
+    state.pointer.hadMultiTouch = false;
+  }
+
+  if (state.pointer.isViewportPanning) {
+    const moved = state.pointer.viewportPanMoved;
+    state.pointer.isViewportPanning = false;
+    state.pointer.viewportPanMoved = false;
+    const viewport = $('#canvas-viewport');
+    if (viewport) viewport.style.cursor = state.pointer.spacePressed ? 'grab' : '';
+    if (!moved) {
+      deselect();
+    }
+    return;
+  }
+
+  // Check for double-tap on touch (fallback path)
   if (e.pointerType === 'touch' && !state.isDragging) {
     if (checkDoubleTap(pos)) {
       const element = getElementAtCanvasPoint(pos.x, pos.y);
@@ -3955,7 +4087,6 @@ function handleCanvasPointerUp(e) {
     }
   }
 
-  // Standard drag end handling
   const wasDragging = state.isDragging;
   state.isDragging = false;
   state.dragType = null;
@@ -3976,7 +4107,7 @@ function handleCanvasPointerUp(e) {
 }
 
 /**
- * Handle canvas pointer cancel (touch interrupted)
+ * Handle viewport pointer cancel
  */
 function handleCanvasPointerCancel(e) {
   cancelLongPress();
@@ -3986,7 +4117,12 @@ function handleCanvasPointerCancel(e) {
     endPinchGesture();
   }
 
-  // Reset drag state
+  state.pointer.isViewportPanning = false;
+  state.pointer.viewportPanMoved = false;
+  if (state.pointer.pointers.size === 0) {
+    state.pointer.hadMultiTouch = false;
+  }
+
   state.isDragging = false;
   state.dragType = null;
   state.dragHandle = null;
@@ -4001,44 +4137,23 @@ function handleCanvasPointerCancel(e) {
 }
 
 // =============================================================================
-// TOUCH EVENT HANDLERS (iOS Safari fallback)
+// TOUCH EVENT HANDLERS (Mobile / Tablet — uses e.touches directly)
 // =============================================================================
 
 /**
- * Convert touch to pointer-like event for iOS Safari
- */
-function touchToPointerEvent(touch, type) {
-  return {
-    pointerId: touch.identifier,
-    pointerType: 'touch',
-    clientX: touch.clientX,
-    clientY: touch.clientY,
-    preventDefault: () => {},
-    shiftKey: false,
-  };
-}
-
-/**
- * Handle touch start (iOS Safari fallback)
+ * Handle touch start on viewport
  */
 function handleCanvasTouchStart(e) {
+  if (isViewportOverlayTarget(e.target)) return;
   e.preventDefault();
 
-  // Mark that we're using touch events (prevents pointer event double-handling)
+  // Exclusively use touch events on touch devices; clear pointer map so IDs never mix
   state.pointer.usingTouch = true;
+  state.pointer.pointers.clear();
 
-  // Process all changed touches - store raw positions for pinch calculation
-  for (const touch of e.changedTouches) {
-    state.pointer.pointers.set(touch.identifier, {
-      clientX: touch.clientX,
-      clientY: touch.clientY,
-    });
-  }
-
-  // Check for pinch gesture (two fingers)
+  // Two fingers: simultaneous pinch-zoom + pan from anywhere in the viewport
   if (e.touches.length === 2) {
-    cancelLongPress();
-    startPinchGesture();
+    startPinchGesture(e.touches[0], e.touches[1]);
     return;
   }
 
@@ -4046,17 +4161,19 @@ function handleCanvasTouchStart(e) {
     return;
   }
 
-  // Single touch - use getCanvasPos for correct coordinate calculation
+  // Wait until all fingers lift after a multi-touch gesture before starting a new 1-finger action
+  if (state.pointer.hadMultiTouch) {
+    return;
+  }
+
   const touch = e.touches[0];
   const pos = getCanvasPos(touch);
 
-  // If inline editing is active, clicking on canvas closes it
   if (state.editingTextId) {
     stopInlineEdit(true);
     return;
   }
 
-  // In multi-label mode, check which zone was clicked
   if (state.multiLabel.enabled) {
     const { zoneIndex } = getZoneRelativePos(pos.x, pos.y);
     if (zoneIndex !== null && zoneIndex !== state.activeZone) {
@@ -4066,7 +4183,6 @@ function handleCanvasTouchStart(e) {
 
   const clickedElement = getElementAtCanvasPoint(pos.x, pos.y);
 
-  // Start long-press timer only if touching an element
   if (clickedElement) {
     startLongPressTimer(clickedElement, pos);
   }
@@ -4081,7 +4197,7 @@ function handleCanvasTouchStart(e) {
       ? getBoundsWithCanvasPos(rawBounds, selectedElements[0].zone || 0)
       : rawBounds;
     if (bounds) {
-      const handle = getGroupHandleAtPoint(pos.x, pos.y, bounds, true);
+      const handle = getGroupHandleAtPoint(pos.x, pos.y, bounds, true, state.zoom);
       if (handle) {
         cancelLongPress();
         saveHistory();
@@ -4109,7 +4225,7 @@ function handleCanvasTouchStart(e) {
     const selected = selectedElements[0];
     if (selected) {
       const adjustedElement = getElementWithCanvasPos(selected);
-      const handle = getHandleAtPoint(pos.x, pos.y, adjustedElement, true);
+      const handle = getHandleAtPoint(pos.x, pos.y, adjustedElement, true, state.zoom);
       if (handle) {
         cancelLongPress();
         saveHistory();
@@ -4147,41 +4263,45 @@ function handleCanvasTouchStart(e) {
     return;
   }
 
-  // Touched empty area
-  if (state.multiLabel.enabled) {
-    const { zoneIndex } = getZoneRelativePos(pos.x, pos.y);
-    if (zoneIndex === null) {
-      deselect();
-      return;
-    }
-  }
-
-  deselect();
+  // Empty area: 1-finger drag pans viewport; tap without moving deselects on touchend
+  startViewportPan(touch.clientX, touch.clientY);
 }
 
 /**
- * Handle touch move (iOS Safari fallback)
+ * Handle touch move on viewport
  */
 function handleCanvasTouchMove(e) {
+  if (isViewportOverlayTarget(e.target) && !state.pointer.isPinching && !state.pointer.isViewportPanning && !state.isDragging) {
+    return;
+  }
   e.preventDefault();
 
-  // Update all touch positions (raw for pinch calculation)
-  for (const touch of e.touches) {
-    state.pointer.pointers.set(touch.identifier, {
-      clientX: touch.clientX,
-      clientY: touch.clientY,
-    });
+  // Two-finger simultaneous pinch-zoom + pan
+  if (e.touches.length === 2) {
+    if (!state.pointer.isPinching) {
+      startPinchGesture(e.touches[0], e.touches[1]);
+    } else {
+      handlePinchMove(e.touches[0], e.touches[1]);
+    }
+    return;
   }
 
-  // Handle pinch
-  if (state.pointer.isPinching && e.touches.length === 2) {
-    handlePinchMove();
+  // Ignore stray single-finger movement after a multi-touch gesture until all fingers lift
+  if (state.pointer.hadMultiTouch || e.touches.length !== 1) {
+    return;
+  }
+
+  const touch = e.touches[0];
+
+  if (state.pointer.isViewportPanning) {
+    if (updateViewportPan(touch.clientX, touch.clientY)) {
+      cancelLongPress();
+    }
     return;
   }
 
   // Cancel long-press if moved
-  if (state.pointer.longPressTimer && e.touches.length === 1) {
-    const touch = e.touches[0];
+  if (state.pointer.longPressTimer) {
     const pos = getCanvasPos(touch);
     const dx = pos.x - state.dragStartX;
     const dy = pos.y - state.dragStartY;
@@ -4190,22 +4310,23 @@ function handleCanvasTouchMove(e) {
     }
   }
 
-  if (!state.isDragging || !state.dragStartElements || e.touches.length !== 1) {
+  if (!state.isDragging || !state.dragStartElements) {
     return;
   }
 
-  const touch = e.touches[0];
   const pos = getCanvasPos(touch);
   applyActiveDrag(pos, false);
 }
 
 /**
- * Handle touch end (iOS Safari fallback)
+ * Handle touch end on viewport
  */
 function handleCanvasTouchEnd(e) {
+  if (isViewportOverlayTarget(e.target) && !state.pointer.isPinching && !state.pointer.isViewportPanning && !state.isDragging) {
+    return;
+  }
   e.preventDefault();
 
-  // Get position from changed touches before cleanup
   let pos = { x: 0, y: 0 };
   if (e.changedTouches.length > 0) {
     pos = getCanvasPos(e.changedTouches[0]);
@@ -4213,38 +4334,45 @@ function handleCanvasTouchEnd(e) {
 
   cancelLongPress();
 
-  // Remove ended touches
-  for (const touch of e.changedTouches) {
-    state.pointer.pointers.delete(touch.identifier);
-  }
-
-  // End pinch if needed
   if (state.pointer.isPinching && e.touches.length < 2) {
     endPinchGesture();
   }
 
-  // Standard drag end - but first check if user actually moved or just tapped
+  // If this was a multi-touch gesture, wait until all fingers lift and do not trigger taps/drags
+  if (state.pointer.hadMultiTouch) {
+    if (e.touches.length === 0) {
+      state.pointer.hadMultiTouch = false;
+    }
+    return;
+  }
+
+  if (state.pointer.isViewportPanning && e.touches.length === 0) {
+    const moved = state.pointer.viewportPanMoved;
+    state.pointer.isViewportPanning = false;
+    state.pointer.viewportPanMoved = false;
+    if (!moved) {
+      deselect();
+    }
+    return;
+  }
+
   const wasDragging = state.isDragging;
   const actuallyMoved = wasDragging && state.dragStartX !== undefined &&
     (Math.abs(pos.x - state.dragStartX) > 5 || Math.abs(pos.y - state.dragStartY) > 5);
 
-  // Check for double-tap (only if didn't actually drag/move)
   if (!actuallyMoved && e.touches.length === 0) {
     if (checkDoubleTap(pos)) {
       const element = getElementAtCanvasPoint(pos.x, pos.y);
       if (element) {
-        // On mobile, open properties panel for any element type
         if (state.mobile.isMobile) {
           selectElement(element.id);
           openMobileProps();
-          // Reset drag state
           state.isDragging = false;
           state.dragType = null;
           state.dragHandle = null;
           state.dragStartElements = null;
           return;
         }
-        // On desktop, only inline edit for text
         if (element.type === 'text') {
           startInlineEdit(element.id);
           return;
@@ -4271,19 +4399,19 @@ function handleCanvasTouchEnd(e) {
 }
 
 /**
- * Handle touch cancel (iOS Safari fallback)
+ * Handle touch cancel on viewport
  */
 function handleCanvasTouchCancel(e) {
-  e.preventDefault();
   cancelLongPress();
-
-  // Clear all touches
-  for (const touch of e.changedTouches) {
-    state.pointer.pointers.delete(touch.identifier);
-  }
 
   if (state.pointer.isPinching) {
     endPinchGesture();
+  }
+
+  state.pointer.isViewportPanning = false;
+  state.pointer.viewportPanMoved = false;
+  if (e.touches.length === 0) {
+    state.pointer.hadMultiTouch = false;
   }
 
   state.isDragging = false;
@@ -7832,18 +7960,40 @@ function init() {
   });
 
 
-  // Canvas pointer events (for mouse and non-iOS touch)
-  canvas.addEventListener('pointerdown', handleCanvasPointerDown, { passive: false });
-  canvas.addEventListener('pointermove', handleCanvasPointerMove, { passive: false });
-  canvas.addEventListener('pointerup', handleCanvasPointerUp);
-  canvas.addEventListener('pointercancel', handleCanvasPointerCancel);
-  canvas.addEventListener('pointerleave', handleCanvasPointerUp);
+  // Attach pointer, touch, and wheel events to the entire canvas viewport
+  // so pan and pinch-zoom work even when fingers start outside a narrow label
+  const canvasViewport = $('#canvas-viewport') || canvas;
+  canvasViewport.addEventListener('pointerdown', handleCanvasPointerDown, { passive: false });
+  canvasViewport.addEventListener('pointermove', handleCanvasPointerMove, { passive: false });
+  canvasViewport.addEventListener('pointerup', handleCanvasPointerUp);
+  canvasViewport.addEventListener('pointercancel', handleCanvasPointerCancel);
+  canvasViewport.addEventListener('wheel', handleViewportWheel, { passive: false });
 
-  // Touch events as fallback for iOS Safari (which has quirky Pointer Events)
-  canvas.addEventListener('touchstart', handleCanvasTouchStart, { passive: false });
-  canvas.addEventListener('touchmove', handleCanvasTouchMove, { passive: false });
-  canvas.addEventListener('touchend', handleCanvasTouchEnd, { passive: false });
-  canvas.addEventListener('touchcancel', handleCanvasTouchCancel, { passive: false });
+  // Touch events for mobile/tablet (simultaneous pinch-zoom + pan and 1-finger pan)
+  canvasViewport.addEventListener('touchstart', handleCanvasTouchStart, { passive: false });
+  canvasViewport.addEventListener('touchmove', handleCanvasTouchMove, { passive: false });
+  canvasViewport.addEventListener('touchend', handleCanvasTouchEnd, { passive: false });
+  canvasViewport.addEventListener('touchcancel', handleCanvasTouchCancel, { passive: false });
+
+  // Spacebar hold for panning from anywhere on desktop
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !e.repeat) {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !state.editingTextId) {
+        e.preventDefault();
+        state.pointer.spacePressed = true;
+        canvasViewport.style.cursor = 'grab';
+      }
+    }
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      state.pointer.spacePressed = false;
+      if (!state.pointer.isViewportPanning) {
+        canvasViewport.style.cursor = '';
+      }
+    }
+  });
 
   // Native double-click for inline text editing (mouse only)
   canvas.addEventListener('dblclick', (e) => {

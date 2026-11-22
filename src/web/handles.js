@@ -71,18 +71,22 @@ export function getHandlePositions(element) {
  * @param {object} element - Element to check handles for
  * @param {boolean} isTouch - Whether this is a touch interaction (larger hit areas)
  */
-export function getHandleAtPoint(px, py, element, isTouch = false) {
+export function getHandleAtPoint(px, py, element, isTouch = false, zoom = 1) {
   const positions = getHandlePositions(element);
 
-  // Increase hit area for touch input
+  // Increase hit area for touch input and keep targets tappable when zoomed out
   const hitPadding = isTouch
     ? HANDLES.HIT_AREA_PADDING * 2.5
     : HANDLES.HIT_AREA_PADDING;
+  const minHitRadius = (isTouch ? 22 : 6) / Math.max(zoom, 0.25);
 
   // Check rotation handle first (it's further away)
   const rotatePos = positions[HandleType.ROTATE];
   const rotDist = Math.hypot(px - rotatePos.x, py - rotatePos.y);
-  const rotHitRadius = isTouch ? ROTATION_HANDLE_RADIUS + 8 : ROTATION_HANDLE_RADIUS + 2;
+  const rotHitRadius = Math.max(
+    isTouch ? ROTATION_HANDLE_RADIUS + 8 : ROTATION_HANDLE_RADIUS + 2,
+    minHitRadius
+  );
   if (rotDist <= rotHitRadius) {
     return HandleType.ROTATE;
   }
@@ -93,11 +97,12 @@ export function getHandleAtPoint(px, py, element, isTouch = false) {
     HandleType.E, HandleType.SE, HandleType.S,
     HandleType.SW, HandleType.W,
   ];
+  const resizeHitRadius = Math.max(HANDLE_SIZE / 2 + hitPadding, minHitRadius);
 
   for (const type of resizeHandles) {
     const pos = positions[type];
     const dist = Math.hypot(px - pos.x, py - pos.y);
-    if (dist <= HANDLE_SIZE / 2 + hitPadding) {
+    if (dist <= resizeHitRadius) {
       return type;
     }
   }
@@ -442,18 +447,22 @@ export function getGroupHandlePositions(bounds) {
  * @param {Object} bounds - Group bounding box
  * @param {boolean} isTouch - Whether this is a touch interaction (larger hit areas)
  */
-export function getGroupHandleAtPoint(px, py, bounds, isTouch = false) {
+export function getGroupHandleAtPoint(px, py, bounds, isTouch = false, zoom = 1) {
   const positions = getGroupHandlePositions(bounds);
 
-  // Increase hit area for touch input
+  // Increase hit area for touch input and keep targets tappable when zoomed out
   const hitPadding = isTouch
     ? HANDLES.HIT_AREA_PADDING * 2.5
     : HANDLES.HIT_AREA_PADDING;
+  const minHitRadius = (isTouch ? 22 : 6) / Math.max(zoom, 0.25);
 
   // Check rotation handle first
   const rotatePos = positions[HandleType.ROTATE];
   const rotDist = Math.hypot(px - rotatePos.x, py - rotatePos.y);
-  const rotHitRadius = isTouch ? ROTATION_HANDLE_RADIUS + 8 : ROTATION_HANDLE_RADIUS + 2;
+  const rotHitRadius = Math.max(
+    isTouch ? ROTATION_HANDLE_RADIUS + 8 : ROTATION_HANDLE_RADIUS + 2,
+    minHitRadius
+  );
   if (rotDist <= rotHitRadius) {
     return HandleType.ROTATE;
   }
@@ -464,11 +473,12 @@ export function getGroupHandleAtPoint(px, py, bounds, isTouch = false) {
     HandleType.E, HandleType.SE, HandleType.S,
     HandleType.SW, HandleType.W,
   ];
+  const resizeHitRadius = Math.max(HANDLE_SIZE / 2 + hitPadding, minHitRadius);
 
   for (const type of resizeHandles) {
     const pos = positions[type];
     const dist = Math.hypot(px - pos.x, py - pos.y);
-    if (dist <= HANDLE_SIZE / 2 + hitPadding) {
+    if (dist <= resizeHitRadius) {
       return type;
     }
   }

@@ -644,8 +644,8 @@
   <!-- Main Content -->
   <main class="flex-1 flex overflow-hidden relative">
     <!-- Canvas Area -->
-    <div class="flex-1 flex items-center justify-center p-3 sm:p-6 overflow-auto relative">
-      <div id="canvas-container" class="rounded-lg shadow-inner transition-transform origin-center" style="touch-action: none;">
+    <div id="canvas-viewport" class="flex-1 flex items-center justify-center p-3 sm:p-6 overflow-hidden relative select-none" style="touch-action: none;">
+      <div id="canvas-container" class="rounded-lg shadow-inner origin-center flex-shrink-0" style="touch-action: none;">
         <canvas id="preview-canvas" class="cursor-crosshair rounded-lg" style="touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;"></canvas>
       </div>
 
