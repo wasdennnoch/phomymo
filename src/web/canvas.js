@@ -927,7 +927,7 @@ export class CanvasRenderer {
     const style = fontStyle === 'italic' ? 'italic' : '';
     const fontStr = `${style} ${weight} ${effectiveFontSize}px ${fontFamily || 'Inter, sans-serif'}`.trim();
     this.ctx.font = fontStr;
-    this.ctx.textBaseline = 'middle';
+    this.ctx.textBaseline = 'alphabetic';
 
     // Set text alignment
     let textX = 0;
@@ -952,40 +952,18 @@ export class CanvasRenderer {
     }
 
     const lineHeight = effectiveFontSize * 1.2;
-    const totalHeight = lines.length * lineHeight;
+    const blockMetrics = this.measureTextBlock(lines, lineHeight, effectiveFontSize);
 
-    // Calculate vertical start position based on alignment
+    // Position text using actual rendered glyph bounds so vertical alignment is visually exact
     let textY;
     const vAlign = verticalAlign || 'middle';
     if (vAlign === 'top') {
-      textY = -height / 2 + lineHeight / 2 + 2; // 2px padding from top
+      textY = -height / 2 - blockMetrics.top;
     } else if (vAlign === 'bottom') {
-      textY = height / 2 - totalHeight + lineHeight / 2 - 2; // 2px padding from bottom
+      textY = height / 2 - blockMetrics.bottom;
     } else {
-      // middle (default) - center text block within element bounds
-      textY = -totalHeight / 2 + lineHeight / 2;
-    }
-
-    // When autoScale is enabled, adjust vertical position to maintain baseline alignment
-    if (autoScale) {
-      const unusedSpace = height - totalHeight;
-      const unusedRatio = unusedSpace / height;
-      if (unusedRatio > 0.4) {
-        // Text was scaled down significantly - shift up
-        const adjustment = unusedSpace * 0.08;
-        textY -= adjustment;
-      } else {
-        // Text was not scaled down much - shift down to match non-autoScale position
-        // Adjustment varies by vertical alignment
-        if (vAlign === 'bottom') {
-          textY += 1;
-        } else if (vAlign === 'top') {
-          textY += 0;
-        } else {
-          // middle
-          textY += 0.5;
-        }
-      }
+      // middle (default) - center rendered ink vertically within element bounds
+      textY = -(blockMetrics.top + blockMetrics.bottom) / 2;
     }
 
     for (const line of lines) {
@@ -994,9 +972,7 @@ export class CanvasRenderer {
       // Draw underline manually if enabled
       if (textDecoration === 'underline') {
         const metrics = this.ctx.measureText(line);
-        // Position underline below text - since textBaseline is 'middle',
-        // the bottom of the text is at textY + effectiveFontSize/2, add small gap
-        const underlineY = textY + effectiveFontSize * 0.45;
+        const underlineY = textY + Math.max(2, effectiveFontSize * 0.12);
         let underlineX;
         let underlineWidth = metrics.width;
 
@@ -1023,6 +999,49 @@ export class CanvasRenderer {
     if (clipOverflow) {
       this.ctx.restore();
     }
+  }
+
+  /**
+   * Measure visual vertical ink bounds of lines relative to the first line's alphabetic baseline.
+   * Assumes this.ctx.font is already set.
+   */
+  measureTextBlock(lines, lineHeight, fontSize) {
+    const prevBaseline = this.ctx.textBaseline;
+    this.ctx.textBaseline = 'alphabetic';
+
+    let top = Infinity;
+    let bottom = -Infinity;
+    let maxWidth = 0;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const relBaseline = i * lineHeight;
+      const metrics = this.ctx.measureText(line);
+
+      const inkWidth = (metrics.actualBoundingBoxLeft !== undefined && metrics.actualBoundingBoxRight !== undefined)
+        ? Math.max(metrics.width, metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight)
+        : metrics.width;
+      maxWidth = Math.max(maxWidth, inkWidth);
+
+      if (line.trim()) {
+        const ascent = metrics.actualBoundingBoxAscent ?? fontSize * 0.72;
+        const descent = metrics.actualBoundingBoxDescent ?? fontSize * 0.18;
+        top = Math.min(top, relBaseline - ascent);
+        bottom = Math.max(bottom, relBaseline + descent);
+      } else {
+        top = Math.min(top, relBaseline - fontSize * 0.72);
+        bottom = Math.max(bottom, relBaseline);
+      }
+    }
+
+    this.ctx.textBaseline = prevBaseline;
+
+    if (!Number.isFinite(top) || !Number.isFinite(bottom)) {
+      top = -fontSize * 0.72;
+      bottom = fontSize * 0.18;
+    }
+
+    return { top, bottom, height: bottom - top, width: maxWidth };
   }
 
   /**
