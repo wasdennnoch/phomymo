@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { P12_CMD, p12DensityLevel, p12Driver, rotateRaster90CW } from '../printers/p12Driver';
+import { detectPrinterByDeviceName, getPrinterDriver } from '../printers/registry';
+import type { PrinterTransport, RasterData } from '../printers/types';
+
+function createMockTransport() {
+  const sent: Uint8Array[] = [];
+  const transport: PrinterTransport = {
+    connect: async () => true,
+    disconnect: async () => {},
+    isConnected: () => true,
+    getDeviceName: () => 'P12 PRO',
+    send: async (bytes) => {
+      sent.push(new Uint8Array(bytes));
+    },
+    waitForResponse: async () => null,
+    delay: async () => {},
+  };
+  return { transport, sent };
+}
+
+describe('P12 driver & printer registry', () => {
+  it('maps UI density 1-8 to P12 levels 1-4', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(p12DensityLevel)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    expect(p12DensityLevel(0)).toBe(1);
+    expect(p12DensityLevel(99)).toBe(4);
+  });
+
+  it('rotates raster 90 degrees clockwise accurately', () => {
+    // 8x2 source: single pixel set at (x=0, y=0)
+    const src: RasterData = {
+      data: new Uint8Array([0b10000000, 0b00000000]),
+      widthBytes: 1,
+      heightLines: 2,
+    };
+    const rot = rotateRaster90CW(src);
+    // Rotated: dstWidthPx=2 (1 byte), dstHeightPx=8; (0,0) -> (dstX=1, dstY=0)
+    expect(rot.widthBytes).toBe(1);
+    expect(rot.heightLines).toBe(8);
+    expect(rot.data[0]).toBe(0b01000000);
+    expect(rot.data.slice(1).every(b => b === 0)).toBe(true);
+  });
+
+  it('sends 6 init packets, P12 density command, GS v 0 header, raster chunks, and double feed', async () => {
+    const { transport, sent } = createMockTransport();
+    const raster: RasterData = {
+      data: new Uint8Array(12 * 8), // 96x8 landscape
+      widthBytes: 12,
+      heightLines: 8,
+    };
+    const progressValues: number[] = [];
+
+    await p12Driver.print(transport, raster, {
+      density: 6,
+      feed: 32,
+      continuous: true,
+      onProgress: (p) => progressValues.push(p),
+    });
+
+    // 6 init packets
+    for (let i = 0; i < P12_CMD.INIT_SEQUENCE.length; i++) {
+      expect(Array.from(sent[i])).toEqual(Array.from(P12_CMD.INIT_SEQUENCE[i]));
+    }
+    // Density command: density 6 -> level 3
+    expect(Array.from(sent[6])).toEqual([0x1f, 0x11, 0x02, 3]);
+    // Header: ESC @ GS v 0 \0, rotated widthBytes=1 (8px), rows=96
+    expect(Array.from(sent[7])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 96, 0]);
+    // Last two packets are ESC d 13 feeds
+    expect(Array.from(sent[sent.length - 2])).toEqual([0x1b, 0x64, 0x0d]);
+    expect(Array.from(sent[sent.length - 1])).toEqual([0x1b, 0x64, 0x0d]);
+    expect(progressValues.at(-1)).toBe(100);
+  });
+
+  it('detects P12 devices from BLE names', () => {
+    expect(detectPrinterByDeviceName('P12 PRO-1234')?.definition.id).toBe('p12');
+    expect(detectPrinterByDeviceName('P12-ABCD')?.definition.id).toBe('p12');
+    expect(getPrinterDriver('p12').definition.maxPrintWidthMm).toBe(12);
+  });
+});
