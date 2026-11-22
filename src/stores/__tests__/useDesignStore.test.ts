@@ -1,0 +1,95 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PX_PER_MM } from '@/core/schemas/label';
+import { p12PrinterDefinition } from '@/core/printers/p12Driver';
+import { useDesignStore, getDefaultLabelSize } from '../useDesignStore';
+
+describe('useDesignStore', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useDesignStore.setState({
+      elements: [],
+      labelSize: getDefaultLabelSize(),
+      currentDesignName: 'Untitled Label',
+    });
+    useDesignStore.temporal.getState().clear();
+  });
+
+  it('defaults to P12 Continuous 12mm auto-width mode', () => {
+    const { labelSize } = useDesignStore.getState();
+    expect(labelSize.mode).toBe('continuous');
+    expect(labelSize.autoWidth).toBe(true);
+    expect(labelSize.heightMm).toBe(12);
+  });
+
+  it('adds text with autoScale ON, full label height (96px), y=0, and rightmost placement', () => {
+    const store = useDesignStore.getState();
+    const id1 = store.addText({ text: 'First' });
+    const id2 = store.addText({ text: 'Second' });
+
+    const [first, second] = useDesignStore.getState().elements;
+    expect(first.id).toBe(id1);
+    expect(first.type).toBe('text');
+    if (first.type === 'text') {
+      expect(first.autoScale).toBe(true);
+      expect(first.y).toBe(0);
+      expect(first.height).toBe(12 * PX_PER_MM); // 96px
+      expect(first.x).toBe(0);
+    }
+
+    expect(second.id).toBe(id2);
+    expect(second.x).toBe(first.x + first.width);
+  });
+
+  it('grows and shrinks continuous label width automatically as elements change', () => {
+    const store = useDesignStore.getState();
+    const id1 = store.addText({ width: 150 }); // 150px -> 19mm
+    expect(useDesignStore.getState().labelSize.widthMm).toBe(Math.ceil(150 / PX_PER_MM));
+
+    store.updateElement(id1, { width: 480 }); // 480px -> 60mm
+    expect(useDesignStore.getState().labelSize.widthMm).toBe(60);
+
+    store.deleteElements([id1]); // empty -> default 40mm
+    expect(useDesignStore.getState().labelSize.widthMm).toBe(40);
+  });
+
+  it('supports fixed presets without auto-resizing label width', () => {
+    const preset40 = p12PrinterDefinition.presets.find((p) => p.id === '40x12')!;
+    useDesignStore.getState().setLabelPreset(preset40);
+    useDesignStore.getState().addText({ width: 500 });
+
+    const { labelSize } = useDesignStore.getState();
+    expect(labelSize.autoWidth).toBe(false);
+    expect(labelSize.widthMm).toBe(40);
+  });
+
+  it('supports undo and redo via Zundo temporal middleware', () => {
+    const id = useDesignStore.getState().addText({ text: 'Hello' });
+    expect(useDesignStore.getState().elements).toHaveLength(1);
+
+    useDesignStore.getState().updateElement(id, { text: 'Updated' });
+    const updated = useDesignStore.getState().elements[0];
+    expect(updated.type === 'text' && updated.text).toBe('Updated');
+
+    useDesignStore.temporal.getState().undo();
+    const undone = useDesignStore.getState().elements[0];
+    expect(undone.type === 'text' && undone.text).toBe('Hello');
+
+    useDesignStore.temporal.getState().undo();
+    expect(useDesignStore.getState().elements).toHaveLength(0);
+
+    useDesignStore.temporal.getState().redo();
+    expect(useDesignStore.getState().elements).toHaveLength(1);
+  });
+
+  it('reorders layers cleanly', () => {
+    const a = useDesignStore.getState().addShape('rectangle');
+    const b = useDesignStore.getState().addShape('ellipse');
+    const c = useDesignStore.getState().addShape('triangle');
+
+    useDesignStore.getState().reorderElement(a, 'forward');
+    expect(useDesignStore.getState().elements.map((e) => e.id)).toEqual([b, a, c]);
+
+    useDesignStore.getState().reorderElement(c, 'back');
+    expect(useDesignStore.getState().elements.map((e) => e.id)).toEqual([c, b, a]);
+  });
+});

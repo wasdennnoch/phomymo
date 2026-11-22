@@ -7,6 +7,10 @@ export function registerPrinterDriver(driver: PrinterDriver): void {
   drivers.set(driver.definition.id, driver);
 }
 
+export function getDefaultPrinter(): PrinterDriver {
+  return p12Driver;
+}
+
 export function getPrinterDriver(id: string): PrinterDriver {
   return drivers.get(id) ?? p12Driver;
 }

@@ -1,0 +1,162 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import * as v from 'valibot';
+import {
+  PrintSettingsSchema,
+  PX_PER_MM,
+  type LabelElement,
+  type LabelSize,
+  type PrintSettings,
+} from '@/core/schemas/label';
+import { BleTransport } from '@/core/printers/bleTransport';
+import { getDefaultPrinter, getPrinterDriver } from '@/core/printers/registry';
+import type { PrinterInfo, PrinterTransport } from '@/core/printers/types';
+import { rasterizeLabel } from '@/core/rendering/rasterizer';
+
+let activeTransport: PrinterTransport = new BleTransport();
+
+export function setPrinterTransport(transport: PrinterTransport) {
+  activeTransport = transport;
+}
+
+export function getPrinterTransport(): PrinterTransport {
+  return activeTransport;
+}
+
+const DEFAULT_PRINT_SETTINGS: PrintSettings = {
+  printerId: getDefaultPrinter().definition.id,
+  density: 6,
+  copies: 1,
+  feed: 32,
+};
+
+export interface PrinterState {
+  settings: PrintSettings;
+  connected: boolean;
+  connecting: boolean;
+  printing: boolean;
+  printProgress: number;
+  deviceName: string;
+  printerInfo: PrinterInfo;
+  lastError: string | null;
+
+  updateSettings: (patch: Partial<PrintSettings>) => void;
+  connect: (options?: { showAllDevices?: boolean }) => Promise<boolean>;
+  disconnect: () => Promise<void>;
+  refreshPrinterInfo: () => Promise<void>;
+  printLabel: (elements: LabelElement[], labelSize: LabelSize) => Promise<void>;
+}
+
+const EMPTY_INFO: PrinterInfo = {
+  battery: null,
+  paper: null,
+  firmware: null,
+  serial: null,
+  cover: null,
+};
+
+export const usePrinterStore = create<PrinterState>()(
+  persist(
+    (set, get) => ({
+      settings: DEFAULT_PRINT_SETTINGS,
+      connected: false,
+      connecting: false,
+      printing: false,
+      printProgress: 0,
+      deviceName: '',
+      printerInfo: EMPTY_INFO,
+      lastError: null,
+
+      updateSettings: (patch) =>
+        set((state) => ({
+          settings: { ...state.settings, ...patch },
+        })),
+
+      connect: async (options) => {
+        set({ connecting: true, lastError: null });
+        try {
+          activeTransport.onDisconnect = () => {
+            set({ connected: false, deviceName: '', printerInfo: EMPTY_INFO });
+          };
+          activeTransport.onPrinterInfo = (_field, _value, all) => {
+            set({ printerInfo: { ...all } });
+          };
+
+          const ok = await activeTransport.connect(options);
+          if (ok) {
+            set({
+              connected: true,
+              connecting: false,
+              deviceName: activeTransport.getDeviceName(),
+            });
+            void activeTransport.queryAll?.();
+          } else {
+            set({ connecting: false });
+          }
+          return ok;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Failed to connect';
+          set({ connecting: false, connected: false, lastError: message });
+          throw err;
+        }
+      },
+
+      disconnect: async () => {
+        await activeTransport.disconnect();
+        set({ connected: false, deviceName: '', printerInfo: EMPTY_INFO });
+      },
+
+      refreshPrinterInfo: async () => {
+        if (!activeTransport.isConnected()) return;
+        await activeTransport.queryAll?.();
+      },
+
+      printLabel: async (elements, labelSize) => {
+        const { settings } = get();
+        if (!activeTransport.isConnected()) {
+          throw new Error('Printer is not connected');
+        }
+
+        const driver = getPrinterDriver(settings.printerId) ?? getDefaultPrinter();
+        set({ printing: true, printProgress: 0, lastError: null });
+
+        try {
+          const widthPx = labelSize.widthMm * PX_PER_MM;
+          const heightPx = labelSize.heightMm * PX_PER_MM;
+          const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape);
+
+          for (let copy = 0; copy < settings.copies; copy++) {
+            await driver.print(activeTransport, raster, {
+              density: settings.density,
+              feed: settings.feed,
+              continuous: labelSize.continuous,
+              onProgress: (pct) => {
+                const overall = Math.round(((copy + pct / 100) / settings.copies) * 100);
+                set({ printProgress: overall });
+              },
+            });
+            if (copy + 1 < settings.copies) {
+              await activeTransport.delay(500);
+            }
+          }
+
+          set({ printing: false, printProgress: 100 });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Print failed';
+          set({ printing: false, lastError: message });
+          throw err;
+        }
+      },
+    }),
+    {
+      name: 'phomymo-print-settings-v2',
+      partialize: (state) => ({ settings: state.settings }),
+      merge: (persisted, current) => {
+        const candidate = (persisted as { settings?: unknown } | undefined)?.settings;
+        const parsed = v.safeParse(PrintSettingsSchema, candidate);
+        if (!parsed.success) return current;
+        return { ...current, settings: parsed.output };
+      },
+    }
+  )
+);
