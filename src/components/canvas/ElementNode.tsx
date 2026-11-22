@@ -9,7 +9,11 @@ import {
   loadImage,
   renderDitheredImageCanvas,
 } from '@/core/rendering/rasterizer';
-import { renderBarcodeCanvas, renderQrCanvas } from '@/core/rendering/barcode';
+import {
+  drawCodeCanvasInBox,
+  renderBarcodeCanvas,
+  renderQrCanvas,
+} from '@/core/rendering/barcode';
 
 export interface ElementGeometryOverride {
   x: number;
@@ -139,20 +143,13 @@ export function ElementNode({
             drawShapeElement(ctx, effectiveElement);
           } else if (effectiveElement.type === 'barcode') {
             if (codeResult?.canvas) {
-              ctx.imageSmoothingEnabled = false;
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(0, 0, width, height);
-              ctx.drawImage(codeResult.canvas, 0, 0, width, height);
+              drawCodeCanvasInBox(ctx, codeResult.canvas, width, height);
             } else {
               drawPlaceholder(ctx, width, height, codeResult?.error ?? 'Barcode error');
             }
           } else if (effectiveElement.type === 'qr') {
             if (codeResult?.canvas) {
-              ctx.imageSmoothingEnabled = false;
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(0, 0, width, height);
-              const side = Math.min(width, height);
-              ctx.drawImage(codeResult.canvas, (width - side) / 2, (height - side) / 2, side, side);
+              drawCodeCanvasInBox(ctx, codeResult.canvas, width, height);
             } else {
               drawPlaceholder(ctx, width, height, codeResult?.error ?? 'QR error');
             }

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useDesignStore, getDefaultLabelSize } from '@/stores/useDesignStore';
 import { useEditorStore } from '@/stores/useEditorStore';
 import { usePrinterStore } from '@/stores/usePrinterStore';
 import { ElementInspector } from '../inspector/ElementInspector';
-import { DesktopToolbar } from '../toolbar/EditorToolbars';
+import { DesktopToolbar, MobileBottomBar } from '../toolbar/EditorToolbars';
 import { SettingsPage } from '@/routes/SettingsPage';
 
 describe('React UI components (jsdom)', () => {
@@ -29,7 +29,7 @@ describe('React UI components (jsdom)', () => {
     usePrinterStore.setState({
       settings: {
         printerId: 'p12',
-        density: 6,
+        density: 3,
         copies: 1,
         feedAfterPrint: true,
         leadMarginMm: 0,
@@ -56,12 +56,18 @@ describe('React UI components (jsdom)', () => {
 
     await user.click(screen.getByTestId('add-text-btn'));
 
+    // Adding text immediately enters inline editing mode
+    const createdId = useDesignStore.getState().elements[0].id;
+    expect(useEditorStore.getState().editingTextId).toBe(createdId);
+
     const textarea = screen.getByLabelText('Text') as HTMLTextAreaElement;
     expect(textarea.value).toBe('Text');
 
-    // Auto-fit switch should be checked and font-size input disabled
+    // Auto-fit & auto-width switches should both be checked by default
     const autoFit = screen.getByRole('switch', { name: /auto-fit text to box/i });
     expect(autoFit).toHaveAttribute('aria-checked', 'true');
+    const autoWidth = screen.getByRole('switch', { name: /auto-fit width to content/i });
+    expect(autoWidth).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText('Font Size')).toBeDisabled();
 
     // Turning Auto-fit off enables manual font size input
@@ -76,11 +82,11 @@ describe('React UI components (jsdom)', () => {
     expect(el.type === 'text' && el.text).toBe('SPICES');
   });
 
-  it('shows P12 hardware density mapping, density test, mm margins, and updates store', () => {
+  it('shows P12 1-4 density scale, density test, label size, mm margins, and updates store', () => {
     render(<SettingsPage />);
 
-    expect(screen.getByTestId('density-value')).toHaveTextContent('6 / 8');
-    expect(screen.getByTestId('density-value')).toHaveTextContent('Level 3/4');
+    expect(screen.getByTestId('density-value')).toHaveTextContent('3 / 4');
+    expect(screen.getByTestId('density-value')).toHaveTextContent('Dark');
     expect(screen.getByTestId('density-test-btn')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /feed after print/i })).toHaveAttribute(
       'aria-checked',
@@ -98,5 +104,28 @@ describe('React UI components (jsdom)', () => {
     const copiesInput = screen.getByLabelText('Copies') as HTMLInputElement;
     fireEvent.change(copiesInput, { target: { value: '3' } });
     expect(usePrinterStore.getState().settings.copies).toBe(3);
+  });
+
+  it('exposes both Undo and Redo in MobileBottomBar', async () => {
+    const user = userEvent.setup();
+    render(<MobileBottomBar onOpenImagePicker={() => {}} />);
+
+    const undoBtn = screen.getByTestId('mobile-undo-btn');
+    const redoBtn = screen.getByTestId('mobile-redo-btn');
+    expect(undoBtn).toBeDisabled();
+    expect(redoBtn).toBeDisabled();
+
+    act(() => {
+      useDesignStore.getState().addShape('rectangle');
+    });
+    expect(useDesignStore.getState().elements).toHaveLength(1);
+    expect(undoBtn).not.toBeDisabled();
+
+    await user.click(undoBtn);
+    expect(useDesignStore.getState().elements).toHaveLength(0);
+    expect(redoBtn).not.toBeDisabled();
+
+    await user.click(redoBtn);
+    expect(useDesignStore.getState().elements).toHaveLength(1);
   });
 });

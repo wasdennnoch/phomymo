@@ -63,3 +63,12 @@ if (typeof window !== 'undefined' && typeof window.PointerEvent === 'undefined')
     writable: true,
   });
 }
+
+if (typeof HTMLCanvasElement !== 'undefined') {
+  // Prevent jsdom's noisy "Not implemented: getContext" stderr when measuring text offscreen.
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    value: () => null,
+    configurable: true,
+    writable: true,
+  });
+}

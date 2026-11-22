@@ -525,20 +525,10 @@ export function LabelCanvas() {
         rotation: el.rotation,
       };
 
-      // Handle rotation separately from resize
-      if (activeAnchor === 'rotater') {
-        let rot = Math.round(node.rotation());
-        const normalized = ((rot % 360) + 360) % 360;
-        for (const cardinal of [0, 90, 180, 270, 360]) {
-          if (Math.abs(normalized - cardinal) <= 3) {
-            rot = cardinal % 360;
-            node.rotation(rot);
-            break;
-          }
-        }
-        const nextOverride = { ...base, rotation: rot };
-        liveOverridesRef.current = { ...liveOverridesRef.current, [el.id]: nextOverride };
-        setLiveOverrides(liveOverridesRef.current);
+      // Let Konva Transformer handle rotation natively (rotationSnaps handles cardinal snapping)
+      // without triggering React re-renders that fight the Transformer's live rotation state.
+      if (activeAnchor.startsWith('rotater')) {
+        setAlignmentGuides([]);
         return;
       }
 
@@ -656,22 +646,27 @@ export function LabelCanvas() {
         setLiveOverrides(copy);
       }
 
-      const finalX = Math.round(override?.x ?? node.x() - el.width / 2);
-      const finalY = Math.round(override?.y ?? node.y() - el.height / 2);
       const finalW = Math.max(ELEMENT_MIN_SIZES[el.type].width, Math.round(override?.width ?? el.width));
       const finalH = Math.max(ELEMENT_MIN_SIZES[el.type].height, Math.round(override?.height ?? el.height));
-      const finalRot = Math.round(override?.rotation ?? node.rotation());
+      const finalX = Math.round(override?.x ?? node.x() - finalW / 2);
+      const finalY = Math.round(override?.y ?? node.y() - finalH / 2);
+      const finalRot = ((Math.round(override?.rotation ?? node.rotation()) % 360) + 360) % 360;
 
       node.scaleX(1);
       node.scaleY(1);
 
-      updateElement(el.id, {
+      const patch: Partial<LabelElement> = {
         x: finalX,
         y: finalY,
-        width: finalW,
         height: finalH,
         rotation: finalRot,
-      });
+      };
+      // Preserve text autoWidth when only height/position/rotation changed (not horizontal width)
+      if (!(el.type === 'text' && el.autoWidth && Math.abs(finalW - el.width) <= 1)) {
+        patch.width = finalW;
+      }
+
+      updateElement(el.id, patch);
     },
     [setAlignmentGuides, updateElement]
   );
@@ -869,13 +864,15 @@ export function LabelCanvas() {
             keepRatio={Boolean(keepRatio)}
             flipEnabled={false}
             ignoreStroke={true}
+            rotationSnaps={[0, 90, 180, 270]}
+            rotationSnapTolerance={4}
             borderStroke="#2563eb"
             borderStrokeWidth={1.5}
             anchorStroke="#2563eb"
             anchorFill="#ffffff"
-            anchorSize={isTouchDevice ? 14 : 9}
+            anchorSize={isTouchDevice ? 16 : 10}
             anchorCornerRadius={2}
-            rotateAnchorOffset={22}
+            rotateAnchorOffset={26}
           />
         </Layer>
       </Stage>

@@ -14,7 +14,11 @@ import {
   rgbaToGrayscale,
   thresholdDither,
 } from './dither';
-import { renderBarcodeCanvas, renderQrCanvas } from './barcode';
+import {
+  drawCodeCanvasInBox,
+  renderBarcodeCanvas,
+  renderQrCanvas,
+} from './barcode';
 
 const imageCache = new Map<string, HTMLImageElement>();
 const imagePending = new Map<string, Promise<HTMLImageElement>>();
@@ -208,23 +212,14 @@ export function drawElement(
     case 'barcode': {
       const res = renderBarcodeCanvas(el);
       if (res.canvas) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, el.width, el.height);
-        ctx.drawImage(res.canvas, 0, 0, el.width, el.height);
+        drawCodeCanvasInBox(ctx, res.canvas, el.width, el.height);
       }
       break;
     }
     case 'qr': {
       const res = renderQrCanvas(el);
       if (res.canvas) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, el.width, el.height);
-        const side = Math.min(el.width, el.height);
-        const offsetX = (el.width - side) / 2;
-        const offsetY = (el.height - side) / 2;
-        ctx.drawImage(res.canvas, offsetX, offsetY, side, side);
+        drawCodeCanvasInBox(ctx, res.canvas, el.width, el.height);
       }
       break;
     }

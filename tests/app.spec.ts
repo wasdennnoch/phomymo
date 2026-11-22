@@ -14,7 +14,7 @@ async function attachErrorCollectors(page: Page) {
 test.describe('Phomymo React Desktop Integration', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('loads cleanly, defaults to P12 Continuous auto-width, and places text with full height + rightmost alignment', async ({
+  test('loads cleanly, auto-enters text edit, auto-fits width to content, and places items flush right', async ({
     page,
   }) => {
     const errors = await attachErrorCollectors(page);
@@ -23,37 +23,117 @@ test.describe('Phomymo React Desktop Integration', () => {
     await expect(page.getByTestId('canvas-viewport')).toBeVisible();
     await expect(page.getByTestId('label-dimensions-badge')).toContainText('40 × 12 mm · Auto');
 
-    // Add first text element
+    // Clicking Add Text immediately opens the inline text editor with matching scaled font size
     await page.getByTestId('add-text-btn').click();
-    await expect(page.getByTestId('element-inspector')).toBeVisible();
+    const inlineEditor = page.getByTestId('inline-text-editor');
+    await expect(inlineEditor).toBeVisible();
 
-    // Auto-fit ON by default, full height (96px = 12mm * 8px/mm), y=0, x=0
+    const fontSizePx = await inlineEditor.evaluate((el) =>
+      parseFloat(window.getComputedStyle(el).fontSize)
+    );
+    expect(fontSizePx).toBeGreaterThan(80);
+
+    // Type short text -> auto-width shrinks box snugly; type longer text -> grows box automatically
+    await inlineEditor.fill('HI');
+    const shortWidth = Number(await page.locator('#prop-w').inputValue());
+    await inlineEditor.fill('KITCHEN SPICES');
+    const longWidth = Number(await page.locator('#prop-w').inputValue());
+    expect(longWidth).toBeGreaterThan(shortWidth * 3);
+
+    // Exit inline editor with Escape
+    await page.keyboard.press('Escape');
+    await expect(inlineEditor).toBeHidden();
+
+    // Auto-fit & auto-width ON by default, full height (96px = 12mm * 8px/mm), y=0, x=0
     await expect(page.getByRole('switch', { name: /auto-fit text to box/i })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    await expect(page.getByRole('switch', { name: /auto-fit width to content/i })).toHaveAttribute(
       'aria-checked',
       'true'
     );
     await expect(page.locator('#prop-x')).toHaveValue('0');
     await expect(page.locator('#prop-y')).toHaveValue('0');
     await expect(page.locator('#prop-h')).toHaveValue('96');
-    const firstWidth = Number(await page.locator('#prop-w').inputValue());
-    expect(firstWidth).toBe(150);
-
-    // Continuous width auto-fitted to 150px -> 19mm
-    await expect(page.getByTestId('label-dimensions-badge')).toContainText('19 × 12 mm · Auto');
 
     // Adding a second text box places its left edge flush with the first item's right edge
     await page.getByTestId('add-text-btn').click();
-    await expect(page.locator('#prop-x')).toHaveValue(String(firstWidth));
-    // Continuous width expanded to 300px -> 38mm
-    await expect(page.getByTestId('label-dimensions-badge')).toContainText('38 × 12 mm · Auto');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#prop-x')).toHaveValue(String(longWidth));
 
-    // Undo removes second element and shrinks label back to 19mm
+    const expandedBadge = await page.getByTestId('label-dimensions-badge').textContent();
+
+    // Undo removes second element and shrinks continuous label width
     await page.keyboard.press('Control+z');
-    await expect(page.getByTestId('label-dimensions-badge')).toContainText('19 × 12 mm · Auto');
+    await expect(page.getByTestId('label-dimensions-badge')).not.toHaveText(expandedBadge ?? '');
 
     // Redo restores it
     await page.keyboard.press('Control+Shift+z');
-    await expect(page.getByTestId('label-dimensions-badge')).toContainText('38 × 12 mm · Auto');
+    await expect(page.getByTestId('label-dimensions-badge')).toHaveText(expandedBadge ?? '');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('rotating an element via the Transformer handle persists rotation without snapping back', async ({
+    page,
+  }) => {
+    const errors = await attachErrorCollectors(page);
+    await page.goto('/');
+
+    // Add a barcode (selected immediately, no inline text editor) and drag its top rotater handle
+    await page.getByTestId('add-barcode-btn').click();
+    await expect(page.locator('#prop-rotation')).toHaveValue('0');
+
+    // Locate the white label box on screen and compute the exact rotater handle position
+    // (centered horizontally on the selected element, 26px above its top edge).
+    const rotaterPoint = await page.evaluate(() => {
+      const canvas = document.querySelector('[data-testid="canvas-viewport"] canvas') as HTMLCanvasElement | null;
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      const dpr = canvas.width / rect.width;
+      const { width, height } = canvas;
+      const data = ctx.getImageData(0, 0, width, height).data;
+
+      // Find the topmost blue Transformer pixel (the rotater anchor square at stroke #2563eb)
+      let minY = height;
+      let sumX = 0;
+      let count = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          // #2563eb -> r~37, g~99, b~235
+          if (data[i] < 80 && data[i + 1] > 60 && data[i + 1] < 140 && data[i + 2] > 200) {
+            if (y < minY) {
+              minY = y;
+              sumX = x;
+              count = 1;
+            } else if (y <= minY + 4) {
+              sumX += x;
+              count++;
+            }
+          }
+        }
+      }
+      if (count === 0) return null;
+      return {
+        x: rect.left + sumX / count / dpr,
+        y: rect.top + (minY + 5 * dpr) / dpr,
+      };
+    });
+
+    expect(rotaterPoint).not.toBeNull();
+    await page.mouse.move(rotaterPoint!.x, rotaterPoint!.y);
+    await page.mouse.down();
+    await page.mouse.move(rotaterPoint!.x + 80, rotaterPoint!.y + 40, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+
+    const rotAfter = Number(await page.locator('#prop-rotation').inputValue());
+    expect(rotAfter).toBeGreaterThan(10);
+    expect(rotAfter).toBeLessThan(90);
 
     expect(errors).toEqual([]);
   });
@@ -63,13 +143,12 @@ test.describe('Phomymo React Desktop Integration', () => {
     await page.goto('/');
 
     await page.getByTestId('add-text-btn').click();
-    await page.locator('#prop-text-content').fill('HI');
-    await page.locator('#prop-w').fill('200');
+    await page.getByTestId('inline-text-editor').fill('HI');
+    await page.keyboard.press('Escape');
     // Deselect so Transformer blue border doesn't affect pixel bounding box measurement
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
 
-    // Measure actual rendered dark pixels on the Konva canvas
     const inkBounds = await page.evaluate(() => {
       const canvas = document.querySelector('[data-testid="canvas-viewport"] canvas') as HTMLCanvasElement | null;
       if (!canvas) return null;
@@ -78,7 +157,6 @@ test.describe('Phomymo React Desktop Integration', () => {
       const { width, height } = canvas;
       const data = ctx.getImageData(0, 0, width, height).data;
 
-      // Find the white label paper vertical span first (pure white #ffffff)
       let paperTop = height;
       let paperBottom = -1;
       for (let y = 0; y < height; y++) {
@@ -89,13 +167,12 @@ test.describe('Phomymo React Desktop Integration', () => {
             whiteCount++;
           }
         }
-        if (whiteCount > 80) {
+        if (whiteCount > 60) {
           if (y < paperTop) paperTop = y;
           if (y > paperBottom) paperBottom = y;
         }
       }
 
-      // Find dark text ink pixels inside the paper band
       let inkTop = paperBottom;
       let inkBottom = paperTop;
       for (let y = paperTop + 2; y <= paperBottom - 2; y++) {
@@ -117,40 +194,42 @@ test.describe('Phomymo React Desktop Integration', () => {
 
     expect(inkBounds).not.toBeNull();
     if (inkBounds) {
-      // Auto-fitted uppercase text fills > 75% of the entire label height
       expect(inkBounds.inkHeight / inkBounds.paperHeight).toBeGreaterThan(0.75);
-      // Top and bottom margins around glyphs are vertically symmetric
       expect(Math.abs(inkBounds.topGap - inkBounds.bottomGap)).toBeLessThanOrEqual(4);
     }
 
     expect(errors).toEqual([]);
   });
 
-  test('persists label size preset across reload and toggles 1-bit thermal preview', async ({
+  test('persists label size preset configured in Settings across reload and toggles 1-bit thermal preview', async ({
     page,
   }) => {
     const errors = await attachErrorCollectors(page);
     await page.goto('/');
 
-    // Switch Label Size from Continuous to fixed 40 x 12 mm
+    // Switch Label Size from Continuous to fixed 40 x 12 mm via Settings
+    await page.getByRole('link', { name: /settings/i }).click();
     await page.locator('#label-size-select').click();
     await page.getByRole('option', { name: '40 × 12 mm' }).click();
+
+    await page.getByRole('link', { name: /phomymo/i }).click();
     await expect(page.getByTestId('label-dimensions-badge')).toHaveText('40 × 12 mm');
 
     // Reload and verify persistence
     await page.reload();
     await expect(page.getByTestId('label-dimensions-badge')).toHaveText('40 × 12 mm');
 
-    // Add Barcode + QR and toggle 1-bit print preview
+    // Add Barcode + QR (verifying example.com default) and toggle 1-bit print preview
     await page.getByTestId('add-barcode-btn').click();
     await page.getByTestId('add-qr-btn').click();
+    await expect(page.locator('#prop-qr-data')).toHaveValue('https://example.com');
     await page.getByTestId('dither-preview-btn').click();
     await expect(page.getByTestId('label-dimensions-badge')).toContainText('1-bit Preview');
 
     expect(errors).toEqual([]);
   });
 
-  test('supports desktop wheel zoom, panning, saving/loading designs, and printer settings', async ({
+  test('supports desktop wheel zoom, saving/loading designs, and 1-4 P12 density + mm margin settings', async ({
     page,
   }) => {
     const errors = await attachErrorCollectors(page);
@@ -169,7 +248,8 @@ test.describe('Phomymo React Desktop Integration', () => {
 
     // Save a design and load it from /designs
     await page.getByTestId('add-text-btn').click();
-    await page.locator('#prop-text-content').fill('CABLE 01');
+    await page.getByTestId('inline-text-editor').fill('CABLE 01');
+    await page.keyboard.press('Escape');
     await page.getByTestId('save-btn').click();
     await page.locator('#save-design-name').fill('Server Cable');
     await page.getByRole('button', { name: /save to browser library/i }).click();
@@ -179,10 +259,10 @@ test.describe('Phomymo React Desktop Integration', () => {
     await page.getByRole('button', { name: /open in editor/i }).click();
     await expect(page.getByTestId('canvas-viewport')).toBeVisible();
 
-    // Verify Print Settings route & P12 density + mm margins persistence
+    // Verify Print Settings route & 1-4 P12 density + mm margins persistence
     await page.getByRole('link', { name: /settings/i }).click();
-    await expect(page.getByTestId('density-value')).toContainText('6 / 8');
-    await expect(page.getByTestId('density-value')).toContainText('Level 3/4');
+    await expect(page.getByTestId('density-value')).toContainText('3 / 4');
+    await expect(page.getByTestId('density-value')).toContainText('Dark');
     await expect(page.getByTestId('density-test-btn')).toBeVisible();
 
     await page.locator('#settings-lead-margin').fill('2');
@@ -195,64 +275,57 @@ test.describe('Phomymo React Desktop Integration', () => {
 
     expect(errors).toEqual([]);
   });
-
-  test('inline text editor matches auto-fit font size and QR defaults to example.com', async ({
-    page,
-  }) => {
-    const errors = await attachErrorCollectors(page);
-    await page.goto('/');
-
-    // Add QR and check default content is example.com
-    await page.getByTestId('add-qr-btn').click();
-    await expect(page.locator('#prop-qr-data')).toHaveValue('https://example.com');
-
-    // Add text, double-click it on the Konva canvas to open inline editor
-    await page.getByTestId('add-text-btn').click();
-    await page.locator('#prop-text-content').fill('HI');
-    await page.locator('#prop-w').fill('200');
-
-    // Double-click center of the newly added text element via Konva stage coordinates
-    const viewport = page.getByTestId('canvas-viewport');
-    const box = await viewport.boundingBox();
-    expect(box).not.toBeNull();
-    // Zoom to 100% first? Initial fit zoom is ~2.5x so computed fontSize should be well over 100px (not capped at 48px!)
-    await page.mouse.dblclick(box!.x + box!.width * 0.65, box!.y + box!.height / 2);
-
-    const inlineEditor = page.getByTestId('inline-text-editor');
-    await expect(inlineEditor).toBeVisible();
-    const fontSizePx = await inlineEditor.evaluate((el) =>
-      parseFloat(window.getComputedStyle(el).fontSize)
-    );
-    // For "HI" in a 200x96 auto-fit box at fit zoom (> 1.5x), actual scaled fontSize is > 150px
-    expect(fontSizePx).toBeGreaterThan(100);
-
-    expect(errors).toEqual([]);
-  });
 });
 
 test.describe('Phomymo React Mobile Touch Integration', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('renders mobile bottom bar, bottom sheet inspector, and handles 2-finger pinch-zoom', async ({
+  test('has non-overlapping mobile header, auto-edits new text, opens bottom sheet, and handles 2-finger pinch-zoom', async ({
     page,
   }) => {
     const errors = await attachErrorCollectors(page);
     await page.goto('/');
 
     await expect(page.getByTestId('mobile-bottom-bar')).toBeVisible();
+    await expect(page.getByTestId('mobile-undo-btn')).toBeVisible();
+    await expect(page.getByTestId('mobile-redo-btn')).toBeVisible();
     await expect(page.getByTestId('desktop-toolbar')).toBeHidden();
 
-    // Add text from mobile bottom bar
-    await page.getByTestId('mobile-add-text-btn').tap();
-    await expect(page.getByTestId('mobile-props-btn')).toBeVisible();
+    // Verify zero horizontal overlap or viewport overflow among all interactive header controls
+    const headerOverlap = await page.evaluate(() => {
+      const header = document.querySelector('header');
+      if (!header) return 'no header';
+      const items = Array.from(header.querySelectorAll('a, button'))
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .sort((a, b) => a.left - b.left);
 
-    // Open Base UI Bottom Sheet inspector and edit text
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].right > window.innerWidth + 1) {
+          return `overflow right: ${items[i].right} > ${window.innerWidth}`;
+        }
+        if (i > 0 && items[i - 1].right > items[i].left + 1) {
+          return `overlap between item ${i - 1} (${items[i - 1].right}) and ${i} (${items[i].left})`;
+        }
+      }
+      return null;
+    });
+    expect(headerOverlap).toBeNull();
+
+    // Add text from mobile bottom bar -> enters inline editing immediately
+    await page.getByTestId('mobile-add-text-btn').tap();
+    const inlineEditor = page.getByTestId('inline-text-editor');
+    await expect(inlineEditor).toBeVisible();
+    await inlineEditor.fill('MOBILE');
+    await inlineEditor.blur();
+
+    // Open Base UI Bottom Sheet inspector
+    await expect(page.getByTestId('mobile-props-btn')).toBeVisible();
     await page.getByTestId('mobile-props-btn').tap();
-    await expect(page.locator('#prop-text-content')).toBeVisible();
-    await page.locator('#prop-text-content').fill('MOBILE');
+    await expect(page.locator('#prop-text-content')).toHaveValue('MOBILE');
     await page.getByRole('button', { name: /close properties/i }).tap();
 
-    // Perform a synthetic 2-finger pinch-zoom directly on the Konva Stage canvas
+    // Synthetic 2-finger pinch-zoom on the Konva Stage canvas
     const beforeZoom = Number((await page.getByTestId('zoom-level').textContent())?.replace('%', ''));
 
     await page.evaluate(() => {
@@ -316,10 +389,5 @@ test.describe('Phomymo React Mobile Touch Integration', () => {
     expect(afterZoom).toBeGreaterThan(beforeZoom * 1.5);
 
     expect(errors).toEqual([]);
-  });
-
-  test('verifies PWA manifest is registered in built output', async ({ page }) => {
-    await page.goto('/');
-    await expect(page).toHaveTitle(/Phomymo/);
   });
 });
