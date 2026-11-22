@@ -36,7 +36,7 @@ export function createTextElement(text = 'Text', options = {}) {
     background: options.background ?? 'transparent', // 'transparent', 'white', or 'black'
     noWrap: options.noWrap ?? false,               // true = single line, no wrap
     clipOverflow: options.clipOverflow ?? false,   // true = clip text at box boundary
-    autoScale: options.autoScale ?? false,         // true = auto-fit text to box size
+    autoScale: options.autoScale ?? true,          // true = auto-fit text to box size
   };
 }
 

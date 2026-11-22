@@ -241,7 +241,7 @@ export const DEFAULTS = {
     background: 'transparent',
     noWrap: false,
     clipOverflow: false,
-    autoScale: false,
+    autoScale: true,
   },
   image: {
     lockAspectRatio: true,

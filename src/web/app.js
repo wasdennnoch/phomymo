@@ -36,7 +36,7 @@ import {
   collapseToSingleZone,
   hasElementsInHigherZones,
   removeElementsInHigherZones,
-} from './elements.js?v=100';
+} from './elements.js?v=101';
 import {
   HandleType,
   getHandleAtPoint,
@@ -84,7 +84,7 @@ import {
   D_SERIES_ROUND_LABELS,
   TAPE_LABEL_SIZES,
   PM241_LABEL_SIZES,
-} from './constants.js?v=105';
+} from './constants.js?v=106';
 import {
   bindCheckbox,
   bindToggleButton,
@@ -2202,6 +2202,18 @@ function startInlineEdit(elementId) {
   const width = element.width * zoom;
   const height = element.height * zoom;
 
+  const effectiveFontSize = element.autoScale
+    ? state.renderer.calculateAutoScaleFontSize(
+        element.text || 'New Text',
+        element.width,
+        element.height,
+        element.fontFamily,
+        element.fontWeight,
+        element.fontStyle,
+        element.noWrap
+      )
+    : (element.fontSize || 24);
+
   // Apply styles to match the element (scaled by zoom)
   Object.assign(editor.style, {
     left: `${left}px`,
@@ -2211,7 +2223,7 @@ function startInlineEdit(elementId) {
     transform: `rotate(${element.rotation || 0}deg)`,
     transformOrigin: 'top left',
     fontFamily: element.fontFamily || 'Inter, sans-serif',
-    fontSize: `${(element.fontSize || 24) * zoom}px`,
+    fontSize: `${effectiveFontSize * zoom}px`,
     fontWeight: element.fontWeight || 'normal',
     fontStyle: element.fontStyle || 'normal',
     textAlign: element.align || 'left',
