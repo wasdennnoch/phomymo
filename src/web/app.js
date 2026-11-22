@@ -4,7 +4,7 @@
  * v116
  */
 
-import { CanvasRenderer } from './canvas.js?v=116';
+import { CanvasRenderer, PX_PER_MM } from './canvas.js?v=116';
 import { BLETransport } from './ble.js?v=103';
 import { USBTransport } from './usb.js?v=101';
 import { print, printDensityTest, isDSeriesPrinter, isP12Printer, isA30Printer, isTapePrinter, isPM241Printer, isTSPLPrinter, isRotatedPrinter, getPrinterWidthBytes, getPrinterDpi, getPrinterAlignment, getPrinterDescription, isDeviceRecognized, getMatchedPattern, loadPrinterDefinitions, getAllPrinterDefinitions, getPrinterDefinition, getCustomPrinterDefinitions, saveCustomPrinterDefinition, deleteCustomPrinterDefinition, isBuiltinPrinter, resetBuiltinPrinter, getAvailableProtocols, getAvailableLabelPresets, getDetectedDefinition } from './printer.js?v=129';
@@ -86,7 +86,7 @@ import {
   D_SERIES_ROUND_LABELS,
   TAPE_LABEL_SIZES,
   PM241_LABEL_SIZES,
-} from './constants.js?v=107';
+} from './constants.js?v=108';
 import {
   bindCheckbox,
   bindToggleButton,
@@ -816,6 +816,18 @@ function updateLabelSizeDropdown(deviceName = '', model = 'auto') {
     select.remove(0);
   }
 
+  const addContinuousOption = () => {
+    const continuousOption = document.createElement('option');
+    continuousOption.value = 'continuous';
+    continuousOption.textContent = 'Continuous';
+    select.appendChild(continuousOption);
+  };
+
+  // For tape printers, place Continuous auto-width option first
+  if (isTape) {
+    addContinuousOption();
+  }
+
   // Add rectangular label options
   for (const [key, size] of Object.entries(rectSizes)) {
     const option = document.createElement('option');
@@ -854,6 +866,11 @@ function updateLabelSizeDropdown(deviceName = '', model = 'auto') {
     }
   }
 
+  // Add Continuous auto-width option for non-tape printers before Custom...
+  if (!isTape) {
+    addContinuousOption();
+  }
+
   // Add custom option
   const customOption = document.createElement('option');
   customOption.value = 'custom';
@@ -873,6 +890,16 @@ function updateLabelSizeDropdown(deviceName = '', model = 'auto') {
   if (currentValue === 'multi-label') {
     // Keep multi-label mode if already in it
     select.value = 'multi-label';
+  } else if (currentValue === 'continuous' || currentSize.autoWidth) {
+    select.value = 'continuous';
+    $('#custom-size').classList.add('hidden');
+    if (isTape && state.labelSize.height !== state.tapeWidth) {
+      state.labelSize = { ...state.labelSize, height: state.tapeWidth, continuous: true, autoWidth: true };
+      state.renderer.setDimensions(state.labelSize.width, state.labelSize.height, state.zoom, false);
+      state.renderer.clearCache();
+      updatePrintSize();
+      render();
+    }
   } else if (LABEL_SIZES[currentKey]) {
     select.value = currentKey;
     $('#custom-size').classList.add('hidden');
@@ -936,6 +963,17 @@ function updateMobileLabelSizeDropdown(deviceName = '', model = 'auto') {
     mobileSelect.remove(0);
   }
 
+  const addMobileContinuousOption = () => {
+    const continuousOption = document.createElement('option');
+    continuousOption.value = 'continuous';
+    continuousOption.textContent = 'Continuous';
+    mobileSelect.appendChild(continuousOption);
+  };
+
+  if (isTape) {
+    addMobileContinuousOption();
+  }
+
   // Add rectangular labels
   for (const [key, size] of Object.entries(rectSizes)) {
     const option = document.createElement('option');
@@ -974,6 +1012,10 @@ function updateMobileLabelSizeDropdown(deviceName = '', model = 'auto') {
     }
   }
 
+  if (!isTape) {
+    addMobileContinuousOption();
+  }
+
   // Add custom option
   const customOption = document.createElement('option');
   customOption.value = 'custom';
@@ -1008,7 +1050,7 @@ function isContinuousTapePrinter() {
  * Only shown for tape printers (P12/A30)
  */
 function updateLengthAdjustButtons() {
-  const show = isContinuousTapePrinter();
+  const show = isContinuousTapePrinter() && !state.labelSize?.autoWidth;
   $('#label-length-adjust')?.classList.toggle('hidden', !show);
   $('#mobile-label-length-adjust')?.classList.toggle('hidden', !show);
 }
@@ -1057,6 +1099,7 @@ function setTapeWidth(width) {
   const deviceName = state.transport?.getDeviceName?.() || '';
   const printerModel = state.printSettings.printerModel;
   updateLabelSizeDropdown(deviceName, printerModel);
+  saveLabelSizePreference();
 }
 
 /**
@@ -1103,7 +1146,7 @@ function loadTapeWidthForDevice(deviceName) {
 function adjustLabelLength(delta) {
   const currentWidth = state.labelSize.width;
   const tapeHeight = state.labelSize.height || 12;
-  const newWidth = Math.max(10, Math.min(100, currentWidth + delta));
+  const newWidth = Math.max(LABEL.MIN_WIDTH, Math.min(LABEL.MAX_WIDTH, currentWidth + delta));
 
   if (newWidth !== currentWidth) {
     // Update to custom size, preserve continuous flag and tape height
@@ -1124,16 +1167,129 @@ function adjustLabelLength(delta) {
     $('#mobile-custom-size')?.classList.remove('hidden');
     $('#mobile-custom-width').value = newWidth;
     $('#mobile-custom-height').value = tapeHeight;
+
+    saveLabelSizePreference();
   }
+}
+
+/**
+ * Persist the selected label size mode and dimensions to localStorage
+ */
+function saveLabelSizePreference() {
+  const mode = $('#label-size')?.value;
+  if (!mode || mode === 'multi-label') return;
+  safeStorageSet(STORAGE_KEYS.LABEL_SIZE, safeJsonStringify({
+    mode,
+    width: state.labelSize.width,
+    height: state.labelSize.height,
+    round: !!state.labelSize.round,
+    continuous: !!state.labelSize.continuous,
+    autoWidth: !!state.labelSize.autoWidth,
+    tapeWidth: state.tapeWidth,
+  }));
+}
+
+/**
+ * Restore the persisted label size mode and dimensions from localStorage
+ */
+function restoreLabelSizePreference() {
+  const raw = safeStorageGet(STORAGE_KEYS.LABEL_SIZE);
+  if (!raw) return false;
+  const saved = safeJsonParse(raw, null);
+  if (!saved || !saved.mode) return false;
+
+  const desktopSelect = $('#label-size');
+  const mobileSelect = $('#mobile-label-size');
+  if (!desktopSelect) return false;
+
+  if (saved.mode === 'continuous') {
+    const deviceName = state.transport?.getDeviceName?.() || '';
+    const isTape = isTapePrinter(deviceName, state.printSettings.printerModel);
+    const height = isTape ? state.tapeWidth : validateLabelHeight(saved.height ?? 12);
+    const width = validateLabelWidth(saved.width ?? 40);
+    state.labelSize = { width, height, round: false, continuous: true, autoWidth: true };
+    desktopSelect.value = 'continuous';
+    if (mobileSelect) mobileSelect.value = 'continuous';
+    $('#custom-size')?.classList.add('hidden');
+    $('#mobile-custom-size')?.classList.add('hidden');
+  } else if (saved.mode === 'custom') {
+    const w = validateLabelWidth(saved.width ?? 40);
+    const isRound = !!saved.round;
+    const isContinuous = !isRound && !!saved.continuous;
+    const h = isRound ? w : validateLabelHeight(saved.height ?? 30);
+    state.labelSize = { width: w, height: h, round: isRound, continuous: isContinuous };
+    desktopSelect.value = 'custom';
+    if (mobileSelect) mobileSelect.value = 'custom';
+    $('#custom-size')?.classList.remove('hidden');
+    $('#mobile-custom-size')?.classList.remove('hidden');
+    if ($('#custom-width')) $('#custom-width').value = w;
+    if ($('#custom-height')) $('#custom-height').value = h;
+    if ($('#custom-round')) $('#custom-round').checked = isRound;
+    if ($('#custom-continuous')) $('#custom-continuous').checked = isContinuous;
+    if ($('#mobile-custom-width')) $('#mobile-custom-width').value = w;
+    if ($('#mobile-custom-height')) $('#mobile-custom-height').value = h;
+    if ($('#mobile-custom-round')) $('#mobile-custom-round').checked = isRound;
+    if ($('#mobile-custom-continuous')) $('#mobile-custom-continuous').checked = isContinuous;
+  } else if (LABEL_SIZES[saved.mode]) {
+    state.labelSize = { ...LABEL_SIZES[saved.mode] };
+    desktopSelect.value = saved.mode;
+    if (mobileSelect) mobileSelect.value = saved.mode;
+    $('#custom-size')?.classList.add('hidden');
+    $('#mobile-custom-size')?.classList.add('hidden');
+  } else {
+    return false;
+  }
+
+  state.renderer.setDimensions(state.labelSize.width, state.labelSize.height, state.zoom, state.labelSize.round || false);
+  state.renderer.clearCache();
+  updatePrintSize();
+  updateLengthAdjustButtons();
+  zoomToFitIfNeeded();
+  render();
+  return true;
+}
+
+/**
+ * Auto-resize label width to fit current elements when Continuous auto-width mode is active.
+ * Compensates panOffset.x so the left edge of the label stays stationary on screen.
+ */
+function syncAutoWidthIfNeeded() {
+  if (!state.labelSize?.autoWidth || state.multiLabel.enabled) return;
+  if (state.elements.length === 0) return;
+
+  let maxRightPx = 0;
+  for (const el of state.elements) {
+    const bounds = getElementBounds(el);
+    maxRightPx = Math.max(maxRightPx, bounds.x + bounds.width);
+  }
+
+  const targetWidthMm = Math.max(
+    LABEL.MIN_WIDTH,
+    Math.min(LABEL.MAX_WIDTH, Math.ceil(maxRightPx / PX_PER_MM))
+  );
+
+  if (targetWidthMm === state.labelSize.width) return;
+
+  const oldLabelWidthPx = state.renderer.labelWidth;
+  state.labelSize = { ...state.labelSize, width: targetWidthMm };
+  state.renderer.setDimensions(targetWidthMm, state.labelSize.height, state.zoom, false);
+  const newLabelWidthPx = state.renderer.labelWidth;
+
+  // Keep the left edge of the label anchored in place while the right edge grows or shrinks
+  state.panOffset.x += ((newLabelWidthPx - oldLabelWidthPx) * state.zoom) / 2;
+  applyPanOffset();
+  updatePrintSize();
 }
 
 /**
  * Update print size display
  */
 function updatePrintSize() {
-  const { width, height, round } = state.labelSize;
+  const { width, height, round, autoWidth } = state.labelSize;
   if (round) {
     $('#print-size').textContent = `${width}mm round`;
+  } else if (autoWidth) {
+    $('#print-size').textContent = `${width} x ${height} mm (auto)`;
   } else {
     $('#print-size').textContent = `${width} x ${height} mm`;
   }
@@ -1273,6 +1429,7 @@ function zoomToFitIfNeeded() {
  * Render the canvas
  */
 function render() {
+  syncAutoWidthIfNeeded();
   // In print preview mode, evaluate expressions so users see actual values
   const elementsToRender = state.ditherPreview
     ? evaluateExpressions(state.elements)
@@ -1981,7 +2138,10 @@ async function handleBatchPrint() {
       if (ditherMode === 'auto' && isTSPLPrinter(deviceName, printerModel)) {
         ditherMode = 'threshold';
       }
-      const rasterData = isRotatedPrinter(deviceName, printerModel)
+      // Ensure auto-width label dimensions reflect final content before rasterizing
+    syncAutoWidthIfNeeded();
+
+    const rasterData = isRotatedPrinter(deviceName, printerModel)
         ? state.renderer.getRasterDataRaw(mergedElements, ditherMode)
         : state.renderer.getRasterData(mergedElements, printerWidth, 203, ditherMode, printerAlignment);
 
@@ -2068,6 +2228,9 @@ async function handlePrintSinglePreview() {
     if (ditherMode === 'auto' && isTSPLPrinter(deviceName, printerModel)) {
       ditherMode = 'threshold';
     }
+    // Ensure auto-width label dimensions reflect final content before rasterizing
+    syncAutoWidthIfNeeded();
+
     const rasterData = isRotatedPrinter(deviceName, printerModel)
       ? state.renderer.getRasterDataRaw(mergedElements, ditherMode)
       : state.renderer.getRasterData(mergedElements, printerWidth, 203, ditherMode, printerAlignment);
@@ -2478,6 +2641,14 @@ function handleLabelSizeChange() {
     $('#custom-size').classList.add('hidden');
     showMultiLabelModal();
     return;
+  } else if (value === 'continuous') {
+    $('#custom-size').classList.add('hidden');
+    $('#mobile-custom-size')?.classList.add('hidden');
+    const deviceName = state.transport?.getDeviceName?.() || '';
+    const isTape = isTapePrinter(deviceName, state.printSettings.printerModel);
+    const height = isTape ? state.tapeWidth : (state.labelSize.height || 12);
+    const width = state.labelSize.width || 40;
+    state.labelSize = { width, height, round: false, continuous: true, autoWidth: true };
   } else if (value === 'custom') {
     $('#custom-size').classList.remove('hidden');
     // Reset round checkbox to unchecked when switching to custom
@@ -2497,6 +2668,11 @@ function handleLabelSizeChange() {
     }
   }
 
+  // Sync mobile dropdown
+  if ($('#mobile-label-size')) {
+    $('#mobile-label-size').value = value;
+  }
+
   // Disable multi-label mode if switching to a single-label preset
   if (state.multiLabel.enabled) {
     exitMultiLabelMode();
@@ -2505,6 +2681,7 @@ function handleLabelSizeChange() {
   state.renderer.setDimensions(state.labelSize.width, state.labelSize.height, state.zoom, state.labelSize.round || false);
   updatePrintSize();
   updateLengthAdjustButtons();
+  saveLabelSizePreference();
 
   // Auto zoom-to-fit if label is too large at 100% zoom
   zoomToFitIfNeeded();
@@ -2537,6 +2714,7 @@ function handleCustomSizeChange() {
   state.renderer.setDimensions(state.labelSize.width, state.labelSize.height, state.zoom, isRound);
   updatePrintSize();
   updateLengthAdjustButtons();
+  saveLabelSizePreference();
 
   // Auto zoom-to-fit if label is too large at 100% zoom
   zoomToFitIfNeeded();
@@ -2902,7 +3080,11 @@ function getElementAtCanvasPoint(canvasX, canvasY) {
  */
 function getSnapTargets(excludeIds = [], zone = state.activeZone) {
   const dims = state.renderer.getSingleLabelDimensions();
-  const vTargets = [0, dims.width / 2, dims.width];
+  // In Continuous auto-width mode the right edge follows the elements dynamically,
+  // so only snap to the fixed left edge and vertical label bounds
+  const vTargets = state.labelSize?.autoWidth
+    ? [0]
+    : [0, dims.width / 2, dims.width];
   const hTargets = [0, dims.height / 2, dims.height];
 
   for (const other of state.elements) {
@@ -4446,7 +4628,7 @@ function getNextElementX(zone = state.activeZone) {
 function addTextElement() {
   saveHistory();
   const dims = state.renderer.getSingleLabelDimensions();
-  const width = Math.min(150, dims.width);
+  const width = state.labelSize?.autoWidth ? 150 : Math.min(150, dims.width);
   const height = dims.height;
   const element = createTextElement('New Text', {
     x: getNextElementX(),
@@ -4483,7 +4665,7 @@ async function addImageElement(file) {
 
     // Use native size if it fits, otherwise scale down to fit
     const dims = state.renderer.getSingleLabelDimensions();
-    const maxWidth = dims.width * 0.95;   // Leave small margin
+    const maxWidth = state.labelSize?.autoWidth ? LABEL.MAX_WIDTH * PX_PER_MM : dims.width * 0.95;
     const maxHeight = dims.height * 0.95;
 
     // Only scale down if needed (scale <= 1), never scale up
@@ -4537,7 +4719,7 @@ function addBarcodeElement() {
 function addQRElement() {
   saveHistory();
   const dims = state.renderer.getSingleLabelDimensions();
-  const size = Math.min(dims.width, dims.height) * 0.5;
+  const size = state.labelSize?.autoWidth ? dims.height * 0.8 : Math.min(dims.width, dims.height) * 0.5;
   const element = createQRElement('https://example.com', {
     x: getNextElementX(),
     y: (dims.height - size) / 2,
@@ -4799,6 +4981,9 @@ async function handlePrint() {
       ditherMode = 'threshold';
       console.log('TSPL printer: forcing threshold mode for crisp barcodes');
     }
+    // Ensure auto-width label dimensions reflect final content before rasterizing
+    syncAutoWidthIfNeeded();
+
     const rasterData = isRotatedPrinter(deviceName, printerModel)
       ? state.renderer.getRasterDataRaw(elementsToRender, ditherMode)
       : state.renderer.getRasterData(elementsToRender, printerWidth, printerDpi, ditherMode, printerAlignment);
@@ -5164,7 +5349,10 @@ function handleImportFile(file) {
           ? `${data.labelSize.width}mm Round`
           : `${data.labelSize.width}x${data.labelSize.height}`;
         const select = $('#label-size');
-        if (LABEL_SIZES[sizeKey]) {
+        if (data.labelSize.autoWidth) {
+          select.value = 'continuous';
+          $('#custom-size').classList.add('hidden');
+        } else if (LABEL_SIZES[sizeKey]) {
           select.value = sizeKey;
           $('#custom-size').classList.add('hidden');
         } else {
@@ -5340,7 +5528,10 @@ function handleLoad(name) {
       ? `${state.labelSize.width}mm Round`
       : `${state.labelSize.width}x${state.labelSize.height}`;
     const select = $('#label-size');
-    if (LABEL_SIZES[sizeKey]) {
+    if (state.labelSize.autoWidth) {
+      select.value = 'continuous';
+      $('#custom-size').classList.add('hidden');
+    } else if (LABEL_SIZES[sizeKey]) {
       select.value = sizeKey;
       $('#custom-size').classList.add('hidden');
     } else {
@@ -5348,6 +5539,9 @@ function handleLoad(name) {
       $('#custom-size').classList.remove('hidden');
       $('#custom-width').value = state.labelSize.width;
       $('#custom-height').value = state.labelSize.height;
+    }
+    if ($('#mobile-label-size')) {
+      $('#mobile-label-size').value = select.value;
     }
 
     state.renderer.setDimensions(state.labelSize.width, state.labelSize.height, state.zoom, state.labelSize.round || false);
@@ -7101,6 +7295,17 @@ function init() {
         $('#printer-model').value = settings.printerModel;
       }
     }
+    // Restore saved tape width before rebuilding label size options
+    const savedSizeRaw = safeStorageGet(STORAGE_KEYS.LABEL_SIZE);
+    const savedSize = savedSizeRaw ? safeJsonParse(savedSizeRaw, null) : null;
+    if (savedSize?.tapeWidth) {
+      state.tapeWidth = savedSize.tapeWidth;
+      if ($('#tape-width')) $('#tape-width').value = state.tapeWidth;
+      if ($('#mobile-tape-width')) $('#mobile-tape-width').value = state.tapeWidth;
+    }
+    updateLabelSizeDropdown('', state.printSettings.printerModel);
+    restoreLabelSizePreference();
+    updateLengthAdjustButtons();
   });
 
   // Create canvas renderer

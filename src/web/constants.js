@@ -44,7 +44,7 @@ export const ELEMENT = {
 // =============================================================================
 export const LABEL = {
   MIN_WIDTH: 10,
-  MAX_WIDTH: 100,
+  MAX_WIDTH: 500,
   MIN_HEIGHT: 10,
   MAX_HEIGHT: 200,
 };
@@ -134,6 +134,7 @@ export const STORAGE_KEYS = {
   DEVICE_MAPPING: 'phomymo_device_models',
   DESIGNS: 'phomymo_designs',
   SETTINGS: 'phomymo_settings',
+  LABEL_SIZE: 'phomymo_label_size',
   MULTI_LABEL_PRESETS: 'phomymo_multi_label_presets',
   LOCAL_FONTS_ENABLED: 'phomymo_local_fonts_enabled',
   CUSTOM_PRINTERS: 'phomymo_custom_printers',
