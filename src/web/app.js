@@ -21,6 +21,7 @@ import {
   sendToBack,
   getElementAtPoint,
   getElementBounds,
+  MIN_SIZES,
   constrainSize,
   groupElements,
   ungroupElements,
@@ -2865,98 +2866,28 @@ function getElementAtCanvasPoint(canvasX, canvasY) {
 }
 
 /**
- * Detect alignment guides and calculate snap adjustments
- * Returns { guides: [...], snapX: number, snapY: number }
- *
- * @param {Object} bounds - { x, y, width, height } of the element(s) being moved
- * @param {Array} excludeIds - IDs to exclude from other element matching
+ * Collect vertical and horizontal snap targets from the label and other elements in the same zone
  */
-function detectAlignmentGuides(bounds, excludeIds = []) {
-  const guides = [];
-  // Use label dimensions, not canvas dimensions (canvas includes overflow padding)
-  const labelWidth = state.renderer.labelWidth;
-  const labelHeight = state.renderer.labelHeight;
+function getSnapTargets(excludeIds = [], zone = state.activeZone) {
+  const dims = state.renderer.getSingleLabelDimensions();
+  const vTargets = [0, dims.width / 2, dims.width];
+  const hTargets = [0, dims.height / 2, dims.height];
 
-  // Element bounds
-  const left = bounds.x;
-  const right = bounds.x + bounds.width;
-  const top = bounds.y;
-  const bottom = bounds.y + bounds.height;
-  const centerX = bounds.x + bounds.width / 2;
-  const centerY = bounds.y + bounds.height / 2;
-
-  // Label center
-  const labelCenterX = labelWidth / 2;
-  const labelCenterY = labelHeight / 2;
-
-  // Track best snap for each axis (closest match)
-  let snapX = null;
-  let snapXDist = GUIDES.SNAP_THRESHOLD;
-  let snapY = null;
-  let snapYDist = GUIDES.SNAP_THRESHOLD;
-
-  // Helper to check and record vertical snap (x position)
-  const checkSnapX = (elementEdge, targetPos, edgeType) => {
-    const dist = Math.abs(elementEdge - targetPos);
-    if (dist < snapXDist) {
-      snapXDist = dist;
-      // Calculate how much to move the element
-      if (edgeType === 'left') snapX = targetPos - left;
-      else if (edgeType === 'right') snapX = targetPos - right;
-      else if (edgeType === 'center') snapX = targetPos - centerX;
-      guides.push({ type: 'v', pos: targetPos });
-    }
-  };
-
-  // Helper to check and record horizontal snap (y position)
-  const checkSnapY = (elementEdge, targetPos, edgeType) => {
-    const dist = Math.abs(elementEdge - targetPos);
-    if (dist < snapYDist) {
-      snapYDist = dist;
-      if (edgeType === 'top') snapY = targetPos - top;
-      else if (edgeType === 'bottom') snapY = targetPos - bottom;
-      else if (edgeType === 'center') snapY = targetPos - centerY;
-      guides.push({ type: 'h', pos: targetPos });
-    }
-  };
-
-  // Check label center alignment
-  checkSnapX(centerX, labelCenterX, 'center');
-  checkSnapY(centerY, labelCenterY, 'center');
-
-  // Check label edge alignment
-  checkSnapX(left, 0, 'left');
-  checkSnapX(right, labelWidth, 'right');
-  checkSnapY(top, 0, 'top');
-  checkSnapY(bottom, labelHeight, 'bottom');
-
-  // Check alignment with other elements
   for (const other of state.elements) {
     if (excludeIds.includes(other.id)) continue;
-
-    const oLeft = other.x;
-    const oRight = other.x + other.width;
-    const oTop = other.y;
-    const oBottom = other.y + other.height;
-    const oCenterX = other.x + other.width / 2;
-    const oCenterY = other.y + other.height / 2;
-
-    // Vertical snaps (x positions)
-    checkSnapX(left, oLeft, 'left');
-    checkSnapX(left, oRight, 'left');
-    checkSnapX(right, oLeft, 'right');
-    checkSnapX(right, oRight, 'right');
-    checkSnapX(centerX, oCenterX, 'center');
-
-    // Horizontal snaps (y positions)
-    checkSnapY(top, oTop, 'top');
-    checkSnapY(top, oBottom, 'top');
-    checkSnapY(bottom, oTop, 'bottom');
-    checkSnapY(bottom, oBottom, 'bottom');
-    checkSnapY(centerY, oCenterY, 'center');
+    if ((other.zone ?? 0) !== zone) continue;
+    const b = getElementBounds(other);
+    vTargets.push(b.x, b.x + b.width, b.cx);
+    hTargets.push(b.y, b.y + b.height, b.cy);
   }
 
-  // Deduplicate guides (same type and position within 1px)
+  return { vTargets, hTargets };
+}
+
+/**
+ * Deduplicate alignment guides within 1px
+ */
+function deduplicateGuides(guides) {
   const unique = [];
   for (const guide of guides) {
     const exists = unique.some(g =>
@@ -2964,12 +2895,354 @@ function detectAlignmentGuides(bounds, excludeIds = []) {
     );
     if (!exists) unique.push(guide);
   }
+  return unique;
+}
+
+/**
+ * Detect alignment guides and calculate snap adjustments for moving elements
+ * Returns { guides: [...], snapX: number, snapY: number }
+ *
+ * @param {Object} bounds - { x, y, width, height } of the element(s) being moved
+ * @param {Array} excludeIds - IDs to exclude from other element matching
+ */
+function detectAlignmentGuides(bounds, excludeIds = []) {
+  const guides = [];
+  const { vTargets, hTargets } = getSnapTargets(excludeIds, state.activeZone);
+
+  const left = bounds.x;
+  const right = bounds.x + bounds.width;
+  const top = bounds.y;
+  const bottom = bounds.y + bounds.height;
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = bounds.y + bounds.height / 2;
+
+  let snapX = null;
+  let snapXDist = GUIDES.SNAP_THRESHOLD;
+  let snapXPos = null;
+  let snapY = null;
+  let snapYDist = GUIDES.SNAP_THRESHOLD;
+  let snapYPos = null;
+
+  const checkSnapX = (elementEdge, targetPos) => {
+    const dist = Math.abs(elementEdge - targetPos);
+    if (dist < snapXDist) {
+      snapXDist = dist;
+      snapX = targetPos - elementEdge;
+      snapXPos = targetPos;
+    }
+  };
+
+  const checkSnapY = (elementEdge, targetPos) => {
+    const dist = Math.abs(elementEdge - targetPos);
+    if (dist < snapYDist) {
+      snapYDist = dist;
+      snapY = targetPos - elementEdge;
+      snapYPos = targetPos;
+    }
+  };
+
+  for (const targetX of vTargets) {
+    checkSnapX(centerX, targetX);
+    checkSnapX(left, targetX);
+    checkSnapX(right, targetX);
+  }
+
+  for (const targetY of hTargets) {
+    checkSnapY(centerY, targetY);
+    checkSnapY(top, targetY);
+    checkSnapY(bottom, targetY);
+  }
+
+  if (snapXPos !== null) guides.push({ type: 'v', pos: snapXPos });
+  if (snapYPos !== null) guides.push({ type: 'h', pos: snapYPos });
 
   return {
-    guides: unique,
+    guides: deduplicateGuides(guides),
     snapX: snapX || 0,
     snapY: snapY || 0,
   };
+}
+
+/**
+ * Snap active resizing edge(s) to label edges/center and other elements
+ * @param {Object} bounds - Proposed { x, y, width, height }
+ * @param {string} handleType - Active resize handle (N, S, E, W, NW, NE, SE, SW)
+ * @param {Array} excludeIds - Element IDs being resized
+ * @param {Object} options - { minWidth, minHeight, preserveAspect, aspect, rotation }
+ * @returns {Object} { bounds, guides }
+ */
+function detectResizeSnap(bounds, handleType, excludeIds = [], options = {}) {
+  const {
+    minWidth = ELEMENT.MIN_WIDTH,
+    minHeight = ELEMENT.MIN_HEIGHT,
+    preserveAspect = false,
+    aspect = bounds.width / (bounds.height || 1),
+    rotation = 0,
+  } = options;
+
+  // Skip edge snapping for non-axis-aligned rotated elements
+  if (rotation && ((rotation % 360) + 360) % 360 !== 0) {
+    return { bounds, guides: [] };
+  }
+
+  const snapLeft = handleType === HandleType.W || handleType === HandleType.NW || handleType === HandleType.SW;
+  const snapRight = handleType === HandleType.E || handleType === HandleType.NE || handleType === HandleType.SE;
+  const snapTop = handleType === HandleType.N || handleType === HandleType.NW || handleType === HandleType.NE;
+  const snapBottom = handleType === HandleType.S || handleType === HandleType.SW || handleType === HandleType.SE;
+
+  const { vTargets, hTargets } = getSnapTargets(excludeIds, state.activeZone);
+
+  let { x, y, width, height } = bounds;
+  const rightEdge = x + width;
+  const bottomEdge = y + height;
+  const guides = [];
+
+  const findClosest = (value, targets, isValid) => {
+    let bestTarget = null;
+    let bestDist = GUIDES.SNAP_THRESHOLD;
+    for (const target of targets) {
+      const dist = Math.abs(value - target);
+      if (dist < bestDist && isValid(target)) {
+        bestDist = dist;
+        bestTarget = target;
+      }
+    }
+    return bestTarget !== null ? { target: bestTarget, dist: bestDist } : null;
+  };
+
+  let xSnap = null;
+  if (snapLeft) {
+    xSnap = findClosest(x, vTargets, (t) => rightEdge - t >= minWidth);
+  } else if (snapRight) {
+    xSnap = findClosest(rightEdge, vTargets, (t) => t - x >= minWidth);
+  }
+
+  let ySnap = null;
+  if (snapTop) {
+    ySnap = findClosest(y, hTargets, (t) => bottomEdge - t >= minHeight);
+  } else if (snapBottom) {
+    ySnap = findClosest(bottomEdge, hTargets, (t) => t - y >= minHeight);
+  }
+
+  if (preserveAspect) {
+    // Only apply the closer axis snap so aspect ratio stays intact
+    const applyX = xSnap && (!ySnap || xSnap.dist <= ySnap.dist);
+    const applyY = ySnap && !applyX;
+
+    if (applyX) {
+      if (snapLeft) {
+        x = xSnap.target;
+        width = rightEdge - x;
+      } else {
+        width = xSnap.target - x;
+      }
+      const newHeight = width / aspect;
+      if (newHeight >= minHeight) {
+        if (snapTop) y = bottomEdge - newHeight;
+        else if (!snapBottom) y = (y + height / 2) - newHeight / 2;
+        height = newHeight;
+        guides.push({ type: 'v', pos: xSnap.target });
+      }
+    } else if (applyY) {
+      if (snapTop) {
+        y = ySnap.target;
+        height = bottomEdge - y;
+      } else {
+        height = ySnap.target - y;
+      }
+      const newWidth = height * aspect;
+      if (newWidth >= minWidth) {
+        if (snapLeft) x = rightEdge - newWidth;
+        else if (!snapRight) x = (x + width / 2) - newWidth / 2;
+        width = newWidth;
+        guides.push({ type: 'h', pos: ySnap.target });
+      }
+    }
+  } else {
+    if (xSnap) {
+      if (snapLeft) {
+        x = xSnap.target;
+        width = rightEdge - x;
+      } else {
+        width = xSnap.target - x;
+      }
+      guides.push({ type: 'v', pos: xSnap.target });
+    }
+    if (ySnap) {
+      if (snapTop) {
+        y = ySnap.target;
+        height = bottomEdge - y;
+      } else {
+        height = ySnap.target - y;
+      }
+      guides.push({ type: 'h', pos: ySnap.target });
+    }
+  }
+
+  return {
+    bounds: { x, y, width, height },
+    guides: deduplicateGuides(guides),
+  };
+}
+
+/**
+ * Apply active drag transformation (move, resize, rotate) for mouse, pointer, and touch handlers
+ */
+function applyActiveDrag(pos, shiftKey = false) {
+  const dx = pos.x - state.dragStartX;
+  const dy = pos.y - state.dragStartY;
+
+  switch (state.dragType) {
+    case 'move': {
+      const el = state.dragStartElements[0];
+      let newX = el.x + dx;
+      let newY = el.y + dy;
+      const snapResult = detectAlignmentGuides(
+        { x: newX, y: newY, width: el.width, height: el.height },
+        [el.id]
+      );
+      newX += snapResult.snapX;
+      newY += snapResult.snapY;
+      state.alignmentGuides = snapResult.guides;
+      modifyElement(el.id, { x: newX, y: newY });
+      break;
+    }
+
+    case 'group-move': {
+      state.elements = moveElements(
+        state.elements,
+        state.dragStartElements.map(e => e.id),
+        dx, dy
+      );
+      const movedElements = getSelectedElements();
+      const groupBounds = getMultiElementBounds(movedElements);
+      if (groupBounds) {
+        const groupSnapResult = detectAlignmentGuides(
+          { x: groupBounds.x, y: groupBounds.y, width: groupBounds.width, height: groupBounds.height },
+          movedElements.map(e => e.id)
+        );
+        if (groupSnapResult.snapX !== 0 || groupSnapResult.snapY !== 0) {
+          state.elements = moveElements(
+            state.elements,
+            movedElements.map(e => e.id),
+            groupSnapResult.snapX, groupSnapResult.snapY
+          );
+        }
+        state.alignmentGuides = groupSnapResult.guides;
+      }
+      state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
+      state.dragStartX = pos.x;
+      state.dragStartY = pos.y;
+      render();
+      break;
+    }
+
+    case 'resize': {
+      const resizeEl = state.dragStartElements[0];
+      const isLockedImage = resizeEl.type === 'image' && resizeEl.lockAspectRatio !== false;
+      const preserveAspect = isLockedImage ? !shiftKey : shiftKey;
+      const rawBounds = calculateResize(resizeEl, state.dragHandle, dx, dy, preserveAspect);
+      const minSize = MIN_SIZES[resizeEl.type] || { width: ELEMENT.MIN_WIDTH, height: ELEMENT.MIN_HEIGHT };
+      const aspect = (resizeEl.naturalWidth && resizeEl.naturalHeight)
+        ? resizeEl.naturalWidth / resizeEl.naturalHeight
+        : resizeEl.width / (resizeEl.height || 1);
+      const snapResult = detectResizeSnap(rawBounds, state.dragHandle, [resizeEl.id], {
+        minWidth: minSize.width,
+        minHeight: minSize.height,
+        preserveAspect,
+        aspect,
+        rotation: resizeEl.rotation || 0,
+      });
+      state.alignmentGuides = snapResult.guides;
+      modifyElement(resizeEl.id, constrainSize({ ...resizeEl, ...snapResult.bounds }));
+      break;
+    }
+
+    case 'group-resize': {
+      const { newBounds: rawGroupBounds } = calculateGroupResize(
+        state.dragStartBounds,
+        state.dragHandle,
+        dx, dy,
+        shiftKey
+      );
+      const excludeIds = state.dragStartElements.map(e => e.id);
+      const groupSnap = detectResizeSnap(rawGroupBounds, state.dragHandle, excludeIds, {
+        minWidth: 20,
+        minHeight: 20,
+        preserveAspect: shiftKey,
+        aspect: state.dragStartBounds.width / (state.dragStartBounds.height || 1),
+      });
+      state.alignmentGuides = groupSnap.guides;
+      const snappedBounds = groupSnap.bounds;
+
+      const scaleX = snappedBounds.width / state.dragStartBounds.width;
+      const scaleY = snappedBounds.height / state.dragStartBounds.height;
+
+      const isHorizontalSide = state.dragHandle === HandleType.E || state.dragHandle === HandleType.W;
+      const isVerticalSide = state.dragHandle === HandleType.N || state.dragHandle === HandleType.S;
+
+      const scaledElements = state.dragStartElements.map(origEl => {
+        const effectiveScaleX = isVerticalSide ? 1 : scaleX;
+        const effectiveScaleY = isHorizontalSide ? 1 : scaleY;
+
+        const newX = isVerticalSide
+          ? origEl.x
+          : snappedBounds.x + (origEl.x - state.dragStartBounds.x) * effectiveScaleX;
+        const newY = isHorizontalSide
+          ? origEl.y
+          : snappedBounds.y + (origEl.y - state.dragStartBounds.y) * effectiveScaleY;
+        const newWidth = Math.max(origEl.width * effectiveScaleX, ELEMENT.MIN_WIDTH);
+        const newHeight = Math.max(origEl.height * effectiveScaleY, ELEMENT.MIN_HEIGHT);
+
+        return {
+          ...origEl,
+          x: newX,
+          y: newY,
+          width: newWidth,
+          height: newHeight,
+        };
+      });
+
+      state.elements = state.elements.map(el => {
+        const scaled = scaledElements.find(s => s.id === el.id);
+        return scaled || el;
+      });
+
+      state.dragStartElements.forEach(el => state.renderer.clearCache(el.id));
+      render();
+      break;
+    }
+
+    case 'rotate': {
+      const rotEl = state.dragStartElements[0];
+      const adjustedRotEl = getElementWithCanvasPos(rotEl);
+      let rotation = calculateRotation(adjustedRotEl, pos.x, pos.y);
+      if (!shiftKey) {
+        rotation = snapRotation(rotation);
+      }
+      modifyElement(rotEl.id, { rotation });
+      break;
+    }
+
+    case 'group-rotate': {
+      const adjustedBounds = getBoundsWithCanvasPos(state.dragStartBounds, state.dragStartElements[0]?.zone || 0);
+      const currentAngle = Math.atan2(pos.y - adjustedBounds.cy, pos.x - adjustedBounds.cx);
+      let angleDelta = ((currentAngle * 180) / Math.PI + 90) - state.dragStartAngle;
+      if (!shiftKey) {
+        angleDelta = snapRotation(angleDelta);
+      }
+      state.elements = rotateElements(
+        state.elements,
+        state.dragStartElements.map(e => e.id),
+        angleDelta,
+        { x: state.dragStartBounds.cx, y: state.dragStartBounds.cy }
+      );
+      state.dragStartAngle = (currentAngle * 180) / Math.PI + 90;
+      state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
+      render();
+      break;
+    }
+  }
 }
 
 /**
@@ -3135,153 +3408,7 @@ function handleCanvasMouseMove(e) {
   const canvas = state.renderer.canvas;
 
   if (state.isDragging && state.dragStartElements) {
-    const dx = pos.x - state.dragStartX;
-    const dy = pos.y - state.dragStartY;
-
-    switch (state.dragType) {
-      case 'move':
-        // Single element move
-        const el = state.dragStartElements[0];
-        let newX = el.x + dx;
-        let newY = el.y + dy;
-        // Detect alignment guides and get snap adjustments
-        const snapResult = detectAlignmentGuides(
-          { x: newX, y: newY, width: el.width, height: el.height },
-          [el.id]
-        );
-        // Apply soft snap
-        newX += snapResult.snapX;
-        newY += snapResult.snapY;
-        modifyElement(el.id, { x: newX, y: newY });
-        state.alignmentGuides = snapResult.guides;
-        break;
-
-      case 'group-move':
-        // Multi-element move - first move without snap to calculate bounds
-        state.elements = moveElements(
-          state.elements,
-          state.dragStartElements.map(e => e.id),
-          dx, dy
-        );
-        // Detect alignment guides for the group bounds
-        const movedElements = getSelectedElements();
-        const groupBounds = getMultiElementBounds(movedElements);
-        if (groupBounds) {
-          const groupSnapResult = detectAlignmentGuides(
-            { x: groupBounds.x, y: groupBounds.y, width: groupBounds.width, height: groupBounds.height },
-            movedElements.map(e => e.id)
-          );
-          // Apply soft snap by moving elements again by snap offset
-          if (groupSnapResult.snapX !== 0 || groupSnapResult.snapY !== 0) {
-            state.elements = moveElements(
-              state.elements,
-              movedElements.map(e => e.id),
-              groupSnapResult.snapX, groupSnapResult.snapY
-            );
-          }
-          state.alignmentGuides = groupSnapResult.guides;
-        }
-        // Reset start positions for continuous drag
-        state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
-        state.dragStartX = pos.x;
-        state.dragStartY = pos.y;
-        render();
-        break;
-
-      case 'resize':
-        // Single element resize
-        const resizeEl = state.dragStartElements[0];
-        // For images with lockAspectRatio, preserve aspect by default (Shift to unlock)
-        // For other elements, Shift preserves aspect
-        const isLockedImage = resizeEl.type === 'image' && resizeEl.lockAspectRatio !== false;
-        const preserveAspect = isLockedImage ? !e.shiftKey : e.shiftKey;
-        const newBounds = calculateResize(resizeEl, state.dragHandle, dx, dy, preserveAspect);
-        modifyElement(resizeEl.id, constrainSize({ ...resizeEl, ...newBounds }));
-        break;
-
-      case 'group-resize':
-        // Multi-element resize - scale from original positions
-        const { scaleX, scaleY } = calculateGroupResize(
-          state.dragStartBounds,
-          state.dragHandle,
-          dx, dy,
-          e.shiftKey
-        );
-
-        // Determine if this is a side handle (only one dimension changes)
-        const isHorizontalSide = state.dragHandle === HandleType.E || state.dragHandle === HandleType.W;
-        const isVerticalSide = state.dragHandle === HandleType.N || state.dragHandle === HandleType.S;
-
-        // Apply scale to original elements, not current state
-        const scaledElements = state.dragStartElements.map(origEl => {
-          const elCx = origEl.x + origEl.width / 2;
-          const elCy = origEl.y + origEl.height / 2;
-          const centerX = state.dragStartBounds.cx;
-          const centerY = state.dragStartBounds.cy;
-
-          // For side handles, only scale in one direction
-          const effectiveScaleX = isVerticalSide ? 1 : scaleX;
-          const effectiveScaleY = isHorizontalSide ? 1 : scaleY;
-
-          // Scale position relative to group center
-          const newCx = centerX + (elCx - centerX) * effectiveScaleX;
-          const newCy = centerY + (elCy - centerY) * effectiveScaleY;
-
-          // Scale size - for side handles, only change one dimension
-          const newWidth = Math.max(origEl.width * effectiveScaleX, ELEMENT.MIN_WIDTH);
-          const newHeight = Math.max(origEl.height * effectiveScaleY, ELEMENT.MIN_HEIGHT);
-
-          return {
-            ...origEl,
-            x: newCx - newWidth / 2,
-            y: newCy - newHeight / 2,
-            width: newWidth,
-            height: newHeight,
-          };
-        });
-
-        // Update elements in state
-        state.elements = state.elements.map(el => {
-          const scaled = scaledElements.find(s => s.id === el.id);
-          return scaled || el;
-        });
-
-        // Clear caches for resized elements
-        state.dragStartElements.forEach(el => state.renderer.clearCache(el.id));
-        render();
-        break;
-
-      case 'rotate':
-        // Single element rotation - use canvas-adjusted position for calculation
-        const rotEl = state.dragStartElements[0];
-        const adjustedRotEl = getElementWithCanvasPos(rotEl);
-        let rotation = calculateRotation(adjustedRotEl, pos.x, pos.y);
-        if (!e.shiftKey) {
-          rotation = snapRotation(rotation);
-        }
-        modifyElement(rotEl.id, { rotation });
-        break;
-
-      case 'group-rotate':
-        // Multi-element rotation around group center - adjust bounds for canvas position
-        const adjustedBounds = getBoundsWithCanvasPos(state.dragStartBounds, state.dragStartElements[0]?.zone || 0);
-        const currentAngle = Math.atan2(pos.y - adjustedBounds.cy, pos.x - adjustedBounds.cx);
-        let angleDelta = ((currentAngle * 180) / Math.PI + 90) - state.dragStartAngle;
-        if (!e.shiftKey) {
-          angleDelta = snapRotation(angleDelta);
-        }
-        state.elements = rotateElements(
-          state.elements,
-          state.dragStartElements.map(e => e.id),
-          angleDelta,
-          { x: state.dragStartBounds.cx, y: state.dragStartBounds.cy }
-        );
-        // Update start angle for continuous drag
-        state.dragStartAngle = (currentAngle * 180) / Math.PI + 90;
-        state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
-        render();
-        break;
-    }
+    applyActiveDrag(pos, e.shiftKey);
     return;
   }
 
@@ -3755,139 +3882,7 @@ function handleCanvasPointerMove(e) {
   if (state.isDragging && state.dragStartElements) {
     // Cancel long-press on any drag
     cancelLongPress();
-
-    const dx = pos.x - state.dragStartX;
-    const dy = pos.y - state.dragStartY;
-
-    switch (state.dragType) {
-      case 'move': {
-        const el = state.dragStartElements[0];
-        let newX = el.x + dx;
-        let newY = el.y + dy;
-        const snapResult = detectAlignmentGuides(
-          { x: newX, y: newY, width: el.width, height: el.height },
-          [el.id]
-        );
-        newX += snapResult.snapX;
-        newY += snapResult.snapY;
-        modifyElement(el.id, { x: newX, y: newY });
-        state.alignmentGuides = snapResult.guides;
-        break;
-      }
-
-      case 'group-move': {
-        state.elements = moveElements(
-          state.elements,
-          state.dragStartElements.map(e => e.id),
-          dx, dy
-        );
-        const movedElements = getSelectedElements();
-        const groupBounds = getMultiElementBounds(movedElements);
-        if (groupBounds) {
-          const groupSnapResult = detectAlignmentGuides(
-            { x: groupBounds.x, y: groupBounds.y, width: groupBounds.width, height: groupBounds.height },
-            movedElements.map(e => e.id)
-          );
-          if (groupSnapResult.snapX !== 0 || groupSnapResult.snapY !== 0) {
-            state.elements = moveElements(
-              state.elements,
-              movedElements.map(e => e.id),
-              groupSnapResult.snapX, groupSnapResult.snapY
-            );
-          }
-          state.alignmentGuides = groupSnapResult.guides;
-        }
-        state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
-        state.dragStartX = pos.x;
-        state.dragStartY = pos.y;
-        render();
-        break;
-      }
-
-      case 'resize': {
-        const resizeEl = state.dragStartElements[0];
-        const isLockedImage = resizeEl.type === 'image' && resizeEl.lockAspectRatio !== false;
-        const preserveAspect = isLockedImage ? !e.shiftKey : e.shiftKey;
-        const newBounds = calculateResize(resizeEl, state.dragHandle, dx, dy, preserveAspect);
-        modifyElement(resizeEl.id, constrainSize({ ...resizeEl, ...newBounds }));
-        break;
-      }
-
-      case 'group-resize': {
-        const { scaleX, scaleY } = calculateGroupResize(
-          state.dragStartBounds,
-          state.dragHandle,
-          dx, dy,
-          e.shiftKey
-        );
-
-        const isHorizontalSide = state.dragHandle === HandleType.E || state.dragHandle === HandleType.W;
-        const isVerticalSide = state.dragHandle === HandleType.N || state.dragHandle === HandleType.S;
-
-        const scaledElements = state.dragStartElements.map(origEl => {
-          const elCx = origEl.x + origEl.width / 2;
-          const elCy = origEl.y + origEl.height / 2;
-          const centerX = state.dragStartBounds.cx;
-          const centerY = state.dragStartBounds.cy;
-
-          const effectiveScaleX = isVerticalSide ? 1 : scaleX;
-          const effectiveScaleY = isHorizontalSide ? 1 : scaleY;
-
-          const newCx = centerX + (elCx - centerX) * effectiveScaleX;
-          const newCy = centerY + (elCy - centerY) * effectiveScaleY;
-
-          const newWidth = Math.max(origEl.width * effectiveScaleX, ELEMENT.MIN_WIDTH);
-          const newHeight = Math.max(origEl.height * effectiveScaleY, ELEMENT.MIN_HEIGHT);
-
-          return {
-            ...origEl,
-            x: newCx - newWidth / 2,
-            y: newCy - newHeight / 2,
-            width: newWidth,
-            height: newHeight,
-          };
-        });
-
-        state.elements = state.elements.map(el => {
-          const scaled = scaledElements.find(s => s.id === el.id);
-          return scaled || el;
-        });
-
-        state.dragStartElements.forEach(el => state.renderer.clearCache(el.id));
-        render();
-        break;
-      }
-
-      case 'rotate': {
-        const rotEl = state.dragStartElements[0];
-        const adjustedRotEl = getElementWithCanvasPos(rotEl);
-        let rotation = calculateRotation(adjustedRotEl, pos.x, pos.y);
-        if (!e.shiftKey) {
-          rotation = snapRotation(rotation);
-        }
-        modifyElement(rotEl.id, { rotation });
-        break;
-      }
-
-      case 'group-rotate': {
-        const adjustedBounds = getBoundsWithCanvasPos(state.dragStartBounds, state.dragStartElements[0]?.zone || 0);
-        const currentAngle = Math.atan2(pos.y - adjustedBounds.cy, pos.x - adjustedBounds.cx);
-        let angleDelta = ((currentAngle * 180) / Math.PI + 90) - state.dragStartAngle;
-        if (!e.shiftKey) {
-          angleDelta = snapRotation(angleDelta);
-        }
-        state.elements = rotateElements(
-          state.elements,
-          state.dragStartElements.map(e => e.id),
-          angleDelta,
-          { x: state.dragStartBounds.cx, y: state.dragStartBounds.cy }
-        );
-        state.dragStartAngle = (currentAngle * 180) / Math.PI + 90;
-        state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
-        render();
-        break;
-      }
-    }
+    applyActiveDrag(pos, e.shiftKey);
     return;
   }
 
@@ -4201,134 +4196,7 @@ function handleCanvasTouchMove(e) {
 
   const touch = e.touches[0];
   const pos = getCanvasPos(touch);
-
-  const dx = pos.x - state.dragStartX;
-  const dy = pos.y - state.dragStartY;
-
-  switch (state.dragType) {
-    case 'move': {
-      const el = state.dragStartElements[0];
-      let newX = el.x + dx;
-      let newY = el.y + dy;
-      const snapResult = detectAlignmentGuides(
-        { x: newX, y: newY, width: el.width, height: el.height },
-        [el.id]
-      );
-      newX += snapResult.snapX;
-      newY += snapResult.snapY;
-      modifyElement(el.id, { x: newX, y: newY });
-      state.alignmentGuides = snapResult.guides;
-      break;
-    }
-
-    case 'group-move': {
-      state.elements = moveElements(
-        state.elements,
-        state.dragStartElements.map(e => e.id),
-        dx, dy
-      );
-      const movedElements = getSelectedElements();
-      const groupBounds = getMultiElementBounds(movedElements);
-      if (groupBounds) {
-        const groupSnapResult = detectAlignmentGuides(
-          { x: groupBounds.x, y: groupBounds.y, width: groupBounds.width, height: groupBounds.height },
-          movedElements.map(e => e.id)
-        );
-        if (groupSnapResult.snapX !== 0 || groupSnapResult.snapY !== 0) {
-          state.elements = moveElements(
-            state.elements,
-            movedElements.map(e => e.id),
-            groupSnapResult.snapX, groupSnapResult.snapY
-          );
-        }
-        state.alignmentGuides = groupSnapResult.guides;
-      }
-      state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
-      state.dragStartX = pos.x;
-      state.dragStartY = pos.y;
-      render();
-      break;
-    }
-
-    case 'resize': {
-      const resizeEl = state.dragStartElements[0];
-      const isLockedImage = resizeEl.type === 'image' && resizeEl.lockAspectRatio !== false;
-      const newBounds = calculateResize(resizeEl, state.dragHandle, dx, dy, isLockedImage);
-      modifyElement(resizeEl.id, constrainSize({ ...resizeEl, ...newBounds }));
-      break;
-    }
-
-    case 'group-resize': {
-      const { scaleX, scaleY } = calculateGroupResize(
-        state.dragStartBounds,
-        state.dragHandle,
-        dx, dy,
-        false
-      );
-
-      const isHorizontalSide = state.dragHandle === HandleType.E || state.dragHandle === HandleType.W;
-      const isVerticalSide = state.dragHandle === HandleType.N || state.dragHandle === HandleType.S;
-
-      const scaledElements = state.dragStartElements.map(origEl => {
-        const elCx = origEl.x + origEl.width / 2;
-        const elCy = origEl.y + origEl.height / 2;
-        const centerX = state.dragStartBounds.cx;
-        const centerY = state.dragStartBounds.cy;
-
-        const effectiveScaleX = isVerticalSide ? 1 : scaleX;
-        const effectiveScaleY = isHorizontalSide ? 1 : scaleY;
-
-        const newCx = centerX + (elCx - centerX) * effectiveScaleX;
-        const newCy = centerY + (elCy - centerY) * effectiveScaleY;
-
-        const newWidth = Math.max(origEl.width * effectiveScaleX, ELEMENT.MIN_WIDTH);
-        const newHeight = Math.max(origEl.height * effectiveScaleY, ELEMENT.MIN_HEIGHT);
-
-        return {
-          ...origEl,
-          x: newCx - newWidth / 2,
-          y: newCy - newHeight / 2,
-          width: newWidth,
-          height: newHeight,
-        };
-      });
-
-      state.elements = state.elements.map(el => {
-        const scaled = scaledElements.find(s => s.id === el.id);
-        return scaled || el;
-      });
-
-      state.dragStartElements.forEach(el => state.renderer.clearCache(el.id));
-      render();
-      break;
-    }
-
-    case 'rotate': {
-      const rotEl = state.dragStartElements[0];
-      const adjustedRotEl = getElementWithCanvasPos(rotEl);
-      let rotation = calculateRotation(adjustedRotEl, pos.x, pos.y);
-      rotation = snapRotation(rotation);
-      modifyElement(rotEl.id, { rotation });
-      break;
-    }
-
-    case 'group-rotate': {
-      const adjustedBounds = getBoundsWithCanvasPos(state.dragStartBounds, state.dragStartElements[0]?.zone || 0);
-      const currentAngle = Math.atan2(pos.y - adjustedBounds.cy, pos.x - adjustedBounds.cx);
-      let angleDelta = ((currentAngle * 180) / Math.PI + 90) - state.dragStartAngle;
-      angleDelta = snapRotation(angleDelta);
-      state.elements = rotateElements(
-        state.elements,
-        state.dragStartElements.map(e => e.id),
-        angleDelta,
-        { x: state.dragStartBounds.cx, y: state.dragStartBounds.cy }
-      );
-      state.dragStartAngle = (currentAngle * 180) / Math.PI + 90;
-      state.dragStartElements = getSelectedElements().map(e => ({ ...e }));
-      render();
-      break;
-    }
-  }
+  applyActiveDrag(pos, false);
 }
 
 /**
