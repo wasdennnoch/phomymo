@@ -122,27 +122,32 @@ export function drawShapeElement(ctx: CanvasRenderingContext2D, el: ShapeElement
     return;
   }
 
+  // Inset stroked paths by half strokeWidth so outlines stay inside [0, width] x [0, height].
+  const inset = hasStroke ? Math.min(strokeWidth / 2, width / 2, height / 2) : 0;
+  const innerW = Math.max(0, width - inset * 2);
+  const innerH = Math.max(0, height - inset * 2);
+
   ctx.beginPath();
   if (shapeType === 'rectangle') {
-    const r = Math.min(cornerRadius, width / 2, height / 2);
+    const r = Math.max(0, Math.min(cornerRadius - inset / 2, innerW / 2, innerH / 2));
     if (r > 0 && typeof ctx.roundRect === 'function') {
-      ctx.roundRect(0, 0, width, height, r);
+      ctx.roundRect(inset, inset, innerW, innerH, r);
     } else if (r > 0) {
-      ctx.moveTo(r, 0);
-      ctx.arcTo(width, 0, width, height, r);
-      ctx.arcTo(width, height, 0, height, r);
-      ctx.arcTo(0, height, 0, 0, r);
-      ctx.arcTo(0, 0, width, 0, r);
+      ctx.moveTo(inset + r, inset);
+      ctx.arcTo(inset + innerW, inset, inset + innerW, inset + innerH, r);
+      ctx.arcTo(inset + innerW, inset + innerH, inset, inset + innerH, r);
+      ctx.arcTo(inset, inset + innerH, inset, inset, r);
+      ctx.arcTo(inset, inset, inset + innerW, inset, r);
       ctx.closePath();
     } else {
-      ctx.rect(0, 0, width, height);
+      ctx.rect(inset, inset, innerW, innerH);
     }
   } else if (shapeType === 'ellipse') {
-    ctx.ellipse(width / 2, height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(width / 2, height / 2, innerW / 2, innerH / 2, 0, 0, Math.PI * 2);
   } else if (shapeType === 'triangle') {
-    ctx.moveTo(width / 2, 0);
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height);
+    ctx.moveTo(width / 2, inset);
+    ctx.lineTo(width - inset, height - inset);
+    ctx.lineTo(inset, height - inset);
     ctx.closePath();
   }
 

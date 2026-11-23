@@ -127,26 +127,62 @@ export function renderQrCanvas(
   }
 
   try {
-    const unitWidth = measureUnitWidth('qrcode', data, {
-      eclevel: el.errorCorrection,
-      paddingwidth: 1,
-      paddingheight: 1,
-    });
-    const scale = Math.max(1, Math.floor(side / Math.max(1, unitWidth)));
-
-    const canvas = document.createElement('canvas');
+    // bwip-js draws each QR module as 2x2px at scale=1 (so integer scales only jump 2, 4, 6px/module).
+    // Sample the exact module grid from scale=1 and paint at the largest integer dots-per-module
+    // (1, 2, 3, 4...) that fits inside the box so the QR fills the label crisply.
+    const raw = document.createElement('canvas');
     const qrOptions: bwipjs.RenderOptions & { eclevel?: string } = {
       bcid: 'qrcode',
       text: data,
       eclevel: el.errorCorrection,
-      scale,
+      scale: 1,
       backgroundcolor: 'ffffff',
       barcolor: '000000',
       monochrome: true,
-      paddingwidth: 1,
-      paddingheight: 1,
+      paddingwidth: 0,
+      paddingheight: 0,
     };
-    bwipjs.toCanvas(canvas, qrOptions);
+    bwipjs.toCanvas(raw, qrOptions);
+
+    const rawCtx = raw.getContext('2d', { willReadFrequently: true });
+    let canvas: HTMLCanvasElement = raw;
+
+    if (rawCtx && raw.width >= 2 && raw.height >= 2) {
+      const modulesX = Math.max(1, Math.round(raw.width / 2));
+      const modulesY = Math.max(1, Math.round(raw.height / 2));
+      const maxModules = Math.max(modulesX, modulesY);
+      const quietModules = 1;
+      const modulePx = Math.max(1, Math.floor(side / (maxModules + quietModules * 2)));
+      const outW = (modulesX + quietModules * 2) * modulePx;
+      const outH = (modulesY + quietModules * 2) * modulePx;
+
+      const out = document.createElement('canvas');
+      out.width = outW;
+      out.height = outH;
+      const outCtx = out.getContext('2d');
+      if (outCtx) {
+        const imgData = rawCtx.getImageData(0, 0, raw.width, raw.height).data;
+        outCtx.fillStyle = '#ffffff';
+        outCtx.fillRect(0, 0, outW, outH);
+        outCtx.fillStyle = '#000000';
+        for (let my = 0; my < modulesY; my++) {
+          const sy = Math.min(raw.height - 1, my * 2);
+          for (let mx = 0; mx < modulesX; mx++) {
+            const sx = Math.min(raw.width - 1, mx * 2);
+            const idx = (sy * raw.width + sx) * 4;
+            if (imgData[idx] < 128) {
+              outCtx.fillRect(
+                (mx + quietModules) * modulePx,
+                (my + quietModules) * modulePx,
+                modulePx,
+                modulePx
+              );
+            }
+          }
+        }
+        canvas = out;
+      }
+    }
 
     const tooSmall = side < 40 || canvas.width > side;
     const result: CodeRenderResult = { canvas, error: null, tooSmall };

@@ -120,6 +120,38 @@ function maybeSyncTextAutoWidth(
   return { ...el, width: fittedWidth };
 }
 
+function enforceAspectRatio(
+  prev: LabelElement,
+  next: LabelElement,
+  patch?: Partial<LabelElement>
+): LabelElement {
+  if (next.type === 'qr') {
+    const wChanged = patch ? 'width' in patch && next.width !== prev.width : false;
+    const hChanged = patch ? 'height' in patch && next.height !== prev.height : false;
+    const side = hChanged && !wChanged ? next.height : wChanged && !hChanged ? next.width : Math.min(next.width, next.height);
+    const clampedSide = Math.max(ELEMENT_MIN_SIZES.qr.width, Math.round(side));
+    return { ...next, width: clampedSide, height: clampedSide };
+  }
+
+  if (next.type === 'image' && next.lockAspectRatio) {
+    const ar = next.naturalWidth / Math.max(1, next.naturalHeight);
+    const wChanged = patch ? 'width' in patch && next.width !== prev.width : false;
+    const hChanged = patch ? 'height' in patch && next.height !== prev.height : false;
+    const lockJustEnabled = patch ? 'lockAspectRatio' in patch && next.lockAspectRatio : false;
+
+    if (hChanged && !wChanged) {
+      const width = Math.max(ELEMENT_MIN_SIZES.image.width, Math.round(next.height * ar));
+      return { ...next, width };
+    }
+    if (wChanged || lockJustEnabled || Math.abs(next.width / Math.max(1, next.height) - ar) > 0.02) {
+      const height = Math.max(ELEMENT_MIN_SIZES.image.height, Math.round(next.width / ar));
+      return { ...next, height };
+    }
+  }
+
+  return next;
+}
+
 function maybeClampElement(
   el: LabelElement,
   labelSize: LabelSize,
@@ -127,18 +159,54 @@ function maybeClampElement(
 ): LabelElement {
   if (!constrainToBounds) return el;
   const minSize = ELEMENT_MIN_SIZES[el.type];
-  const clamped = clampElementToBounds({
+  const labelWidth = labelSize.widthMm * PX_PER_MM;
+  const labelHeight = labelSize.heightMm * PX_PER_MM;
+
+  let clamped = clampElementToBounds({
     x: el.x,
     y: el.y,
     width: el.width,
     height: el.height,
     rotation: el.rotation,
-    labelWidth: labelSize.widthMm * PX_PER_MM,
-    labelHeight: labelSize.heightMm * PX_PER_MM,
+    labelWidth,
+    labelHeight,
     autoWidth: labelSize.autoWidth,
     minWidth: minSize.width,
     minHeight: minSize.height,
   });
+
+  // Preserve strict aspect ratio even if clamping hits a label edge.
+  if (el.type === 'qr') {
+    const side = Math.max(minSize.width, Math.min(clamped.width, clamped.height));
+    clamped = {
+      ...clamped,
+      width: side,
+      height: side,
+      y: Math.max(0, Math.min(Math.max(0, labelHeight - side), clamped.y)),
+    };
+  } else if (el.type === 'image' && el.lockAspectRatio) {
+    const ar = el.naturalWidth / Math.max(1, el.naturalHeight);
+    const maxW = labelSize.autoWidth ? LABEL_LIMITS.maxWidthMm * PX_PER_MM : labelWidth;
+    let w = clamped.width;
+    let h = Math.round(w / ar);
+    if (h > labelHeight) {
+      h = labelHeight;
+      w = Math.round(h * ar);
+    }
+    if (w > maxW) {
+      w = maxW;
+      h = Math.round(w / ar);
+    }
+    w = Math.max(minSize.width, w);
+    h = Math.max(minSize.height, h);
+    clamped = {
+      x: Math.max(0, Math.min(Math.max(0, maxW - w), clamped.x)),
+      y: Math.max(0, Math.min(Math.max(0, labelHeight - h), clamped.y)),
+      width: w,
+      height: h,
+    };
+  }
+
   return { ...el, ...clamped } as LabelElement;
 }
 
@@ -198,8 +266,8 @@ export const useDesignStore = create<DesignState>()(
           const { elements, labelSize } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const isLine = shapeType === 'line';
-          const width = isLine ? 120 : Math.min(72, labelHeightPx);
-          const height = isLine ? 16 : Math.min(72, labelHeightPx);
+          const width = isLine ? 120 : Math.min(96, labelHeightPx);
+          const height = isLine ? 16 : labelHeightPx;
           const id = createId();
 
           const el: ShapeElement = {
@@ -211,10 +279,10 @@ export const useDesignStore = create<DesignState>()(
             width,
             height,
             rotation: 0,
-            fill: isLine ? 'none' : 'black',
-            stroke: isLine ? 'black' : 'none',
-            strokeWidth: isLine ? 3 : 2,
-            cornerRadius: 0,
+            fill: 'none',
+            stroke: 'black',
+            strokeWidth: 3,
+            cornerRadius: shapeType === 'rectangle' ? 8 : 0,
             ...overrides,
           };
 
@@ -257,15 +325,16 @@ export const useDesignStore = create<DesignState>()(
 
         addQr: (overrides) => {
           const { elements, labelSize } = get();
+          // Full label height works great on 12mm tape; cap if adding taller label printers later.
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const side = Math.min(88, labelHeightPx);
+          const side = labelHeightPx;
           const id = createId();
 
           const el: QrElement = {
             id,
             type: 'qr',
             x: getNextElementX(elements),
-            y: Math.round((labelHeightPx - side) / 2),
+            y: 0,
             width: side,
             height: side,
             rotation: 0,
@@ -321,7 +390,8 @@ export const useDesignStore = create<DesignState>()(
           const nextElements = elements.map((el) => {
             if (el.id !== id) return el;
             changed = true;
-            const merged = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
+            const withAutoW = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
+            const merged = enforceAspectRatio(el, withAutoW, patch);
             const hasGeomChange =
               merged.x !== el.x ||
               merged.y !== el.y ||
@@ -341,7 +411,8 @@ export const useDesignStore = create<DesignState>()(
           const nextElements = elements.map((el) => {
             const patch = patches[el.id];
             if (!patch) return el;
-            const merged = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
+            const withAutoW = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
+            const merged = enforceAspectRatio(el, withAutoW, patch);
             const hasGeomChange =
               merged.x !== el.x ||
               merged.y !== el.y ||
