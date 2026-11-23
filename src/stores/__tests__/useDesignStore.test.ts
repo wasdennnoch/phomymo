@@ -93,15 +93,53 @@ describe('useDesignStore', () => {
     expect(useDesignStore.getState().elements.map((e) => e.id)).toEqual([c, b, a]);
   });
 
-  it('defaults QR code URL to https://example.com and clamps elements to label bounds by default', () => {
+  it('defaults QR code URL to https://example.com, full height, strictly square, and clamps to bounds', () => {
     const qrId = useDesignStore.getState().addQr();
     const qr = useDesignStore.getState().elements[0];
     expect(qr.type === 'qr' && qr.qrData).toBe('https://example.com');
+    expect(qr.y).toBe(0);
+    expect(qr.width).toBe(96);
+    expect(qr.height).toBe(96);
+
+    // Attempting to resize only width keeps QR strictly square
+    useDesignStore.getState().updateElement(qrId, { width: 64 });
+    const resizedQr = useDesignStore.getState().elements[0];
+    expect(resizedQr.width).toBe(64);
+    expect(resizedQr.height).toBe(64);
 
     // Attempt to move past left and bottom edges -> clamped to bounds
     useDesignStore.getState().updateElement(qrId, { x: -30, y: 50 });
     const clamped = useDesignStore.getState().elements[0];
     expect(clamped.x).toBe(0);
     expect(clamped.y).toBe(96 - clamped.height);
+  });
+
+  it('defaults rectangle shape to outlined no-fill with cornerRadius 8 and enforces locked image aspect ratio', () => {
+    const shapeId = useDesignStore.getState().addShape('rectangle');
+    const shape = useDesignStore.getState().elements.find((e) => e.id === shapeId)!;
+    expect(shape.type).toBe('shape');
+    if (shape.type === 'shape') {
+      expect(shape.fill).toBe('none');
+      expect(shape.stroke).toBe('black');
+      expect(shape.cornerRadius).toBe(8);
+    }
+
+    const imgId = useDesignStore.getState().addImage('data:image/png;base64,AA==', 200, 100);
+    const img = useDesignStore.getState().elements.find((e) => e.id === imgId)!;
+    expect(img.width).toBe(192); // 96 * (200/100)
+    expect(img.height).toBe(96);
+
+    // Locked by default: changing height scales width proportionally
+    useDesignStore.getState().updateElement(imgId, { height: 50 });
+    const locked = useDesignStore.getState().elements.find((e) => e.id === imgId)!;
+    expect(locked.height).toBe(50);
+    expect(locked.width).toBe(100);
+
+    // Unlocking allows independent stretching
+    useDesignStore.getState().updateElement(imgId, { lockAspectRatio: false });
+    useDesignStore.getState().updateElement(imgId, { width: 160 });
+    const unlocked = useDesignStore.getState().elements.find((e) => e.id === imgId)!;
+    expect(unlocked.width).toBe(160);
+    expect(unlocked.height).toBe(50);
   });
 });

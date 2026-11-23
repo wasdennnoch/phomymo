@@ -33,6 +33,14 @@ test.describe('Phomymo React Desktop Integration', () => {
     );
     expect(fontSizePx).toBeGreaterThan(80);
 
+    // Inline editor must not clip vertically or spuriously wrap/overflow horizontally
+    const overflow = await inlineEditor.evaluate((el) => ({
+      verticalOverflow: el.scrollHeight - el.clientHeight,
+      horizontalOverflow: el.scrollWidth - el.clientWidth,
+    }));
+    expect(overflow.verticalOverflow).toBeLessThanOrEqual(4);
+    expect(overflow.horizontalOverflow).toBeLessThanOrEqual(4);
+
     // Type short text -> auto-width shrinks box snugly; type longer text -> grows box automatically
     await inlineEditor.fill('HI');
     const shortWidth = Number(await page.locator('#prop-w').inputValue());
@@ -219,10 +227,14 @@ test.describe('Phomymo React Desktop Integration', () => {
     await page.reload();
     await expect(page.getByTestId('label-dimensions-badge')).toHaveText('40 × 12 mm');
 
-    // Add Barcode + QR (verifying example.com default) and toggle 1-bit print preview
+    // Add Barcode + QR (verifying example.com default, full 96px height, square lock, and large QR render)
     await page.getByTestId('add-barcode-btn').click();
     await page.getByTestId('add-qr-btn').click();
     await expect(page.locator('#prop-qr-data')).toHaveValue('https://example.com');
+    await expect(page.locator('#prop-h')).toHaveValue('96');
+    await expect(page.locator('#prop-w')).toHaveValue('96');
+    await page.locator('#prop-w').fill('64');
+    await expect(page.locator('#prop-h')).toHaveValue('64');
     await page.getByTestId('dither-preview-btn').click();
     await expect(page.getByTestId('label-dimensions-badge')).toContainText('1-bit Preview');
 
@@ -291,6 +303,13 @@ test.describe('Phomymo React Mobile Touch Integration', () => {
     await expect(page.getByTestId('mobile-redo-btn')).toBeVisible();
     await expect(page.getByTestId('desktop-toolbar')).toBeHidden();
 
+    // Initial load must fit the 40mm (320px) label cleanly inside the 390px mobile viewport
+    const initialMobileZoom = Number(
+      (await page.getByTestId('zoom-level').textContent())?.replace('%', '')
+    );
+    expect(initialMobileZoom).toBeLessThanOrEqual(115);
+    expect(initialMobileZoom).toBeGreaterThanOrEqual(90);
+
     // Verify zero horizontal overlap or viewport overflow among all interactive header controls
     const headerOverlap = await page.evaluate(() => {
       const header = document.querySelector('header');
@@ -319,10 +338,20 @@ test.describe('Phomymo React Mobile Touch Integration', () => {
     await inlineEditor.fill('MOBILE');
     await inlineEditor.blur();
 
-    // Open Base UI Bottom Sheet inspector
+    // Open docked mobile properties drawer — live canvas must remain visible above it!
     await expect(page.getByTestId('mobile-props-btn')).toBeVisible();
     await page.getByTestId('mobile-props-btn').tap();
+    const drawer = page.getByTestId('mobile-properties-drawer');
+    await expect(drawer).toBeVisible();
     await expect(page.locator('#prop-text-content')).toHaveValue('MOBILE');
+
+    const canvasBox = await page.getByTestId('canvas-viewport').boundingBox();
+    const drawerBox = await drawer.boundingBox();
+    expect(canvasBox).not.toBeNull();
+    expect(drawerBox).not.toBeNull();
+    expect(canvasBox!.height).toBeGreaterThan(200);
+    expect(canvasBox!.y + canvasBox!.height).toBeLessThanOrEqual(drawerBox!.y + 2);
+
     await page.getByRole('button', { name: /close properties/i }).tap();
 
     // Synthetic 2-finger pinch-zoom on the Konva Stage canvas
