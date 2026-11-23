@@ -3,7 +3,6 @@ import type { TextElement } from '@/core/schemas/label';
 import {
   buildFontString,
   calculateAutoScaleFontSize,
-  computeTextVerticalStart,
   getTextMeasureContext,
   measureTextBlock,
   TEXT_HORIZONTAL_PADDING,
@@ -36,11 +35,14 @@ export function InlineTextEditor({
     el.select();
   }, [element.id]);
 
-  // Compute the exact same font size and vertical offset as Konva's drawTextElement.
+  // Compute the exact same font size as Konva's drawTextElement. Because cap-height is ~72% of
+  // CSS font-size, an auto-fitted font's CSS line-box is taller than element.height; expand the
+  // textarea vertically around the element center so glyphs align without top/bottom clipping.
   const layout = useMemo(() => {
     const ctx = getTextMeasureContext();
     let effectiveFontSize = element.fontSize;
-    let paddingTopPx = 0;
+    let lineCount = Math.max(1, element.text.split('\n').length);
+    let measuredWidthPx = element.width;
 
     if (ctx) {
       effectiveFontSize = element.autoScale
@@ -49,43 +51,74 @@ export function InlineTextEditor({
 
       ctx.font = buildFontString(element, effectiveFontSize);
       const availW = Math.max(1, element.width - TEXT_HORIZONTAL_PADDING);
-      const lines = wrapText(ctx, element.text, availW, element.noWrap);
+      const lines = wrapText(ctx, element.text, availW, element.noWrap || element.autoWidth);
+      lineCount = Math.max(1, lines.length);
       const metrics = measureTextBlock(ctx, lines, effectiveFontSize);
-      const firstBaseline = computeTextVerticalStart(element.verticalAlign, element.height, metrics);
-      // CSS line-box top sits roughly (lineHeight - firstAscent - lastDescent)/2 above the glyph top
-      const inkTop = firstBaseline - metrics.firstAscent;
-      const cssHalfLeading = Math.max(0, (metrics.lineHeight - effectiveFontSize) / 2);
-      paddingTopPx = Math.max(0, (inkTop - cssHalfLeading) * zoom);
+      measuredWidthPx = Math.max(element.width, metrics.width + TEXT_HORIZONTAL_PADDING);
     }
 
+    const fontSizePx = Math.max(8, effectiveFontSize * zoom);
+    // System fonts have OpenType ascender+descender metrics up to ~1.25x fontSize;
+    // size the textarea line-box generously so Chromium never clips top/bottom glyphs.
+    const lineHeightRatio = 1.25;
+    const minLineBoxHeight = Math.ceil(lineCount * fontSizePx * 1.3) + 8;
+    const extraWidthPx = Math.max(24, Math.ceil(fontSizePx * 0.45));
+
     return {
-      fontSizePx: Math.max(8, effectiveFontSize * zoom),
-      paddingTopPx,
+      fontSizePx,
+      lineHeightRatio,
+      minLineBoxHeight,
+      measuredWidthPx,
+      extraWidthPx,
+      isSingleLine: lineCount <= 1,
     };
   }, [
     element.text,
     element.width,
     element.height,
     element.autoScale,
+    element.autoWidth,
     element.fontSize,
     element.fontFamily,
     element.fontWeight,
     element.fontStyle,
     element.noWrap,
-    element.verticalAlign,
     zoom,
   ]);
 
-  const left = stageX + element.x * zoom;
-  const top = stageY + element.y * zoom;
-  const width = Math.max(40, element.width * zoom);
-  const height = Math.max(24, element.height * zoom);
+  const rawWidth = Math.max(40, layout.measuredWidthPx * zoom);
+  const width = rawWidth + layout.extraWidthPx;
+  const boxHeight = Math.max(24, element.height * zoom);
+  const height = Math.max(boxHeight, layout.minLineBoxHeight);
   const padX = (TEXT_HORIZONTAL_PADDING / 2) * zoom;
+
+  let left = stageX + element.x * zoom;
+  if (element.align === 'center') {
+    left -= (width - element.width * zoom) / 2;
+  } else if (element.align === 'right') {
+    left -= width - element.width * zoom;
+  }
+
+  // Center vertically when CSS line-box exceeds element.height; otherwise respect verticalAlign.
+  let top = stageY + element.y * zoom - (height - boxHeight) / 2;
+  let paddingTopPx = 0;
+  if (height === boxHeight) {
+    const contentH = layout.minLineBoxHeight;
+    if (element.verticalAlign === 'middle') {
+      paddingTopPx = Math.max(0, (boxHeight - contentH) / 2);
+    } else if (element.verticalAlign === 'bottom') {
+      paddingTopPx = Math.max(0, boxHeight - contentH);
+    }
+    top = stageY + element.y * zoom;
+  }
+
+  const preventWrap = element.autoWidth || element.noWrap || layout.isSingleLine;
 
   return (
     <textarea
       ref={textareaRef}
       data-testid="inline-text-editor"
+      wrap={preventWrap ? 'off' : 'soft'}
       value={element.text}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onClose}
@@ -106,10 +139,11 @@ export function InlineTextEditor({
         width: `${width}px`,
         height: `${height}px`,
         fontSize: `${layout.fontSizePx}px`,
-        lineHeight: 1.2,
+        lineHeight: layout.lineHeightRatio,
+        whiteSpace: preventWrap ? 'pre' : 'pre-wrap',
         paddingLeft: `${padX}px`,
         paddingRight: `${padX}px`,
-        paddingTop: `${layout.paddingTopPx}px`,
+        paddingTop: `${paddingTopPx}px`,
         paddingBottom: 0,
         fontFamily: element.fontFamily,
         fontWeight: element.fontWeight,
@@ -118,11 +152,11 @@ export function InlineTextEditor({
         textAlign: element.align,
         color: element.color === 'white' ? '#ffffff' : '#000000',
         backgroundColor:
-          element.background === 'black' ? 'rgba(0,0,0,0.92)' : 'rgba(255,255,255,0.96)',
+          element.background === 'black' ? 'rgba(0,0,0,0.92)' : 'rgba(255,255,255,0.94)',
         transform: element.rotation ? `rotate(${element.rotation}deg)` : undefined,
         transformOrigin: 'center center',
       }}
-      className="z-30 box-border border-2 border-blue-600 shadow-md outline-none resize-none overflow-hidden"
+      className="z-30 box-border border-0 outline-2 outline-blue-600 shadow-md resize-none overflow-hidden"
     />
   );
 }

@@ -32,6 +32,19 @@ import { ZoomControls } from './ZoomControls';
 
 Konva.hitOnDragEnabled = true;
 
+const CORNER_ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const ALL_ANCHORS = [
+  'top-left',
+  'top-center',
+  'top-right',
+  'middle-right',
+  'bottom-right',
+  'bottom-center',
+  'bottom-left',
+  'middle-left',
+];
+const ROTATION_SNAPS = [0, 45, 90, 135, 180, 225, 270, 315];
+
 const ANCHOR_TO_HANDLE: Record<string, ResizeHandle> = {
   'top-left': 'nw',
   'top-center': 'n',
@@ -76,7 +89,7 @@ export function LabelCanvas() {
   const transformerRef = useRef<Konva.Transformer | null>(null);
   const nodeMapRef = useRef<Map<string, Konva.Group>>(new Map());
 
-  const [stageSize, setStageSize] = useState({ width: 800, height: 480 });
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [spacePressed, setSpacePressed] = useState(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [liveOverrides, setLiveOverrides] = useState<Record<string, ElementGeometryOverride>>({});
@@ -546,15 +559,15 @@ export function LabelCanvas() {
       let nextW = rawWidth;
       let nextH = rawHeight;
 
-      if (isAxisAligned && handle) {
-        const lockAR = el.type === 'qr' || (el.type === 'image' && el.lockAspectRatio);
-        const ar =
-          el.type === 'qr'
-            ? 1
-            : el.type === 'image'
-              ? el.naturalWidth / Math.max(1, el.naturalHeight)
-              : undefined;
+      const lockAR = el.type === 'qr' || (el.type === 'image' && el.lockAspectRatio);
+      const lockedAspectRatio =
+        el.type === 'qr'
+          ? 1
+          : el.type === 'image' && el.lockAspectRatio
+            ? el.naturalWidth / Math.max(1, el.naturalHeight)
+            : undefined;
 
+      if (isAxisAligned && handle) {
         const snapped = detectResizeSnap({
           x: nextX,
           y: nextY,
@@ -569,7 +582,7 @@ export function LabelCanvas() {
           minWidth: minSize.width,
           minHeight: minSize.height,
           lockAspectRatio: lockAR,
-          aspectRatio: ar,
+          aspectRatio: lockedAspectRatio,
         });
 
         nextX = snapped.x;
@@ -609,6 +622,16 @@ export function LabelCanvas() {
         nextY = top;
         nextW = Math.max(minSize.width, right - left);
         nextH = Math.max(minSize.height, bottom - top);
+      }
+
+      // Re-enforce aspect ratio even if clamping hit a label boundary, anchoring opposite corner.
+      if (lockAR && lockedAspectRatio && handle) {
+        const fitW = Math.min(nextW, nextH * lockedAspectRatio);
+        const fitH = fitW / lockedAspectRatio;
+        if (handle.includes('w')) nextX = nextX + nextW - fitW;
+        if (handle.includes('n')) nextY = nextY + nextH - fitH;
+        nextW = Math.max(minSize.width, fitW);
+        nextH = Math.max(minSize.height, fitH);
       }
 
       // Reset scale to 1 immediately so text auto-fit and shapes redraw crisply with zero stretch.
@@ -698,24 +721,25 @@ export function LabelCanvas() {
         spacePressed ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
       }`}
     >
-      <Stage
-        ref={stageRef}
-        width={stageSize.width}
-        height={stageSize.height}
-        x={stageX}
-        y={stageY}
-        scaleX={zoom}
-        scaleY={zoom}
-        onWheel={handleWheel}
-        onMouseDown={handleStageMouseDown}
-        onMouseMove={handleStageMouseMove}
-        onMouseUp={handleStageMouseUp}
-        onMouseLeave={handleStageMouseUp}
-        onTouchStart={handleStageTouchStart}
-        onTouchMove={handleStageTouchMove}
-        onTouchEnd={handleStageTouchEnd}
-        onTouchCancel={handleStageTouchEnd}
-      >
+      {stageSize.width > 0 && stageSize.height > 0 && (
+        <Stage
+          ref={stageRef}
+          width={stageSize.width}
+          height={stageSize.height}
+          x={stageX}
+          y={stageY}
+          scaleX={zoom}
+          scaleY={zoom}
+          onWheel={handleWheel}
+          onMouseDown={handleStageMouseDown}
+          onMouseMove={handleStageMouseMove}
+          onMouseUp={handleStageMouseUp}
+          onMouseLeave={handleStageMouseUp}
+          onTouchStart={handleStageTouchStart}
+          onTouchMove={handleStageTouchMove}
+          onTouchEnd={handleStageTouchEnd}
+          onTouchCancel={handleStageTouchEnd}
+        >
         <Layer>
           {/* Full-screen invisible hit rect for panning/deselecting on empty canvas */}
           <Rect
@@ -861,10 +885,11 @@ export function LabelCanvas() {
           {/* Selection & resize Transformer */}
           <Transformer
             ref={transformerRef}
+            enabledAnchors={keepRatio ? CORNER_ANCHORS : ALL_ANCHORS}
             keepRatio={Boolean(keepRatio)}
             flipEnabled={false}
             ignoreStroke={true}
-            rotationSnaps={[0, 90, 180, 270]}
+            rotationSnaps={ROTATION_SNAPS}
             rotationSnapTolerance={4}
             borderStroke="#2563eb"
             borderStrokeWidth={1.5}
@@ -876,6 +901,7 @@ export function LabelCanvas() {
           />
         </Layer>
       </Stage>
+      )}
 
       {/* Dimension badge (top-left of viewport) */}
       <div

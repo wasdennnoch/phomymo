@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { LabelCanvas } from '@/components/canvas/LabelCanvas';
 import { ElementInspector } from '@/components/inspector/ElementInspector';
 import {
@@ -6,7 +7,6 @@ import {
   MobileBottomBar,
   useImageUploadInput,
 } from '@/components/toolbar/EditorToolbars';
-import { BottomSheet } from '@/components/ui/dialog';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { useEditorStore } from '@/stores/useEditorStore';
 
@@ -123,7 +123,7 @@ export function EditorPage() {
 
       <DesktopToolbar onOpenImagePicker={openPicker} />
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="flex flex-1 flex-col md:flex-row min-h-0 overflow-hidden">
         <LabelCanvas />
 
         {/* Desktop Properties Sidebar */}
@@ -138,20 +138,33 @@ export function EditorPage() {
             <ElementInspector />
           </aside>
         )}
+
+        {/* Mobile Docked Split-View Inspector — keeps the live label visible & centered above */}
+        {!isDesktop && mobileInspectorOpen && selectedIds.length > 0 && (
+          <section
+            aria-label="Element properties"
+            data-testid="mobile-properties-drawer"
+            className="flex h-[46dvh] shrink-0 flex-col border-t border-neutral-200 bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
+          >
+            <div className="flex items-center justify-between px-4 py-2 border-b border-neutral-200 shrink-0">
+              <span className="text-xs font-semibold text-neutral-900">Element Properties</span>
+              <button
+                type="button"
+                aria-label="Close properties"
+                onClick={() => setMobileInspectorOpen(false)}
+                className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <ElementInspector />
+            </div>
+          </section>
+        )}
       </div>
 
       <MobileBottomBar onOpenImagePicker={openPicker} />
-
-      {/* Mobile Properties Bottom Sheet (Base UI Dialog) */}
-      {!isDesktop && (
-        <BottomSheet
-          open={mobileInspectorOpen && selectedIds.length > 0}
-          onOpenChange={setMobileInspectorOpen}
-          title="Element Properties"
-        >
-          <ElementInspector />
-        </BottomSheet>
-      )}
     </div>
   );
 }
