@@ -183,12 +183,18 @@ test.describe('Phomymo React Desktop Integration', () => {
 
       let inkTop = paperBottom;
       let inkBottom = paperTop;
+      let paperLeft = width;
+      let inkLeft = width;
       for (let y = paperTop + 2; y <= paperBottom - 2; y++) {
         for (let x = 0; x < width; x++) {
           const i = (y * width + x) * 4;
+          if (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255 && data[i + 3] === 255) {
+            if (x < paperLeft) paperLeft = x;
+          }
           if (data[i] < 40 && data[i + 1] < 40 && data[i + 2] < 40 && data[i + 3] > 200) {
             if (y < inkTop) inkTop = y;
             if (y > inkBottom) inkBottom = y;
+            if (x < inkLeft) inkLeft = x;
           }
         }
       }
@@ -197,7 +203,8 @@ test.describe('Phomymo React Desktop Integration', () => {
       const inkHeight = inkBottom - inkTop + 1;
       const topGap = inkTop - paperTop;
       const bottomGap = paperBottom - inkBottom;
-      return { paperHeight, inkHeight, topGap, bottomGap };
+      const leftGap = inkLeft - paperLeft;
+      return { paperHeight, inkHeight, topGap, bottomGap, leftGap };
     });
 
     expect(inkBounds).not.toBeNull();
@@ -205,6 +212,55 @@ test.describe('Phomymo React Desktop Integration', () => {
       expect(inkBounds.inkHeight / inkBounds.paperHeight).toBeGreaterThan(0.75);
       expect(Math.abs(inkBounds.topGap - inkBounds.bottomGap)).toBeLessThanOrEqual(4);
     }
+
+    // Leading spaces must be preserved in rendered Konva canvas (not stripped by wrapText)
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await page.getByTestId('add-text-btn').click();
+    await page.getByTestId('inline-text-editor').fill('    HI');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+
+    const indentedLeftGap = await page.evaluate(() => {
+      const canvas = document.querySelector('[data-testid="canvas-viewport"] canvas') as HTMLCanvasElement | null;
+      if (!canvas) return null;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      const { width, height } = canvas;
+      const data = ctx.getImageData(0, 0, width, height).data;
+      let paperTop = height;
+      let paperBottom = -1;
+      for (let y = 0; y < height; y++) {
+        let whiteCount = 0;
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          if (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255 && data[i + 3] === 255) {
+            whiteCount++;
+          }
+        }
+        if (whiteCount > 60) {
+          if (y < paperTop) paperTop = y;
+          if (y > paperBottom) paperBottom = y;
+        }
+      }
+      let paperLeft = width;
+      let inkLeft = width;
+      for (let y = paperTop + 2; y <= paperBottom - 2; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          if (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255 && data[i + 3] === 255) {
+            if (x < paperLeft) paperLeft = x;
+          }
+          if (data[i] < 40 && data[i + 1] < 40 && data[i + 2] < 40 && data[i + 3] > 200) {
+            if (x < inkLeft) inkLeft = x;
+          }
+        }
+      }
+      return inkLeft - paperLeft;
+    });
+
+    expect(indentedLeftGap).not.toBeNull();
+    expect(indentedLeftGap!).toBeGreaterThan((inkBounds?.leftGap ?? 0) + 40);
 
     expect(errors).toEqual([]);
   });

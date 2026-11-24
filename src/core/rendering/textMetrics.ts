@@ -40,20 +40,21 @@ export function wrapText(
     }
 
     const words = paragraph.split(' ');
-    let currentLine = '';
+    let currentLine: string | null = null;
 
     for (const word of words) {
-      const candidate = currentLine ? `${currentLine} ${word}` : word;
+      const candidate: string = currentLine === null ? word : `${currentLine} ${word}`;
       if (ctx.measureText(candidate).width <= maxWidth) {
         currentLine = candidate;
-      } else if (!currentLine) {
-        currentLine = word;
+      } else if (currentLine === null || currentLine.trim() === '') {
+        // Keep leading spaces attached to the first word instead of emitting a blank line.
+        currentLine = candidate;
       } else {
         lines.push(currentLine);
         currentLine = word;
       }
     }
-    if (currentLine) {
+    if (currentLine !== null) {
       lines.push(currentLine);
     }
   }

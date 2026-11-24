@@ -46,6 +46,15 @@ describe('textMetrics', () => {
     expect(wrapText(ctx, 'HELLO WORLD TEST', 100, true)).toEqual(['HELLO WORLD TEST']);
   });
 
+  it('preserves leading and consecutive whitespace when wrapping text', () => {
+    const ctx = createMockCtx();
+    ctx.font = 'normal normal 20px sans-serif';
+    expect(wrapText(ctx, '  HELLO', 200, false)).toEqual(['  HELLO']);
+    expect(wrapText(ctx, '   A  B\n  C', 200, false)).toEqual(['   A  B', '  C']);
+    // Leading spaces remain attached even if the indented first word exceeds maxWidth
+    expect(wrapText(ctx, '  SUPERLONGWORD', 50, false)).toEqual(['  SUPERLONGWORD']);
+  });
+
   it('centers text symmetrically inside boxHeight using actual glyph ascent & descent', () => {
     const ctx = createMockCtx();
     const fontSize = 100;
