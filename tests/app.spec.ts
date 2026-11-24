@@ -53,10 +53,8 @@ test.describe('Phomymo React Desktop Integration', () => {
     await expect(inlineEditor).toBeHidden();
 
     // Auto-fit & auto-width ON by default, full height (96px = 12mm * 8px/mm), y=0, x=0
-    await expect(page.getByRole('switch', { name: /auto-fit text to box/i })).toHaveAttribute(
-      'aria-checked',
-      'true'
-    );
+    const autoScaleSwitch = page.getByRole('switch', { name: /auto-fit text to box/i });
+    await expect(autoScaleSwitch).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByRole('switch', { name: /auto-fit width to content/i })).toHaveAttribute(
       'aria-checked',
       'true'
@@ -64,6 +62,19 @@ test.describe('Phomymo React Desktop Integration', () => {
     await expect(page.locator('#prop-x')).toHaveValue('0');
     await expect(page.locator('#prop-y')).toHaveValue('0');
     await expect(page.locator('#prop-h')).toHaveValue('96');
+
+    // Disabled font size input displays the live calculated auto-fit size (> 80px),
+    // and unticking auto-fit preserves that calculated font size instead of reverting to 24.
+    const fontSizeInput = page.locator('#prop-font-size');
+    await expect(fontSizeInput).toBeDisabled();
+    const calculatedFontSize = Number(await fontSizeInput.inputValue());
+    expect(calculatedFontSize).toBeGreaterThan(80);
+
+    await autoScaleSwitch.click();
+    await expect(fontSizeInput).toBeEnabled();
+    await expect(fontSizeInput).toHaveValue(String(calculatedFontSize));
+    await autoScaleSwitch.click();
+    await expect(fontSizeInput).toBeDisabled();
 
     // Adding a second text box places its left edge flush with the first item's right edge
     await page.getByTestId('add-text-btn').click();

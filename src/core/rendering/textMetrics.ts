@@ -219,6 +219,13 @@ export function getTextMeasureContext(): CanvasRenderingContext2D | null {
   return sharedTextMeasureCtx;
 }
 
+export function getEffectiveTextFontSize(el: TextElement): number {
+  if (!el.autoScale) return el.fontSize;
+  const ctx = getTextMeasureContext();
+  if (!ctx) return el.fontSize;
+  return calculateAutoScaleFontSize(ctx, el, el.width, el.height);
+}
+
 /**
  * Shared text renderer used by both the interactive Konva canvas and the 203 DPI
  * thermal print rasterizer so preview and printed output match pixel-for-pixel.

@@ -21,6 +21,7 @@ import {
   type ShapeType,
 } from '@/core/schemas/label';
 import { renderBarcodeCanvas, renderQrCanvas } from '@/core/rendering/barcode';
+import { getEffectiveTextFontSize } from '@/core/rendering/textMetrics';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { useEditorStore } from '@/stores/useEditorStore';
 import { Button } from '@/components/ui/button';
@@ -154,6 +155,7 @@ export function ElementInspector() {
 
   const barcodeStatus = selected.type === 'barcode' ? renderBarcodeCanvas(selected) : null;
   const qrStatus = selected.type === 'qr' ? renderQrCanvas(selected) : null;
+  const displayedFontSize = selected.type === 'text' ? getEffectiveTextFontSize(selected) : 24;
 
   return (
     <div className="space-y-4 text-xs" data-testid="element-inspector">
@@ -175,7 +177,16 @@ export function ElementInspector() {
               id="prop-auto-scale"
               ariaLabel="Auto-fit text to box"
               checked={selected.autoScale}
-              onCheckedChange={(checked) => update({ autoScale: checked })}
+              onCheckedChange={(checked) => {
+                if (!checked) {
+                  update({
+                    autoScale: false,
+                    fontSize: Math.min(400, Math.max(6, Math.round(displayedFontSize))),
+                  });
+                } else {
+                  update({ autoScale: true });
+                }
+              }}
             />
           </div>
 
@@ -198,7 +209,7 @@ export function ElementInspector() {
                 min={6}
                 max={400}
                 disabled={selected.autoScale}
-                value={selected.fontSize}
+                value={displayedFontSize}
                 onChange={(e) => {
                   const val = Number(e.target.value);
                   if (Number.isFinite(val) && val >= 6) update({ fontSize: Math.min(400, val) });
