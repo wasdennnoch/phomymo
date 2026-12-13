@@ -4,9 +4,10 @@ import type {
   LabelElement,
   ShapeElement,
 } from '@/core/schemas/label';
-import type { RasterData } from '@/core/printers/types';
+import type { PrinterAlignment, RasterData } from '@/core/printers/types';
 import { drawTextElement } from './textMetrics';
 import {
+  alignRasterToWidth,
   applyBrightnessContrast,
   bitsToRgba,
   ditherGrayscale,
@@ -166,10 +167,11 @@ export function drawShapeElement(ctx: CanvasRenderingContext2D, el: ShapeElement
 
 export function renderDitheredImageCanvas(
   el: ImageElement,
-  img: HTMLImageElement
+  img: HTMLImageElement,
+  dpiScale = 1
 ): HTMLCanvasElement {
-  const w = Math.max(1, Math.round(el.width));
-  const h = Math.max(1, Math.round(el.height));
+  const w = Math.max(1, Math.round(el.width * dpiScale));
+  const h = Math.max(1, Math.round(el.height * dpiScale));
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -196,7 +198,8 @@ export function renderDitheredImageCanvas(
 export function drawElement(
   ctx: CanvasRenderingContext2D,
   el: LabelElement,
-  loadedImages?: Map<string, HTMLImageElement>
+  loadedImages?: Map<string, HTMLImageElement>,
+  dpiScale = 1
 ): void {
   ctx.save();
   const cx = el.x + el.width / 2;
@@ -231,7 +234,7 @@ export function drawElement(
     case 'image': {
       const img = loadedImages?.get(el.imageData) ?? getCachedImage(el.imageData);
       if (img) {
-        const dithered = renderDitheredImageCanvas(el, img);
+        const dithered = renderDitheredImageCanvas(el, img, dpiScale);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(dithered, 0, 0, el.width, el.height);
       }
@@ -260,15 +263,28 @@ export async function preloadElementImages(
   return map;
 }
 
+const BASE_CANVAS_DPI = 203;
+
+export interface RasterizeOptions {
+  dpi?: number;
+  targetWidthBytes?: number;
+  alignment?: PrinterAlignment;
+}
+
+export function dpiToCanvasScale(dpi?: number): number {
+  return dpi && dpi > 0 && dpi !== BASE_CANVAS_DPI ? dpi / BASE_CANVAS_DPI : 1;
+}
+
 export function renderElementsToCanvas(
   elements: LabelElement[],
   widthPx: number,
   heightPx: number,
   shape: 'rect' | 'round' = 'rect',
-  loadedImages?: Map<string, HTMLImageElement>
+  loadedImages?: Map<string, HTMLImageElement>,
+  dpiScale = 1
 ): HTMLCanvasElement {
-  const w = Math.max(1, Math.round(widthPx));
-  const h = Math.max(1, Math.round(heightPx));
+  const w = Math.max(1, Math.round(widthPx * dpiScale));
+  const h = Math.max(1, Math.round(heightPx * dpiScale));
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -278,20 +294,22 @@ export function renderElementsToCanvas(
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
 
+  ctx.save();
+  if (dpiScale !== 1) {
+    ctx.scale(dpiScale, dpiScale);
+  }
+
   if (shape === 'round') {
-    ctx.save();
     ctx.beginPath();
-    ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(widthPx / 2, heightPx / 2, widthPx / 2, heightPx / 2, 0, 0, Math.PI * 2);
     ctx.clip();
   }
 
   for (const el of elements) {
-    drawElement(ctx, el, loadedImages);
+    drawElement(ctx, el, loadedImages, dpiScale);
   }
 
-  if (shape === 'round') {
-    ctx.restore();
-  }
+  ctx.restore();
 
   return canvas;
 }
@@ -300,10 +318,19 @@ export async function rasterizeLabel(
   elements: LabelElement[],
   widthPx: number,
   heightPx: number,
-  shape: 'rect' | 'round' = 'rect'
+  shape: 'rect' | 'round' = 'rect',
+  options?: RasterizeOptions
 ): Promise<RasterData> {
   const loadedImages = await preloadElementImages(elements);
-  const canvas = renderElementsToCanvas(elements, widthPx, heightPx, shape, loadedImages);
+  const dpiScale = dpiToCanvasScale(options?.dpi);
+  const canvas = renderElementsToCanvas(
+    elements,
+    widthPx,
+    heightPx,
+    shape,
+    loadedImages,
+    dpiScale
+  );
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
     return { data: new Uint8Array(0), widthBytes: 0, heightLines: 0 };
@@ -314,16 +341,29 @@ export async function rasterizeLabel(
   // Per-element dithering is already applied to images and dither-filled shapes,
   // so thresholding at 128 preserves both exact dither dots and razor-sharp text/barcodes.
   const bits = thresholdDither(gray, canvas.width, canvas.height, 128);
-  return packBitsToRaster(bits, canvas.width, canvas.height);
+  const packed = packBitsToRaster(bits, canvas.width, canvas.height);
+
+  if (options?.targetWidthBytes) {
+    return alignRasterToWidth(packed, options.targetWidthBytes, options.alignment ?? 'center');
+  }
+  return packed;
 }
 
 export function renderDitherPreviewCanvas(
   elements: LabelElement[],
   widthPx: number,
   heightPx: number,
-  shape: 'rect' | 'round' = 'rect'
+  shape: 'rect' | 'round' = 'rect',
+  dpi?: number
 ): HTMLCanvasElement {
-  const canvas = renderElementsToCanvas(elements, widthPx, heightPx, shape);
+  const canvas = renderElementsToCanvas(
+    elements,
+    widthPx,
+    heightPx,
+    shape,
+    undefined,
+    dpiToCanvasScale(dpi)
+  );
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return canvas;
 

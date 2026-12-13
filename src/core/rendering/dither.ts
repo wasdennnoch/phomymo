@@ -1,5 +1,5 @@
 import type { DitherAlgorithm, LabelElement } from '@/core/schemas/label';
-import type { RasterData } from '@/core/printers/types';
+import type { PrinterAlignment, RasterData } from '@/core/printers/types';
 
 // Normalized 4x4 Bayer threshold matrix scaled to 0..255
 const BAYER_4X4 = [
@@ -182,6 +182,48 @@ export function packBitsToRaster(bits: Uint8Array, width: number, height: number
     data,
     widthBytes,
     heightLines: height,
+  };
+}
+
+/**
+ * Pad or crop packed 1-bit raster rows to match a fixed printer head width in bytes.
+ */
+export function alignRasterToWidth(
+  raster: RasterData,
+  targetWidthBytes: number,
+  alignment: PrinterAlignment = 'center'
+): RasterData {
+  if (targetWidthBytes <= 0 || raster.widthBytes === targetWidthBytes) {
+    return raster;
+  }
+
+  const out = new Uint8Array(targetWidthBytes * raster.heightLines);
+  const copyBytes = Math.min(raster.widthBytes, targetWidthBytes);
+
+  if (raster.widthBytes < targetWidthBytes) {
+    const padBytes = targetWidthBytes - raster.widthBytes;
+    const dstOffset =
+      alignment === 'left' ? 0 : alignment === 'right' ? padBytes : Math.floor(padBytes / 2);
+
+    for (let y = 0; y < raster.heightLines; y++) {
+      const srcStart = y * raster.widthBytes;
+      out.set(raster.data.subarray(srcStart, srcStart + copyBytes), y * targetWidthBytes + dstOffset);
+    }
+  } else {
+    const excessBytes = raster.widthBytes - targetWidthBytes;
+    const srcOffset =
+      alignment === 'left' ? 0 : alignment === 'right' ? excessBytes : Math.floor(excessBytes / 2);
+
+    for (let y = 0; y < raster.heightLines; y++) {
+      const srcStart = y * raster.widthBytes + srcOffset;
+      out.set(raster.data.subarray(srcStart, srcStart + copyBytes), y * targetWidthBytes);
+    }
+  }
+
+  return {
+    data: out,
+    widthBytes: targetWidthBytes,
+    heightLines: raster.heightLines,
   };
 }
 

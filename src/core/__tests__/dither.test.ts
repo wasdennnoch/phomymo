@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  alignRasterToWidth,
   applyBrightnessContrast,
   atkinsonDither,
   bitsToRgba,
@@ -9,6 +10,7 @@ import {
   rgbaToGrayscale,
   thresholdDither,
 } from '../rendering/dither';
+import { dpiToCanvasScale, rasterizeLabel } from '../rendering/rasterizer';
 
 describe('dither and raster packing', () => {
   it('composites transparent RGBA pixels over white background', () => {
@@ -67,5 +69,77 @@ describe('dither and raster packing', () => {
     const rgba = bitsToRgba(bits, 10, 1);
     expect(rgba[0]).toBe(0);   // black pixel
     expect(rgba[4]).toBe(255); // white pixel
+  });
+
+  it.each([
+    { alignment: 'left' as const, expectedRow0: [0xaa, 0x55, 0x00, 0x00, 0x00], expectedRow1: [0x11, 0x22, 0x00, 0x00, 0x00] },
+    { alignment: 'center' as const, expectedRow0: [0x00, 0xaa, 0x55, 0x00, 0x00], expectedRow1: [0x00, 0x11, 0x22, 0x00, 0x00] },
+    { alignment: 'right' as const, expectedRow0: [0x00, 0x00, 0x00, 0xaa, 0x55], expectedRow1: [0x00, 0x00, 0x00, 0x11, 0x22] },
+  ])('pads narrower rasters with $alignment alignment', ({ alignment, expectedRow0, expectedRow1 }) => {
+    const src = {
+      data: new Uint8Array([0xaa, 0x55, 0x11, 0x22]),
+      widthBytes: 2,
+      heightLines: 2,
+    };
+    const aligned = alignRasterToWidth(src, 5, alignment);
+    expect(aligned.widthBytes).toBe(5);
+    expect(aligned.heightLines).toBe(2);
+    expect(Array.from(aligned.data)).toEqual([...expectedRow0, ...expectedRow1]);
+  });
+
+  it.each([
+    { alignment: 'left' as const, expected: [0x10, 0x20] },
+    { alignment: 'center' as const, expected: [0x20, 0x30] },
+    { alignment: 'right' as const, expected: [0x30, 0x40] },
+  ])('crops wider rasters with $alignment alignment', ({ alignment, expected }) => {
+    const src = {
+      data: new Uint8Array([0x10, 0x20, 0x30, 0x40]),
+      widthBytes: 4,
+      heightLines: 1,
+    };
+    const aligned = alignRasterToWidth(src, 2, alignment);
+    expect(aligned.widthBytes).toBe(2);
+    expect(Array.from(aligned.data)).toEqual(expected);
+  });
+
+  it('returns the original raster when width already matches target', () => {
+    const src = { data: new Uint8Array([0xff, 0x00]), widthBytes: 2, heightLines: 1 };
+    expect(alignRasterToWidth(src, 2, 'right')).toBe(src);
+  });
+
+  it('scales canvas dimensions for 300 DPI printers and aligns raster output', async () => {
+    expect(dpiToCanvasScale(203)).toBe(1);
+    expect(dpiToCanvasScale(undefined)).toBe(1);
+    expect(dpiToCanvasScale(300)).toBeCloseTo(300 / 203, 5);
+
+    const scaleSpy = vi.fn();
+    const fakeCtx = {
+      fillStyle: '#ffffff',
+      fillRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      scale: scaleSpy,
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4).fill(255),
+        width: w,
+        height: h,
+      }),
+    };
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(fakeCtx as unknown as CanvasRenderingContext2D);
+
+    try {
+      const raster = await rasterizeLabel([], 160, 80, 'rect', {
+        dpi: 300,
+        targetWidthBytes: 78,
+        alignment: 'left',
+      });
+      expect(scaleSpy).toHaveBeenCalledWith(300 / 203, 300 / 203);
+      expect(raster.widthBytes).toBe(78);
+      expect(raster.heightLines).toBe(Math.round(80 * (300 / 203)));
+    } finally {
+      getContextSpy.mockRestore();
+    }
   });
 });
