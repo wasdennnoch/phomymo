@@ -25,7 +25,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'npx vite --port 8081 --strictPort',
+    command: 'pnpm exec vite --port 8081 --strictPort',
     port: 8081,
     reuseExistingServer: !process.env.CI,
     timeout: 15_000,

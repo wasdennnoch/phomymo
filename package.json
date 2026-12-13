@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.26.0",
   "description": "Offline-capable React + Konva PWA label designer for Phomemo thermal printers (P12-focused, extensible architecture)",
   "scripts": {
     "dev": "vite",
