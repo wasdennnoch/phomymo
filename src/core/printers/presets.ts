@@ -1,0 +1,140 @@
+import type { LabelPreset } from './types';
+
+export function buildTapePresets(tapeWidthsMm: number[]): LabelPreset[] {
+  const presets: LabelPreset[] = [];
+  const sorted = [...tapeWidthsMm].sort((a, b) => b - a);
+
+  for (const h of sorted) {
+    presets.push({
+      id: sorted.length === 1 ? 'continuous' : `continuous-${h}`,
+      label: `Continuous (${h}mm)`,
+      widthMm: 40,
+      heightMm: h,
+      shape: 'rect',
+      continuous: true,
+      autoWidth: true,
+      group: 'Continuous Tape',
+    });
+  }
+
+  for (const h of sorted) {
+    const widths = [40, 30, 22, h];
+    for (const w of widths) {
+      presets.push({
+        id: `${w}x${h}`,
+        label: `${w} × ${h} mm`,
+        widthMm: w,
+        heightMm: h,
+        shape: 'rect',
+        continuous: true,
+        autoWidth: false,
+        group: `${h}mm Tape`,
+      });
+    }
+  }
+
+  return presets;
+}
+
+export const D_SERIES_PRESETS: LabelPreset[] = [
+  {
+    id: 'continuous-12',
+    label: 'Continuous (12mm)',
+    widthMm: 40,
+    heightMm: 12,
+    shape: 'rect',
+    continuous: true,
+    autoWidth: true,
+    group: 'Continuous Tape',
+  },
+  {
+    id: 'continuous-15',
+    label: 'Continuous (15mm)',
+    widthMm: 40,
+    heightMm: 15,
+    shape: 'rect',
+    continuous: true,
+    autoWidth: true,
+    group: 'Continuous Tape',
+  },
+  { id: '40x12', label: '40 × 12 mm', widthMm: 40, heightMm: 12, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '30x12', label: '30 × 12 mm', widthMm: 30, heightMm: 12, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '22x12', label: '22 × 12 mm', widthMm: 22, heightMm: 12, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '12x12', label: '12 × 12 mm', widthMm: 12, heightMm: 12, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '30x14', label: '30 × 14 mm', widthMm: 30, heightMm: 14, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '22x14', label: '22 × 14 mm', widthMm: 22, heightMm: 14, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '40x15', label: '40 × 15 mm', widthMm: 40, heightMm: 15, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '30x15', label: '30 × 15 mm', widthMm: 30, heightMm: 15, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '14mm-round', label: '14 mm Round', widthMm: 14, heightMm: 14, shape: 'round', continuous: false, autoWidth: false, group: 'Round Labels' },
+  { id: '40x12-cont', label: '40 × 12 mm (Continuous)', widthMm: 40, heightMm: 12, shape: 'rect', continuous: true, autoWidth: false, group: 'Fixed Continuous' },
+  { id: '30x12-cont', label: '30 × 12 mm (Continuous)', widthMm: 30, heightMm: 12, shape: 'rect', continuous: true, autoWidth: false, group: 'Fixed Continuous' },
+  { id: '22x12-cont', label: '22 × 12 mm (Continuous)', widthMm: 22, heightMm: 12, shape: 'rect', continuous: true, autoWidth: false, group: 'Fixed Continuous' },
+  { id: '40x15-cont', label: '40 × 15 mm (Continuous)', widthMm: 40, heightMm: 15, shape: 'rect', continuous: true, autoWidth: false, group: 'Fixed Continuous' },
+  { id: '30x15-cont', label: '30 × 15 mm (Continuous)', widthMm: 30, heightMm: 15, shape: 'rect', continuous: true, autoWidth: false, group: 'Fixed Continuous' },
+];
+
+const M_SERIES_RECT_SIZES: Array<[number, number]> = [
+  [40, 30],
+  [50, 30],
+  [50, 25],
+  [50, 80],
+  [60, 40],
+  [40, 60],
+  [30, 20],
+  [30, 40],
+  [25, 50],
+  [20, 30],
+  [15, 30],
+  [12, 40],
+  [75, 50],
+  [80, 50],
+  [110, 60],
+];
+
+const M_SERIES_ROUND_DIAMETERS = [20, 30, 40, 50] as const;
+
+export function buildMSeriesPresets(
+  maxPrintWidthMm: number,
+  continuousPaper = false
+): LabelPreset[] {
+  const rectPresets: LabelPreset[] = M_SERIES_RECT_SIZES.filter(
+    ([w]) => w <= maxPrintWidthMm
+  ).map(([w, h]) => ({
+    id: `${w}x${h}`,
+    label: `${w} × ${h} mm`,
+    widthMm: w,
+    heightMm: h,
+    shape: 'rect',
+    continuous: continuousPaper,
+    autoWidth: false,
+    group: continuousPaper ? 'Paper Roll Sizes' : 'Rectangular Labels',
+  }));
+
+  if (continuousPaper) {
+    return rectPresets;
+  }
+
+  const roundPresets: LabelPreset[] = M_SERIES_ROUND_DIAMETERS.filter(
+    (d) => d <= maxPrintWidthMm
+  ).map((d) => ({
+    id: `${d}mm-round`,
+    label: `${d} mm Round`,
+    widthMm: d,
+    heightMm: d,
+    shape: 'round',
+    continuous: false,
+    autoWidth: false,
+    group: 'Round Labels',
+  }));
+
+  return [...rectPresets, ...roundPresets];
+}
+
+export const PM241_PRESETS: LabelPreset[] = [
+  { id: '102x152', label: '102 × 152 mm (4×6")', widthMm: 102, heightMm: 152, shape: 'rect', continuous: false, autoWidth: false, group: 'Shipping Labels' },
+  { id: '102x102', label: '102 × 102 mm (4×4")', widthMm: 102, heightMm: 102, shape: 'rect', continuous: false, autoWidth: false, group: 'Shipping Labels' },
+  { id: '102x76', label: '102 × 76 mm (4×3")', widthMm: 102, heightMm: 76, shape: 'rect', continuous: false, autoWidth: false, group: 'Shipping Labels' },
+  { id: '102x51', label: '102 × 51 mm (4×2")', widthMm: 102, heightMm: 51, shape: 'rect', continuous: false, autoWidth: false, group: 'Shipping Labels' },
+  { id: '100x150', label: '100 × 150 mm', widthMm: 100, heightMm: 150, shape: 'rect', continuous: false, autoWidth: false, group: 'Metric Shipping' },
+  { id: '100x100', label: '100 × 100 mm', widthMm: 100, heightMm: 100, shape: 'rect', continuous: false, autoWidth: false, group: 'Metric Shipping' },
+];

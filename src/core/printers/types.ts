@@ -1,3 +1,15 @@
+export type PrinterProtocol =
+  | 'p12'
+  | 'd-series'
+  | 'm-series'
+  | 'm02'
+  | 'm04'
+  | 'm110'
+  | 'tspl';
+
+export type PrinterAlignment = 'left' | 'center' | 'right';
+export type TransportKind = 'ble' | 'usb';
+
 export interface RasterData {
   data: Uint8Array;
   widthBytes: number;
@@ -13,6 +25,7 @@ export interface PrinterInfo {
 }
 
 export interface PrinterTransport {
+  readonly kind?: TransportKind;
   connect(options?: { showAllDevices?: boolean }): Promise<boolean>;
   disconnect(): Promise<void>;
   isConnected(): boolean;
@@ -34,6 +47,7 @@ export interface LabelPreset {
   shape: 'rect' | 'round';
   continuous: boolean;
   autoWidth: boolean;
+  group?: string;
 }
 
 export interface PrinterDefinition {
@@ -41,13 +55,18 @@ export interface PrinterDefinition {
   name: string;
   group: string;
   description: string;
+  protocol: PrinterProtocol;
   dpi: number;
+  widthBytes: number | null;
   maxPrintWidthMm: number;
+  alignment: PrinterAlignment;
   densityLevels: number;
   defaultDensity: number;
   densityLabels?: string[];
   rotated: boolean;
   supportsContinuous: boolean;
+  supportsAutoWidth: boolean;
+  transports: TransportKind[];
   tapeWidthsMm: number[] | null;
   defaultTapeWidthMm: number | null;
   namePatterns: string[];
@@ -61,6 +80,9 @@ export interface PrintJobOptions {
   leadMarginMm: number;
   trailMarginMm: number;
   continuous: boolean;
+  labelWidthMm?: number;
+  labelHeightMm?: number;
+  transportKind?: TransportKind;
   onProgress?: (percent: number) => void;
 }
 
@@ -69,6 +91,7 @@ export interface PrinterDriver {
   print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void>;
   printDensityTest?(
     transport: PrinterTransport,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
+    transportKind?: TransportKind
   ): Promise<void>;
 }

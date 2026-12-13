@@ -1,5 +1,6 @@
 import type { LabelPreset, PrinterDefinition, PrinterDriver } from './types';
 import { p12Driver } from './p12Driver';
+import { BUILTIN_PRINTER_DRIVERS } from './catalog';
 
 const drivers = new Map<string, PrinterDriver>();
 
@@ -44,5 +45,6 @@ export function getPresetById(printerId: string, presetId: string): LabelPreset 
   return getPrinterDriver(printerId).definition.presets.find(p => p.id === presetId);
 }
 
-// Built-in drivers (add D-series, M-series, TSPL drivers here as needed)
-registerPrinterDriver(p12Driver);
+for (const driver of BUILTIN_PRINTER_DRIVERS) {
+  registerPrinterDriver(driver);
+}

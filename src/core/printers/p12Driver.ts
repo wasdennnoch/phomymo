@@ -1,4 +1,5 @@
 import { PX_PER_MM } from '@/core/schemas/label';
+import { buildTapePresets } from './presets';
 import type {
   PrinterDefinition,
   PrinterDriver,
@@ -162,32 +163,23 @@ export const p12PrinterDefinition: PrinterDefinition = {
   name: 'Phomemo P12 / P12 Pro',
   group: 'Tape Printers',
   description: '12mm continuous tape label maker (203 DPI)',
+  protocol: 'p12',
   dpi: 203,
+  widthBytes: 12,
   maxPrintWidthMm: 12,
+  alignment: 'center',
   densityLevels: 4,
   defaultDensity: 3,
   densityLabels: ['Light', 'Medium', 'Dark', 'Very Dark'],
   rotated: true,
   supportsContinuous: true,
+  supportsAutoWidth: true,
+  transports: ['ble'],
   tapeWidthsMm: [12],
   defaultTapeWidthMm: 12,
   namePatterns: ['P12 PRO', 'P12PRO', 'P12'],
   defaultPresetId: 'continuous',
-  presets: [
-    {
-      id: 'continuous',
-      label: 'Continuous (12mm)',
-      widthMm: 40,
-      heightMm: 12,
-      shape: 'rect',
-      continuous: true,
-      autoWidth: true,
-    },
-    { id: '40x12', label: '40 × 12 mm', widthMm: 40, heightMm: 12, shape: 'rect', continuous: true, autoWidth: false },
-    { id: '30x12', label: '30 × 12 mm', widthMm: 30, heightMm: 12, shape: 'rect', continuous: true, autoWidth: false },
-    { id: '22x12', label: '22 × 12 mm', widthMm: 22, heightMm: 12, shape: 'rect', continuous: true, autoWidth: false },
-    { id: '12x12', label: '12 × 12 mm', widthMm: 12, heightMm: 12, shape: 'rect', continuous: true, autoWidth: false },
-  ],
+  presets: buildTapePresets([12]),
 };
 
 async function sendP12InitSequence(transport: PrinterTransport): Promise<void> {
@@ -220,57 +212,60 @@ async function sendP12Raster(
   }
 }
 
-export const p12Driver: PrinterDriver = {
-  definition: p12PrinterDefinition,
+export function createP12ProtocolDriver(definition: PrinterDefinition): PrinterDriver {
+  return {
+    definition,
 
-  async print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void> {
-    const rotated = rotateRaster90CW(raster);
-    const leadRows = Math.round((options.leadMarginMm ?? 0) * PX_PER_MM);
-    const trailRows = Math.round((options.trailMarginMm ?? 0) * PX_PER_MM);
-    const padded = padRasterRows(rotated, leadRows, trailRows);
+    async print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void> {
+      const rotated = rotateRaster90CW(raster);
+      const leadRows = Math.round((options.leadMarginMm ?? 0) * PX_PER_MM);
+      const trailRows = Math.round((options.trailMarginMm ?? 0) * PX_PER_MM);
+      const padded = padRasterRows(rotated, leadRows, trailRows);
 
-    await sendP12InitSequence(transport);
+      await sendP12InitSequence(transport);
 
-    const level = p12DensityLevel(options.density);
-    await transport.send(P12_CMD.DENSITY(level));
-    await transport.delay(50);
-
-    await sendP12Raster(transport, padded, options.onProgress);
-
-    if (options.feedAfterPrint !== false) {
-      await transport.delay(100);
-      await transport.send(P12_CMD.FEED);
-      await transport.delay(50);
-      await transport.send(P12_CMD.FEED);
-    }
-  },
-
-  async printDensityTest(
-    transport: PrinterTransport,
-    onProgress?: (percent: number) => void
-  ): Promise<void> {
-    await sendP12InitSequence(transport);
-
-    // P12 has 4 hardware density levels (1 = lightest, 4 = darkest)
-    for (let level = 1; level <= 4; level++) {
+      const level = p12DensityLevel(options.density);
       await transport.send(P12_CMD.DENSITY(level));
       await transport.delay(50);
 
-      const strip = rotateRaster90CW(createP12DensityStripRaster(level));
-      // Add 3mm blank gap between strips so levels are visually distinct
-      const padded = padRasterRows(strip, 0, level < 4 ? 3 * PX_PER_MM : 0);
+      await sendP12Raster(transport, padded, options.onProgress);
 
-      await sendP12Raster(transport, padded, (pct) => {
-        if (onProgress) {
-          onProgress(Math.round(((level - 1 + pct / 100) / 4) * 100));
-        }
-      });
-      await transport.delay(100);
-    }
+      if (options.feedAfterPrint !== false) {
+        await transport.delay(100);
+        await transport.send(P12_CMD.FEED);
+        await transport.delay(50);
+        await transport.send(P12_CMD.FEED);
+      }
+    },
 
-    await transport.send(P12_CMD.FEED);
-    await transport.delay(50);
-    await transport.send(P12_CMD.FEED);
-    onProgress?.(100);
-  },
-};
+    async printDensityTest(
+      transport: PrinterTransport,
+      onProgress?: (percent: number) => void
+    ): Promise<void> {
+      await sendP12InitSequence(transport);
+
+      // P12/A30 use 4 hardware density levels (1 = lightest, 4 = darkest)
+      for (let level = 1; level <= 4; level++) {
+        await transport.send(P12_CMD.DENSITY(level));
+        await transport.delay(50);
+
+        const strip = rotateRaster90CW(createP12DensityStripRaster(level));
+        const padded = padRasterRows(strip, 0, level < 4 ? 3 * PX_PER_MM : 0);
+
+        await sendP12Raster(transport, padded, (pct) => {
+          if (onProgress) {
+            onProgress(Math.round(((level - 1 + pct / 100) / 4) * 100));
+          }
+        });
+        await transport.delay(100);
+      }
+
+      await transport.send(P12_CMD.FEED);
+      await transport.delay(50);
+      await transport.send(P12_CMD.FEED);
+      onProgress?.(100);
+    },
+  };
+}
+
+export const p12Driver: PrinterDriver = createP12ProtocolDriver(p12PrinterDefinition);
