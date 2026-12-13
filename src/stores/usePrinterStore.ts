@@ -9,18 +9,51 @@ import {
   type PrintSettings,
 } from '@/core/schemas/label';
 import { BleTransport } from '@/core/printers/bleTransport';
-import { getDefaultPrinter, getPrinterDriver } from '@/core/printers/registry';
-import type { PrinterInfo, PrinterTransport } from '@/core/printers/types';
+import { UsbTransport } from '@/core/printers/usbTransport';
+import {
+  detectPrinterByDeviceName,
+  getDefaultPrinter,
+  getPrinterDriver,
+} from '@/core/printers/registry';
+import type {
+  PrinterDefinition,
+  PrinterInfo,
+  PrinterTransport,
+  TransportKind,
+} from '@/core/printers/types';
 import { rasterizeLabel } from '@/core/rendering/rasterizer';
+import { useDesignStore } from './useDesignStore';
 
-let activeTransport: PrinterTransport = new BleTransport();
+const bleTransport = new BleTransport();
+const usbTransport = new UsbTransport();
+let customTransport: PrinterTransport | null = null;
+let activeTransport: PrinterTransport = bleTransport;
 
-export function setPrinterTransport(transport: PrinterTransport) {
-  activeTransport = transport;
+export function setPrinterTransport(transport: PrinterTransport | null) {
+  customTransport = transport;
+  activeTransport = transport ?? bleTransport;
 }
 
 export function getPrinterTransport(): PrinterTransport {
   return activeTransport;
+}
+
+export function isLabelSizeCompatibleWithPrinter(
+  labelSize: LabelSize,
+  def: PrinterDefinition
+): boolean {
+  if (labelSize.autoWidth && !def.supportsAutoWidth) return false;
+  if (
+    labelSize.mode !== 'custom' &&
+    labelSize.presetId &&
+    !def.presets.some((preset) => preset.id === labelSize.presetId)
+  ) {
+    return false;
+  }
+  if (def.rotated) {
+    return labelSize.heightMm <= def.maxPrintWidthMm;
+  }
+  return labelSize.widthMm <= def.maxPrintWidthMm;
 }
 
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
@@ -30,7 +63,13 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   feedAfterPrint: true,
   leadMarginMm: 0,
   trailMarginMm: 4,
+  autoDetectPrinter: true,
 };
+
+export interface ConnectOptions {
+  transport?: TransportKind;
+  showAllDevices?: boolean;
+}
 
 export interface PrinterState {
   settings: PrintSettings;
@@ -39,11 +78,17 @@ export interface PrinterState {
   printing: boolean;
   printProgress: number;
   deviceName: string;
+  transportKind: TransportKind | null;
+  detectedPrinterId: string | null;
   printerInfo: PrinterInfo;
   lastError: string | null;
 
   updateSettings: (patch: Partial<PrintSettings>) => void;
-  connect: (options?: { showAllDevices?: boolean }) => Promise<boolean>;
+  selectPrinter: (
+    printerId: string,
+    options?: { syncLabelSize?: 'always' | 'if-incompatible' | 'never' }
+  ) => void;
+  connect: (options?: ConnectOptions) => Promise<boolean>;
   disconnect: () => Promise<void>;
   refreshPrinterInfo: () => Promise<void>;
   printLabel: (elements: LabelElement[], labelSize: LabelSize) => Promise<void>;
@@ -67,6 +112,8 @@ export const usePrinterStore = create<PrinterState>()(
       printing: false,
       printProgress: 0,
       deviceName: '',
+      transportKind: null,
+      detectedPrinterId: null,
       printerInfo: EMPTY_INFO,
       lastError: null,
 
@@ -75,23 +122,87 @@ export const usePrinterStore = create<PrinterState>()(
           settings: { ...state.settings, ...patch },
         })),
 
+      selectPrinter: (printerId, options) => {
+        const syncMode = options?.syncLabelSize ?? 'always';
+        const { settings } = get();
+        const prevDef = getPrinterDriver(settings.printerId).definition;
+        const nextDef = getPrinterDriver(printerId).definition;
+        const nextDensity =
+          prevDef.densityLevels !== nextDef.densityLevels
+            ? nextDef.defaultDensity
+            : Math.min(nextDef.densityLevels, Math.max(1, settings.density));
+
+        set({
+          settings: {
+            ...settings,
+            printerId: nextDef.id,
+            density: nextDensity,
+          },
+        });
+
+        if (syncMode === 'never') return;
+        const designState = useDesignStore.getState();
+        const shouldSwitchPreset =
+          syncMode === 'always' || !isLabelSizeCompatibleWithPrinter(designState.labelSize, nextDef);
+        if (shouldSwitchPreset) {
+          const defaultPreset =
+            nextDef.presets.find((preset) => preset.id === nextDef.defaultPresetId) ??
+            nextDef.presets[0];
+          if (defaultPreset) {
+            designState.setLabelPreset(defaultPreset);
+          }
+        }
+      },
+
       connect: async (options) => {
         set({ connecting: true, lastError: null });
         try {
+          const requestedKind = options?.transport ?? 'ble';
+          const targetTransport =
+            customTransport ?? (requestedKind === 'usb' ? usbTransport : bleTransport);
+
+          if (activeTransport !== targetTransport && activeTransport.isConnected()) {
+            await activeTransport.disconnect();
+          }
+          activeTransport = targetTransport;
+
           activeTransport.onDisconnect = () => {
-            set({ connected: false, deviceName: '', printerInfo: EMPTY_INFO });
+            set({
+              connected: false,
+              deviceName: '',
+              transportKind: null,
+              detectedPrinterId: null,
+              printerInfo: EMPTY_INFO,
+            });
           };
           activeTransport.onPrinterInfo = (_field, _value, all) => {
             set({ printerInfo: { ...all } });
           };
 
-          const ok = await activeTransport.connect(options);
+          const ok = await activeTransport.connect({
+            showAllDevices: options?.showAllDevices,
+          });
           if (ok) {
+            const deviceName = activeTransport.getDeviceName();
+            const transportKind: TransportKind = activeTransport.kind ?? requestedKind;
+            const detected = detectPrinterByDeviceName(deviceName);
+
             set({
               connected: true,
               connecting: false,
-              deviceName: activeTransport.getDeviceName(),
+              deviceName,
+              transportKind,
+              detectedPrinterId: detected?.definition.id ?? null,
             });
+
+            if (
+              detected &&
+              get().settings.autoDetectPrinter &&
+              detected.definition.id !== get().settings.printerId
+            ) {
+              get().selectPrinter(detected.definition.id, { syncLabelSize: 'if-incompatible' });
+            }
+
             void activeTransport.queryAll?.();
           } else {
             set({ connecting: false });
@@ -106,7 +217,13 @@ export const usePrinterStore = create<PrinterState>()(
 
       disconnect: async () => {
         await activeTransport.disconnect();
-        set({ connected: false, deviceName: '', printerInfo: EMPTY_INFO });
+        set({
+          connected: false,
+          deviceName: '',
+          transportKind: null,
+          detectedPrinterId: null,
+          printerInfo: EMPTY_INFO,
+        });
       },
 
       refreshPrinterInfo: async () => {
@@ -115,18 +232,26 @@ export const usePrinterStore = create<PrinterState>()(
       },
 
       printLabel: async (elements, labelSize) => {
-        const { settings } = get();
+        const { settings, transportKind } = get();
         if (!activeTransport.isConnected()) {
           throw new Error('Printer is not connected');
         }
 
         const driver = getPrinterDriver(settings.printerId) ?? getDefaultPrinter();
+        const def = driver.definition;
         set({ printing: true, printProgress: 0, lastError: null });
 
         try {
           const widthPx = labelSize.widthMm * PX_PER_MM;
           const heightPx = labelSize.heightMm * PX_PER_MM;
-          const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape);
+          const shouldAlignWidth =
+            !def.rotated && def.protocol !== 'tspl' && def.widthBytes !== null;
+
+          const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape, {
+            dpi: def.dpi,
+            targetWidthBytes: shouldAlignWidth ? def.widthBytes ?? undefined : undefined,
+            alignment: def.alignment,
+          });
 
           for (let copy = 0; copy < settings.copies; copy++) {
             await driver.print(activeTransport, raster, {
@@ -135,6 +260,9 @@ export const usePrinterStore = create<PrinterState>()(
               leadMarginMm: settings.leadMarginMm,
               trailMarginMm: settings.trailMarginMm,
               continuous: labelSize.continuous,
+              labelWidthMm: labelSize.widthMm,
+              labelHeightMm: labelSize.heightMm,
+              transportKind: activeTransport.kind ?? transportKind ?? 'ble',
               onProgress: (pct) => {
                 const overall = Math.round(((copy + pct / 100) / settings.copies) * 100);
                 set({ printProgress: overall });

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useDesignStore, getDefaultLabelSize } from '@/stores/useDesignStore';
 import { useEditorStore } from '@/stores/useEditorStore';
-import { usePrinterStore } from '@/stores/usePrinterStore';
+import { DEFAULT_PRINT_SETTINGS, usePrinterStore } from '@/stores/usePrinterStore';
 import { ElementInspector } from '../inspector/ElementInspector';
 import { DesktopToolbar, MobileBottomBar } from '../toolbar/EditorToolbars';
 import { SettingsPage } from '@/routes/SettingsPage';
@@ -27,14 +27,7 @@ describe('React UI components (jsdom)', () => {
       mobileInspectorOpen: false,
     });
     usePrinterStore.setState({
-      settings: {
-        printerId: 'p12',
-        density: 3,
-        copies: 1,
-        feedAfterPrint: true,
-        leadMarginMm: 0,
-        trailMarginMm: 4,
-      },
+      settings: { ...DEFAULT_PRINT_SETTINGS },
       connected: false,
       connecting: false,
       printing: false,

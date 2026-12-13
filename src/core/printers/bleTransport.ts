@@ -64,6 +64,8 @@ function createEmptyInfo(): PrinterInfo {
 }
 
 export class BleTransport implements PrinterTransport {
+  readonly kind = 'ble' as const;
+
   private device: WebBleDevice | null = null;
   private writeChar: WebBleCharacteristic | null = null;
   private notifyChar: WebBleCharacteristic | null = null;
