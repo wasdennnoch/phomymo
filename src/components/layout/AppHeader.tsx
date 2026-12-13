@@ -11,10 +11,13 @@ import {
   Save,
   Settings,
   Tag,
+  Usb,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getPrinterDriver } from '@/core/printers/registry';
 import { BleTransport } from '@/core/printers/bleTransport';
+import { UsbTransport } from '@/core/printers/usbTransport';
+import type { TransportKind } from '@/core/printers/types';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { useEditorStore } from '@/stores/useEditorStore';
 import { usePrinterStore } from '@/stores/usePrinterStore';
@@ -28,7 +31,6 @@ export function AppHeader() {
   const [saveOpen, setSaveOpen] = useState(false);
 
   const elements = useDesignStore((s) => s.elements);
-  const labelSize = useDesignStore((s) => s.labelSize);
 
   const ditherPreview = useEditorStore((s) => s.ditherPreview);
   const setDitherPreview = useEditorStore((s) => s.setDitherPreview);
@@ -39,6 +41,7 @@ export function AppHeader() {
   const printing = usePrinterStore((s) => s.printing);
   const printProgress = usePrinterStore((s) => s.printProgress);
   const deviceName = usePrinterStore((s) => s.deviceName);
+  const transportKind = usePrinterStore((s) => s.transportKind);
   const printerInfo = usePrinterStore((s) => s.printerInfo);
   const connect = usePrinterStore((s) => s.connect);
   const disconnect = usePrinterStore((s) => s.disconnect);
@@ -46,15 +49,27 @@ export function AppHeader() {
   const printLabel = usePrinterStore((s) => s.printLabel);
 
   const driver = getPrinterDriver(settings.printerId);
+  const canConnectUsb = driver.definition.transports.includes('usb') && UsbTransport.isAvailable();
 
-  const handleConnect = async (showAllDevices = false) => {
+  const notifyConnected = (prevPrinterId: string) => {
+    const next = usePrinterStore.getState();
+    if (next.settings.printerId !== prevPrinterId) {
+      const nextName = getPrinterDriver(next.settings.printerId).definition.name;
+      toast.success(`Connected to ${next.deviceName} — switched to ${nextName}`);
+    } else {
+      toast.success(`Connected to ${next.deviceName}`);
+    }
+  };
+
+  const handleConnect = async (transport: TransportKind = 'ble', showAllDevices = false) => {
+    const prevPrinterId = usePrinterStore.getState().settings.printerId;
     try {
-      const ok = await connect({ showAllDevices });
+      const ok = await connect({ transport, showAllDevices });
       if (ok) {
-        toast.success(`Connected to ${usePrinterStore.getState().deviceName}`);
+        notifyConnected(prevPrinterId);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Bluetooth connection failed');
+      toast.error(err instanceof Error ? err.message : 'Printer connection failed');
     }
   };
 
@@ -65,11 +80,12 @@ export function AppHeader() {
     }
     try {
       if (!usePrinterStore.getState().connected) {
+        const prevPrinterId = usePrinterStore.getState().settings.printerId;
         const ok = await connect();
         if (!ok) return;
-        toast.success(`Connected to ${usePrinterStore.getState().deviceName}`);
+        notifyConnected(prevPrinterId);
       }
-      await printLabel(elements, labelSize);
+      await printLabel(elements, useDesignStore.getState().labelSize);
       toast.success('Label printed');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Printing failed');
@@ -117,7 +133,7 @@ export function AppHeader() {
         </nav>
       </div>
 
-      {/* Right actions: Preview, Save, BLE status, Print */}
+      {/* Right actions: Preview, Save, Connection status, Print */}
       <div className="flex items-center gap-1.5 shrink-0">
         {isEditor && (
           <>
@@ -151,7 +167,7 @@ export function AppHeader() {
         )}
 
         <AppPopover
-          ariaLabel="Bluetooth printer status"
+          ariaLabel="Printer connection status"
           triggerClassName={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors ${
             connected
               ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
@@ -160,7 +176,11 @@ export function AppHeader() {
           trigger={
             <>
               {connected ? (
-                <BluetoothConnected className="h-3.5 w-3.5 text-emerald-600" />
+                transportKind === 'usb' ? (
+                  <Usb className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <BluetoothConnected className="h-3.5 w-3.5 text-emerald-600" />
+                )
               ) : (
                 <Bluetooth className="h-3.5 w-3.5" />
               )}
@@ -177,22 +197,22 @@ export function AppHeader() {
           }
         >
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="font-semibold text-neutral-900 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-semibold text-neutral-900 text-xs truncate">
                 {driver.definition.name}
               </div>
               <span
-                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                   connected ? 'bg-emerald-100 text-emerald-800' : 'bg-neutral-100 text-neutral-600'
                 }`}
               >
-                {connected ? 'Connected' : 'Disconnected'}
+                {connected ? (transportKind === 'usb' ? 'USB' : 'BLE') : 'Disconnected'}
               </span>
             </div>
 
-            {!BleTransport.isAvailable() && (
+            {!BleTransport.isAvailable() && !UsbTransport.isAvailable() && (
               <p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
-                Web Bluetooth requires Chrome, Edge, or Opera over HTTPS (or localhost).
+                Web Bluetooth and WebUSB require Chrome, Edge, or Chromium over HTTPS (or localhost).
               </p>
             )}
 
@@ -228,14 +248,16 @@ export function AppHeader() {
                 )}
 
                 <div className="flex gap-1.5 pt-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => void refreshPrinterInfo()}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Refresh
-                  </Button>
+                  {transportKind !== 'usb' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => void refreshPrinterInfo()}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                    </Button>
+                  )}
                   <Button
                     variant="destructive"
                     size="sm"
@@ -253,17 +275,30 @@ export function AppHeader() {
                   size="sm"
                   className="w-full"
                   disabled={connecting}
-                  onClick={() => void handleConnect(false)}
+                  onClick={() => void handleConnect('ble', false)}
                 >
                   <Bluetooth className="h-3.5 w-3.5" />
                   {connecting ? 'Connecting…' : 'Connect Phomemo (BLE)'}
                 </Button>
+                {canConnectUsb && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="connect-usb-btn"
+                    className="w-full"
+                    disabled={connecting}
+                    onClick={() => void handleConnect('usb', false)}
+                  >
+                    <Usb className="h-3.5 w-3.5" />
+                    Connect via USB
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
                   className="w-full text-[11px] text-neutral-500"
                   disabled={connecting}
-                  onClick={() => void handleConnect(true)}
+                  onClick={() => void handleConnect('ble', true)}
                 >
                   Show all Bluetooth devices…
                 </Button>

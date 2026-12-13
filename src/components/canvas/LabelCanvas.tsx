@@ -23,9 +23,11 @@ import {
   detectResizeSnap,
   type ResizeHandle,
 } from '@/core/geometry/snapping';
+import { getPrinterDriver } from '@/core/printers/registry';
 import { renderDitherPreviewCanvas } from '@/core/rendering/rasterizer';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { clampZoom, useEditorStore } from '@/stores/useEditorStore';
+import { usePrinterStore } from '@/stores/usePrinterStore';
 import { ElementNode, type ElementGeometryOverride } from './ElementNode';
 import { InlineTextEditor } from './InlineTextEditor';
 import { ZoomControls } from './ZoomControls';
@@ -694,10 +696,13 @@ export function LabelCanvas() {
     [setAlignmentGuides, updateElement]
   );
 
+  const printerId = usePrinterStore((s) => s.settings.printerId);
+  const activeDpi = getPrinterDriver(printerId).definition.dpi;
+
   const ditherPreviewCanvas = useMemo(() => {
     if (!ditherPreview) return null;
-    return renderDitherPreviewCanvas(elements, labelWidth, labelHeight, labelSize.shape);
-  }, [ditherPreview, elements, labelWidth, labelHeight, labelSize.shape]);
+    return renderDitherPreviewCanvas(elements, labelWidth, labelHeight, labelSize.shape, activeDpi);
+  }, [ditherPreview, elements, labelWidth, labelHeight, labelSize.shape, activeDpi]);
 
   const editingTextElement = useMemo(
     () =>

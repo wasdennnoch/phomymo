@@ -2,7 +2,7 @@ TODO
 ====
 
 [x] Containerization: Add Dockerfile, .dockerignore, and nginx SPA/PWA config
-[ ] Add additional Phomemo printer drivers (D-series, M-series, TSPL) via `src/core/printers/registry.ts` as needed
+[x] Add additional Phomemo printer drivers (D-series, M-series, M02/M04, TSPL) via `src/core/printers/registry.ts`
 [x] Integrate P12 print density fix from upstream PR #53
 [x] Enable text auto-fit by default
 [x] Default new text box height to match label height

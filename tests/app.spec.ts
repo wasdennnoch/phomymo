@@ -354,6 +354,38 @@ test.describe('Phomymo React Desktop Integration', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('switches between printer families in Settings with per-printer label presets and tall-label defaults', async ({
+    page,
+  }) => {
+    const errors = await attachErrorCollectors(page);
+    await page.goto('/settings');
+
+    // Switch from P12 to M110 / M120 (fixed die-cut printer: no Continuous auto-width, 1-8 density)
+    await page.locator('#settings-printer').click();
+    await page.getByRole('option', { name: 'M110 / M120', exact: true }).click();
+    await expect(page.getByTestId('density-value')).toContainText('6 / 8');
+
+    // Open label size dropdown for M110 -> must NOT offer Continuous auto-width, must offer 40x30 & round presets
+    await page.locator('#label-size-select').click();
+    await expect(page.getByRole('option', { name: /continuous/i })).toHaveCount(0);
+    await expect(page.getByRole('option', { name: '40 × 30 mm' })).toBeVisible();
+    await expect(page.getByRole('option', { name: '30 mm Round' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Switch to PM-241-BT shipping printer (102 x 152 mm default)
+    await page.locator('#settings-printer').click();
+    await page.getByRole('option', { name: 'PM-241-BT (Shipping)' }).click();
+    await page.getByRole('link', { name: /phomymo/i }).click();
+    await expect(page.getByTestId('label-dimensions-badge')).toHaveText('102 × 152 mm');
+
+    // Adding a QR code on a tall 152mm shipping label caps default height at 128px (16mm) instead of 1216px
+    await page.getByTestId('add-qr-btn').click();
+    await expect(page.locator('#prop-h')).toHaveValue('128');
+    await expect(page.locator('#prop-w')).toHaveValue('128');
+
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe('Phomymo React Mobile Touch Integration', () => {

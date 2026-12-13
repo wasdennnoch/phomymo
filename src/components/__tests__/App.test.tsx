@@ -121,4 +121,32 @@ describe('React UI components (jsdom)', () => {
     await user.click(redoBtn);
     expect(useDesignStore.getState().elements).toHaveLength(1);
   });
+
+  it('switches printer profiles in Settings, updates density scale and label presets, and toggles auto-detect', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+
+    // Auto-detect switch is ON by default and persists to store
+    const autoDetectSwitch = screen.getByRole('switch', { name: /auto-detect printer on connect/i });
+    expect(autoDetectSwitch).toHaveAttribute('aria-checked', 'true');
+    await user.click(autoDetectSwitch);
+    expect(usePrinterStore.getState().settings.autoDetectPrinter).toBe(false);
+
+    // Switch printer from P12 to M110 -> 1-8 density, 40x30 default label, no lead-margin input
+    act(() => {
+      usePrinterStore.getState().selectPrinter('m110');
+    });
+
+    expect(screen.getByTestId('density-value')).toHaveTextContent('6 / 8');
+    expect(screen.queryByLabelText(/gap before print/i)).not.toBeInTheDocument();
+    expect(useDesignStore.getState().labelSize.autoWidth).toBe(false);
+    expect(useDesignStore.getState().labelSize.presetId).toBe('40x30');
+
+    // Switch to M02 (supports feed/trail gap, no lead margin)
+    act(() => {
+      usePrinterStore.getState().selectPrinter('m02');
+    });
+    expect(screen.queryByLabelText(/gap before print/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/gap after print/i)).toBeInTheDocument();
+  });
 });
