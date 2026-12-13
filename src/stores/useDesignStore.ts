@@ -80,7 +80,7 @@ export interface DesignState {
   reorderElement: (id: string, direction: 'forward' | 'backward' | 'front' | 'back') => void;
 
   setLabelPreset: (preset: LabelPreset) => void;
-  setCustomLabelSize: (widthMm: number, heightMm: number) => void;
+  setCustomLabelSize: (widthMm: number, heightMm: number, continuous?: boolean) => void;
   setConstrainToBounds: (enabled: boolean) => void;
   loadDesign: (name: string, labelSize: LabelSize, elements: LabelElement[]) => void;
   clearDesign: () => void;
@@ -210,6 +210,9 @@ function maybeClampElement(
   return { ...el, ...clamped } as LabelElement;
 }
 
+// Full label height on 12-15mm tape, capped at 16mm (128px) on taller die-cut/shipping labels.
+const MAX_DEFAULT_ELEMENT_HEIGHT_PX = 16 * PX_PER_MM;
+
 export const useDesignStore = create<DesignState>()(
   persist(
     temporal(
@@ -223,6 +226,7 @@ export const useDesignStore = create<DesignState>()(
           const { elements, labelSize, constrainToBounds } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+          const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
           const fallbackWidth = labelSize.autoWidth ? 150 : Math.min(150, labelWidthPx);
           const id = createId();
 
@@ -230,9 +234,9 @@ export const useDesignStore = create<DesignState>()(
             id,
             type: 'text',
             x: getNextElementX(elements),
-            y: 0,
+            y: Math.round((labelHeightPx - defaultHeight) / 2),
             width: fallbackWidth,
-            height: labelHeightPx,
+            height: defaultHeight,
             rotation: 0,
             text: 'Text',
             fontSize: 24,
@@ -263,14 +267,20 @@ export const useDesignStore = create<DesignState>()(
         },
 
         addShape: (shapeType = 'rectangle', overrides) => {
-          const { elements, labelSize } = get();
+          const { elements, labelSize, constrainToBounds } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
+          const labelWidthPx = labelSize.widthMm * PX_PER_MM;
           const isLine = shapeType === 'line';
-          const width = isLine ? 120 : Math.min(96, labelHeightPx);
-          const height = isLine ? 16 : labelHeightPx;
+          const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
+          const height = isLine ? 16 : defaultHeight;
+          const width = isLine
+            ? labelSize.autoWidth
+              ? 120
+              : Math.min(120, labelWidthPx)
+            : Math.min(defaultHeight, labelSize.autoWidth ? defaultHeight : labelWidthPx);
           const id = createId();
 
-          const el: ShapeElement = {
+          const baseEl: ShapeElement = {
             id,
             type: 'shape',
             shapeType,
@@ -285,6 +295,7 @@ export const useDesignStore = create<DesignState>()(
             cornerRadius: shapeType === 'rectangle' ? 8 : 0,
             ...overrides,
           };
+          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
 
           const nextElements = [...elements, el];
           set({
@@ -295,17 +306,20 @@ export const useDesignStore = create<DesignState>()(
         },
 
         addBarcode: (overrides) => {
-          const { elements, labelSize } = get();
+          const { elements, labelSize, constrainToBounds } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const width = 240;
-          const height = labelHeightPx;
+          const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+          const height = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
+          const width = labelSize.autoWidth
+            ? 240
+            : Math.max(ELEMENT_MIN_SIZES.barcode.width, Math.min(240, labelWidthPx));
           const id = createId();
 
-          const el: BarcodeElement = {
+          const baseEl: BarcodeElement = {
             id,
             type: 'barcode',
             x: getNextElementX(elements),
-            y: 0,
+            y: Math.round((labelHeightPx - height) / 2),
             width,
             height,
             rotation: 0,
@@ -314,6 +328,7 @@ export const useDesignStore = create<DesignState>()(
             showText: true,
             ...overrides,
           };
+          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
 
           const nextElements = [...elements, el];
           set({
@@ -324,17 +339,20 @@ export const useDesignStore = create<DesignState>()(
         },
 
         addQr: (overrides) => {
-          const { elements, labelSize } = get();
-          // Full label height works great on 12mm tape; cap if adding taller label printers later.
+          const { elements, labelSize, constrainToBounds } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const side = labelHeightPx;
+          const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+          const maxSide = labelSize.autoWidth
+            ? MAX_DEFAULT_ELEMENT_HEIGHT_PX
+            : Math.min(MAX_DEFAULT_ELEMENT_HEIGHT_PX, labelWidthPx);
+          const side = Math.max(ELEMENT_MIN_SIZES.qr.width, Math.min(labelHeightPx, maxSide));
           const id = createId();
 
-          const el: QrElement = {
+          const baseEl: QrElement = {
             id,
             type: 'qr',
             x: getNextElementX(elements),
-            y: 0,
+            y: Math.round((labelHeightPx - side) / 2),
             width: side,
             height: side,
             rotation: 0,
@@ -342,6 +360,7 @@ export const useDesignStore = create<DesignState>()(
             errorCorrection: 'M',
             ...overrides,
           };
+          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
 
           const nextElements = [...elements, el];
           set({
@@ -492,7 +511,7 @@ export const useDesignStore = create<DesignState>()(
           set({ labelSize: syncAutoWidth(elements, base) });
         },
 
-        setCustomLabelSize: (widthMm, heightMm) => {
+        setCustomLabelSize: (widthMm, heightMm, continuous = false) => {
           const clampedW = Math.max(LABEL_LIMITS.minWidthMm, Math.min(LABEL_LIMITS.maxWidthMm, Math.round(widthMm)));
           const clampedH = Math.max(LABEL_LIMITS.minHeightMm, Math.min(LABEL_LIMITS.maxHeightMm, Math.round(heightMm)));
           set({
@@ -501,7 +520,7 @@ export const useDesignStore = create<DesignState>()(
               widthMm: clampedW,
               heightMm: clampedH,
               shape: 'rect',
-              continuous: true,
+              continuous,
               autoWidth: false,
             },
           });

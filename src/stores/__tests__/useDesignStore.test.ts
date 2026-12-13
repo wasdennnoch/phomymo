@@ -142,4 +142,28 @@ describe('useDesignStore', () => {
     expect(unlocked.width).toBe(160);
     expect(unlocked.height).toBe(50);
   });
+
+  it('caps default element height at 16mm (128px) and centers vertically on tall shipping labels', () => {
+    useDesignStore.getState().setLabelPreset({
+      id: '102x152',
+      label: '102 × 152 mm (4×6")',
+      widthMm: 102,
+      heightMm: 152,
+      shape: 'rect',
+      continuous: false,
+      autoWidth: false,
+    });
+
+    const textId = useDesignStore.getState().addText();
+    const qrId = useDesignStore.getState().addQr();
+    const elements = useDesignStore.getState().elements;
+    const text = elements.find((e) => e.id === textId)!;
+    const qr = elements.find((e) => e.id === qrId)!;
+
+    expect(text.height).toBe(16 * PX_PER_MM);
+    expect(text.y).toBe(Math.round((152 * PX_PER_MM - 16 * PX_PER_MM) / 2));
+    expect(qr.width).toBe(16 * PX_PER_MM);
+    expect(qr.height).toBe(16 * PX_PER_MM);
+    expect(qr.y).toBe(Math.round((152 * PX_PER_MM - 16 * PX_PER_MM) / 2));
+  });
 });
