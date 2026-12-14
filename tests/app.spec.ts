@@ -377,9 +377,9 @@ test.describe('Phomymo React Desktop Integration', () => {
     await expect(page.getByRole('option', { name: '30 mm Round' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Switch to PM-241-BT shipping printer (102 x 152 mm default)
+    // Switch to PM-241 shipping printer (102 x 152 mm default)
     await page.locator('#settings-printer').click();
-    await page.getByRole('option', { name: 'PM-241-BT (Shipping)' }).click();
+    await page.getByRole('option', { name: 'PM-241 / PM-241-BT' }).click();
     await page.getByRole('link', { name: /phomymo/i }).click();
     await expect(page.getByTestId('label-dimensions-badge')).toHaveText('102 × 152 mm');
 
@@ -397,7 +397,7 @@ test.describe('Phomymo React Desktop Integration', () => {
     );
     expect(shippingZoom).toBeLessThan(80);
     await page.locator('#header-printer-select').click();
-    await page.getByRole('option', { name: 'Phomemo P12 / P12 Pro' }).click();
+    await page.getByRole('option', { name: 'P12 / P12 Pro' }).click();
     await expect(page.getByTestId('label-dimensions-badge')).toContainText('12 mm · Auto');
     const tapeZoom = Number((await page.getByTestId('zoom-level').textContent())?.replace('%', ''));
     expect(tapeZoom).toBeGreaterThan(shippingZoom * 2);

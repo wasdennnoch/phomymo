@@ -160,7 +160,7 @@ export function createP12DensityStripRaster(level: number): RasterData {
 
 export const p12PrinterDefinition: PrinterDefinition = {
   id: 'p12',
-  name: 'Phomemo P12 / P12 Pro',
+  name: 'P12 / P12 Pro',
   group: 'Tape Printers',
   description: '12mm continuous tape label maker (203 DPI)',
   protocol: 'p12',

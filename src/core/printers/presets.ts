@@ -187,7 +187,11 @@ export function buildMSeriesPresets(maxPrintWidthMm: number): LabelPreset[] {
 /**
  * Continuous vertical paper roll presets for pocket sticker/note printers (M02, M03, T02, M04S).
  */
-export function buildRollPaperPresets(rollWidthMm: number, heightsMm: number[]): LabelPreset[] {
+export function buildRollPaperPresets(
+  rollWidthMm: number,
+  heightsMm: number[],
+  options?: { widthBytes?: number; group?: string }
+): LabelPreset[] {
   return heightsMm.map((h) => ({
     id: `${rollWidthMm}x${h}`,
     label: `${rollWidthMm} × ${h} mm`,
@@ -196,7 +200,8 @@ export function buildRollPaperPresets(rollWidthMm: number, heightsMm: number[]):
     shape: 'rect',
     continuous: true,
     autoWidth: false,
-    group: `${rollWidthMm}mm Paper Roll`,
+    widthBytes: options?.widthBytes,
+    group: options?.group ?? `${rollWidthMm}mm Paper Roll`,
   }));
 }
 
@@ -204,6 +209,18 @@ export const M02_PRO_PRESETS: LabelPreset[] = [
   ...buildRollPaperPresets(53, [30, 50, 80, 100]),
   ...buildRollPaperPresets(25, [50, 80]),
   ...buildRollPaperPresets(15, [50, 80]),
+];
+
+export const M03_PRESETS: LabelPreset[] = [
+  ...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 54, group: '53mm Paper Roll' }),
+  ...buildRollPaperPresets(72, [50, 80, 120], { widthBytes: 72, group: '80mm Paper Roll (72mm print)' }),
+];
+
+export const M04S_PRESETS: LabelPreset[] = [
+  ...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 75, group: '53mm Paper Roll' }),
+  ...buildRollPaperPresets(80, [50, 80, 120], { widthBytes: 112, group: '80mm Paper Roll' }),
+  ...buildRollPaperPresets(110, [60, 100, 150], { widthBytes: 154, group: '110mm Paper Roll' }),
+  ...buildRollPaperPresets(15, [30, 50, 80], { widthBytes: 22, group: '15mm Paper Roll' }),
 ];
 
 export const PM241_PRESETS: LabelPreset[] = [

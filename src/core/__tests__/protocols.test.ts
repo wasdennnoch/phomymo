@@ -37,12 +37,13 @@ const sampleRaster: RasterData = {
 };
 
 describe('multi-printer catalog, detection, and protocols', () => {
-  it('registers all 22 Phomemo built-in printer profiles with matching density labels and hardware-accurate presets', () => {
+  it('registers all 16 consolidated built-in printer profiles with matching density labels and hardware-accurate presets', () => {
     const defs = listPrinterDefinitions();
-    expect(defs.length).toBe(22);
+    expect(defs.length).toBe(16);
 
     for (const def of defs) {
       expect(def.densityLabels).toHaveLength(def.densityLevels);
+      expect(def.name.startsWith('Phomemo ')).toBe(false);
     }
 
     // Tape & D-series support infinite auto-width
@@ -54,29 +55,37 @@ describe('multi-printer catalog, detection, and protocols', () => {
     expect(getPrinterDriver('d50').definition.maxPrintWidthMm).toBe(24);
     expect(getPrinterDriver('p12').definition.presets.some((p) => p.autoWidth)).toBe(true);
 
-    // M03 80mm, M04S 15mm, M02 Pro multi-width, and PM-241 compact labels
-    expect(getPrinterDriver('m03-80').definition.widthBytes).toBe(72);
-    expect(getPrinterDriver('m04s-15').definition.widthBytes).toBe(22);
+    // M03 and M04S carry per-preset widthBytes instead of duplicate printer entries
+    const m03 = getPrinterDriver('m03').definition;
+    expect(m03.presets.find((p) => p.id === '53x50')?.widthBytes).toBe(54);
+    expect(m03.presets.find((p) => p.id === '72x50')?.widthBytes).toBe(72);
+
+    const m04s = getPrinterDriver('m04s').definition;
+    expect(m04s.presets.find((p) => p.id === '15x50')?.widthBytes).toBe(22);
+    expect(m04s.presets.find((p) => p.id === '53x50')?.widthBytes).toBe(75);
+    expect(m04s.presets.find((p) => p.id === '80x50')?.widthBytes).toBe(112);
+    expect(m04s.presets.find((p) => p.id === '110x60')?.widthBytes).toBe(154);
+
     expect(getPrinterDriver('m02-pro').definition.presets.some((p) => p.widthMm === 15)).toBe(true);
     expect(getPrinterDriver('m02-pro').definition.presets.some((p) => p.widthMm === 25)).toBe(true);
     expect(getPrinterDriver('pm241').definition.presets.some((p) => p.id === '50x25')).toBe(true);
 
     // Fixed / die-cut / shipping printers must NOT offer infinite horizontal auto-width
-    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm260', 'm02', 'm03-80', 'm04s-15', 'm04s-53', 'pm241', 'd520']) {
+    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm221', 'm02', 'm03', 'm04s', 'pm241', 'd520']) {
       const def = getPrinterDriver(id).definition;
       expect(def.supportsAutoWidth).toBe(false);
       expect(def.presets.some((p) => p.autoWidth)).toBe(false);
     }
 
     // M-series label makers enforce >= 20mm minimum roll width and include continuous roll presets
-    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm250', 'm260']) {
+    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm221']) {
       const def = getPrinterDriver(id).definition;
       expect(def.presets.every((p) => p.widthMm >= 20)).toBe(true);
       expect(def.presets.some((p) => p.continuous)).toBe(true);
     }
 
     // Continuous pocket roll printers expose continuous rectangular roll presets (no die-cut round labels)
-    for (const id of ['m02', 'm02-pro', 'm03', 'm03-80', 't02', 'm04s-15', 'm04s-53', 'm04s-80', 'm04s-110']) {
+    for (const id of ['m02', 'm02-pro', 'm03', 't02', 'm04s']) {
       const def = getPrinterDriver(id).definition;
       expect(def.presets.every((p) => p.continuous && p.shape === 'rect')).toBe(true);
     }
@@ -90,11 +99,12 @@ describe('multi-printer catalog, detection, and protocols', () => {
     expect(detectPrinterByDeviceName('Q30S-4444')?.definition.id).toBe('d-series');
     expect(detectPrinterByDeviceName('M02 PRO-5555')?.definition.id).toBe('m02-pro');
     expect(detectPrinterByDeviceName('M02S-6666')?.definition.id).toBe('m02');
-    expect(detectPrinterByDeviceName('M04S-7777')?.definition.id).toBe('m04s-53');
+    expect(detectPrinterByDeviceName('M04S-7777')?.definition.id).toBe('m04s');
     expect(detectPrinterByDeviceName('M110S-8888')?.definition.id).toBe('m110s');
     expect(detectPrinterByDeviceName('M110-9999')?.definition.id).toBe('m110');
     expect(detectPrinterByDeviceName('M220-0001')?.definition.id).toBe('m220');
-    expect(detectPrinterByDeviceName('M260-0002')?.definition.id).toBe('m260');
+    expect(detectPrinterByDeviceName('M250-0003')?.definition.id).toBe('m200');
+    expect(detectPrinterByDeviceName('M260-0002')?.definition.id).toBe('m221');
     expect(detectPrinterByDeviceName('PM-241-BT')?.definition.id).toBe('pm241');
     expect(detectPrinterByDeviceName('D520-BT')?.definition.id).toBe('d520');
     expect(detectPrinterByDeviceName('UnknownPrinter')).toBeNull();
@@ -150,7 +160,7 @@ describe('multi-printer catalog, detection, and protocols', () => {
 
     // M04S
     const m04 = createMockTransport('ble');
-    await getPrinterDriver('m04s-53').print(m04.transport, sampleRaster, {
+    await getPrinterDriver('m04s').print(m04.transport, sampleRaster, {
       density: 8,
       feedAfterPrint: true,
       leadMarginMm: 0,
@@ -222,7 +232,7 @@ describe('multi-printer catalog, detection, and protocols', () => {
     expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
 
     const m04 = createMockTransport('ble');
-    await getPrinterDriver('m04s-53').printDensityTest!(m04.transport);
+    await getPrinterDriver('m04s').printDensityTest!(m04.transport);
     expect(Array.from(m04.sent[0])).toEqual(Array.from(M04_CMD.DENSITY(2)));
     expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
   });

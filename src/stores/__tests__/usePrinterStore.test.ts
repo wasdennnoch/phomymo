@@ -297,4 +297,42 @@ describe('usePrinterStore & UsbTransport', () => {
       /already in progress/i
     );
   });
+
+  it('uses per-preset widthBytes when printing multi-width M04S paper rolls', async () => {
+    const fakeCtx = {
+      fillStyle: '#ffffff',
+      fillRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      scale: vi.fn(),
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4).fill(255),
+        width: w,
+        height: h,
+      }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      fakeCtx as unknown as CanvasRenderingContext2D
+    );
+
+    const mock = createFakeTransport('M04S-1111', 'ble');
+    setPrinterTransport(mock.transport);
+    await usePrinterStore.getState().connect();
+    expect(usePrinterStore.getState().settings.printerId).toBe('m04s');
+
+    // Printing with 110x60 preset must align raster to preset widthBytes = 154 (not default 75)
+    await usePrinterStore.getState().printLabel([], {
+      mode: 'preset',
+      presetId: '110x60',
+      widthMm: 110,
+      heightMm: 60,
+      shape: 'rect',
+      continuous: true,
+      autoWidth: false,
+    });
+    const rasterHeader = mock.sent.find(
+      (p) => p.length === 8 && p[0] === 0x1d && p[1] === 0x76 && p[2] === 0x30
+    );
+    expect(rasterHeader?.[4]).toBe(154);
+  });
 });

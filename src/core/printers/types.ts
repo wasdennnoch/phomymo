@@ -48,6 +48,7 @@ export interface LabelPreset {
   shape: 'rect' | 'round';
   continuous: boolean;
   autoWidth: boolean;
+  widthBytes?: number;
   group?: string;
 }
 
