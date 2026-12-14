@@ -23,6 +23,7 @@ import {
   detectResizeSnap,
   type ResizeHandle,
 } from '@/core/geometry/snapping';
+import { classifyWheelGesture } from '@/core/geometry/wheel';
 import { getPrinterDriver } from '@/core/printers/registry';
 import { renderDitherPreviewCanvas } from '@/core/rendering/rasterizer';
 import { useDesignStore } from '@/stores/useDesignStore';
@@ -253,19 +254,31 @@ export function LabelCanvas() {
     [stageSize.width, stageSize.height, zoomAtStagePoint]
   );
 
+  const touchpadSessionUntilRef = useRef(0);
+
   const handleWheel = useCallback(
     (e: Konva.KonvaEventObject<WheelEvent>) => {
       e.evt.preventDefault();
       const container = containerRef.current;
       if (!container) return;
+
+      const now = performance.now();
+      const gesture = classifyWheelGesture(e.evt, now < touchpadSessionUntilRef.current);
+
+      if (gesture.kind === 'pan') {
+        touchpadSessionUntilRef.current = now + 300;
+        const curPan = useEditorStore.getState().panOffset;
+        setPanOffset({ x: curPan.x + gesture.dx, y: curPan.y + gesture.dy });
+        return;
+      }
+
       const rect = container.getBoundingClientRect();
       const mx = e.evt.clientX - rect.left;
       const my = e.evt.clientY - rect.top;
       const currentZoom = useEditorStore.getState().zoom;
-      const factor = e.evt.deltaY < 0 ? 1.12 : 1 / 1.12;
-      zoomAtStagePoint(mx, my, currentZoom * factor);
+      zoomAtStagePoint(mx, my, currentZoom * gesture.factor);
     },
-    [zoomAtStagePoint]
+    [setPanOffset, zoomAtStagePoint]
   );
 
   // Cancel any active Konva element drag when a 2nd finger lands for pinch-zoom.
@@ -726,7 +739,7 @@ export function LabelCanvas() {
     <div
       ref={containerRef}
       data-testid="canvas-viewport"
-      className={`relative flex-1 overflow-hidden bg-neutral-200/80 select-none touch-none ${
+      className={`relative flex-1 overflow-hidden bg-neutral-200/80 select-none touch-none overscroll-none ${
         spacePressed ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
       }`}
     >
