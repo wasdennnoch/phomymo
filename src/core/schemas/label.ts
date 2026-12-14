@@ -133,7 +133,7 @@ export const PrintSettingsSchema = v.object({
   copies: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(99)),
   feedAfterPrint: v.optional(v.boolean(), true),
   leadMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
-  trailMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 4),
+  trailMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
   autoDetectPrinter: v.optional(v.boolean(), true),
 });
 

@@ -49,7 +49,7 @@ describe('Valibot label schemas', () => {
     if (parsed.success) {
       expect(parsed.output.feedAfterPrint).toBe(true);
       expect(parsed.output.leadMarginMm).toBe(0);
-      expect(parsed.output.trailMarginMm).toBe(4);
+      expect(parsed.output.trailMarginMm).toBe(0);
     }
     expect(v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 9, copies: 1 }).success).toBe(false);
     expect(v.safeParse(PrintSettingsSchema, { printerId: 'p12', density: 0, copies: 1 }).success).toBe(false);

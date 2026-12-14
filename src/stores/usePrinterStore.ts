@@ -62,7 +62,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   copies: 1,
   feedAfterPrint: true,
   leadMarginMm: 0,
-  trailMarginMm: 4,
+  trailMarginMm: 0,
   autoDetectPrinter: true,
 };
 
