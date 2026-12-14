@@ -37,14 +37,20 @@ const sampleRaster: RasterData = {
 };
 
 describe('multi-printer catalog, detection, and protocols', () => {
-  it('registers all 18 Phomemo built-in printer profiles and exposes auto-width only on tape/continuous models', () => {
+  it('registers all 19 Phomemo built-in printer profiles with matching density labels and hardware-accurate presets', () => {
     const defs = listPrinterDefinitions();
-    expect(defs.length).toBe(18);
+    expect(defs.length).toBe(19);
+
+    for (const def of defs) {
+      expect(def.densityLabels).toHaveLength(def.densityLevels);
+    }
 
     // Tape & D-series support infinite auto-width
     expect(getPrinterDriver('p12').definition.supportsAutoWidth).toBe(true);
     expect(getPrinterDriver('a30').definition.supportsAutoWidth).toBe(true);
     expect(getPrinterDriver('d-series').definition.supportsAutoWidth).toBe(true);
+    expect(getPrinterDriver('d50').definition.supportsAutoWidth).toBe(true);
+    expect(getPrinterDriver('d50').definition.maxPrintWidthMm).toBe(24);
     expect(getPrinterDriver('p12').definition.presets.some((p) => p.autoWidth)).toBe(true);
 
     // Fixed / die-cut / shipping printers must NOT offer infinite horizontal auto-width
@@ -53,12 +59,25 @@ describe('multi-printer catalog, detection, and protocols', () => {
       expect(def.supportsAutoWidth).toBe(false);
       expect(def.presets.some((p) => p.autoWidth)).toBe(false);
     }
+
+    // M-series label makers enforce >= 20mm minimum roll width
+    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm250', 'm260']) {
+      const def = getPrinterDriver(id).definition;
+      expect(def.presets.every((p) => p.widthMm >= 20)).toBe(true);
+    }
+
+    // Continuous pocket roll printers expose continuous rectangular roll presets (no die-cut round labels)
+    for (const id of ['m02', 'm02-pro', 'm03', 't02', 'm04s-53', 'm04s-80', 'm04s-110']) {
+      const def = getPrinterDriver(id).definition;
+      expect(def.presets.every((p) => p.continuous && p.shape === 'rect')).toBe(true);
+    }
   });
 
   it('auto-detects printers by BLE/USB device name with longest-pattern specificity', () => {
     expect(detectPrinterByDeviceName('P12 PRO-1111')?.definition.id).toBe('p12');
     expect(detectPrinterByDeviceName('A30-2222')?.definition.id).toBe('a30');
     expect(detectPrinterByDeviceName('D30-3333')?.definition.id).toBe('d-series');
+    expect(detectPrinterByDeviceName('D50-3334')?.definition.id).toBe('d50');
     expect(detectPrinterByDeviceName('Q30S-4444')?.definition.id).toBe('d-series');
     expect(detectPrinterByDeviceName('M02 PRO-5555')?.definition.id).toBe('m02-pro');
     expect(detectPrinterByDeviceName('M02S-6666')?.definition.id).toBe('m02');
@@ -159,5 +178,22 @@ describe('multi-printer catalog, detection, and protocols', () => {
     // Bitmap payload is bitwise inverted (0xAA ^ 0xFF = 0x55)
     expect(tspl.sent[8].every((b) => b === 0x55)).toBe(true);
     expect(new TextDecoder().decode(tspl.sent.at(-1)!)).toBe('END\r\n');
+    expect(getPrinterDriver('pm241').printDensityTest).toBeUndefined();
+  });
+
+  it('sends protocol-native density test sequences for D-series, M110, and M04S', async () => {
+    const m110 = createMockTransport('ble');
+    await getPrinterDriver('m110').printDensityTest!(m110.transport);
+    expect(m110.sent.some((p) => p.length === 4 && p[0] === 0x1b && p[1] === 0x4e && p[2] === 0x04)).toBe(true);
+    expect(Array.from(m110.sent.at(-1)!)).toEqual(Array.from(M110_CMD.FOOTER));
+
+    const dSeries = createMockTransport('ble');
+    await getPrinterDriver('d-series').printDensityTest!(dSeries.transport);
+    expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
+
+    const m04 = createMockTransport('ble');
+    await getPrinterDriver('m04s-53').printDensityTest!(m04.transport);
+    expect(Array.from(m04.sent[0])).toEqual(Array.from(M04_CMD.DENSITY(2)));
+    expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
   });
 });

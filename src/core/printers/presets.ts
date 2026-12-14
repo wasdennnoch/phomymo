@@ -73,6 +73,45 @@ export const D_SERIES_PRESETS: LabelPreset[] = [
   { id: '30x15-cont', label: '30 × 15 mm (Continuous)', widthMm: 30, heightMm: 15, shape: 'rect', continuous: true, autoWidth: false, group: 'Fixed Continuous' },
 ];
 
+export const D50_PRESETS: LabelPreset[] = [
+  {
+    id: 'continuous-24',
+    label: 'Continuous (24mm)',
+    widthMm: 50,
+    heightMm: 24,
+    shape: 'rect',
+    continuous: true,
+    autoWidth: true,
+    group: 'Continuous Tape',
+  },
+  {
+    id: 'continuous-20',
+    label: 'Continuous (20mm)',
+    widthMm: 50,
+    heightMm: 20,
+    shape: 'rect',
+    continuous: true,
+    autoWidth: true,
+    group: 'Continuous Tape',
+  },
+  {
+    id: 'continuous-16',
+    label: 'Continuous (16mm)',
+    widthMm: 40,
+    heightMm: 16,
+    shape: 'rect',
+    continuous: true,
+    autoWidth: true,
+    group: 'Continuous Tape',
+  },
+  { id: '50x24', label: '50 × 24 mm', widthMm: 50, heightMm: 24, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '40x24', label: '40 × 24 mm', widthMm: 40, heightMm: 24, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '50x20', label: '50 × 20 mm', widthMm: 50, heightMm: 20, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '40x20', label: '40 × 20 mm', widthMm: 40, heightMm: 20, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+  { id: '40x16', label: '40 × 16 mm', widthMm: 40, heightMm: 16, shape: 'rect', continuous: false, autoWidth: false, group: 'Die-Cut Labels' },
+];
+
+// M110/M200/M220/M250/M260 hardware paper guides support 20mm minimum roll width.
 const M_SERIES_RECT_SIZES: Array<[number, number]> = [
   [40, 30],
   [50, 30],
@@ -84,19 +123,13 @@ const M_SERIES_RECT_SIZES: Array<[number, number]> = [
   [30, 40],
   [25, 50],
   [20, 30],
-  [15, 30],
-  [12, 40],
+  [20, 10],
   [75, 50],
-  [80, 50],
-  [110, 60],
 ];
 
 const M_SERIES_ROUND_DIAMETERS = [20, 30, 40, 50] as const;
 
-export function buildMSeriesPresets(
-  maxPrintWidthMm: number,
-  continuousPaper = false
-): LabelPreset[] {
+export function buildMSeriesPresets(maxPrintWidthMm: number): LabelPreset[] {
   const rectPresets: LabelPreset[] = M_SERIES_RECT_SIZES.filter(
     ([w]) => w <= maxPrintWidthMm
   ).map(([w, h]) => ({
@@ -105,14 +138,10 @@ export function buildMSeriesPresets(
     widthMm: w,
     heightMm: h,
     shape: 'rect',
-    continuous: continuousPaper,
+    continuous: false,
     autoWidth: false,
-    group: continuousPaper ? 'Paper Roll Sizes' : 'Rectangular Labels',
+    group: 'Rectangular Labels',
   }));
-
-  if (continuousPaper) {
-    return rectPresets;
-  }
 
   const roundPresets: LabelPreset[] = M_SERIES_ROUND_DIAMETERS.filter(
     (d) => d <= maxPrintWidthMm
@@ -128,6 +157,22 @@ export function buildMSeriesPresets(
   }));
 
   return [...rectPresets, ...roundPresets];
+}
+
+/**
+ * Continuous vertical paper roll presets for pocket sticker/note printers (M02, M03, T02, M04S).
+ */
+export function buildRollPaperPresets(rollWidthMm: number, heightsMm: number[]): LabelPreset[] {
+  return heightsMm.map((h) => ({
+    id: `${rollWidthMm}x${h}`,
+    label: `${rollWidthMm} × ${h} mm`,
+    widthMm: rollWidthMm,
+    heightMm: h,
+    shape: 'rect',
+    continuous: true,
+    autoWidth: false,
+    group: `${rollWidthMm}mm Paper Roll`,
+  }));
 }
 
 export const PM241_PRESETS: LabelPreset[] = [

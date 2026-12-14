@@ -157,6 +157,29 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
       await transport.delay(100);
       await transport.send(D_SERIES_CMD.END);
     },
+    async printDensityTest(transport, onProgress) {
+      const tapeBytes = definition.defaultTapeWidthMm ?? 12;
+      const stripRows = 32; // 4mm bar per density level
+      const gapRows = 16; // 2mm gap between bars
+      for (let density = 1; density <= 8; density++) {
+        onProgress?.(Math.round(((density - 1) / 8) * 100));
+        const bar = {
+          data: new Uint8Array(tapeBytes * stripRows).fill(0xff),
+          widthBytes: tapeBytes,
+          heightLines: stripRows,
+        };
+        const padded = padRasterRows(bar, 0, density === 8 ? 56 : gapRows);
+        await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(density), 2));
+        await transport.delay(30);
+        await transport.send(D_SERIES_CMD.MEDIA_TYPE(true));
+        await transport.delay(30);
+        await transport.send(D_SERIES_CMD.HEADER(padded.widthBytes, padded.heightLines));
+        await sendChunked(transport, padded.data, 128, 20);
+        await transport.delay(80);
+      }
+      await transport.send(D_SERIES_CMD.END);
+      onProgress?.(100);
+    },
   };
 }
 
@@ -253,6 +276,35 @@ export function createM04Driver(definition: PrinterDefinition): PrinterDriver {
         await transport.delay(300);
       }
     },
+    async printDensityTest(transport, onProgress) {
+      const widthBytes = definition.widthBytes ?? 75;
+      const stripHeight = 36; // ~3mm at 300 DPI
+      const stripData = new Uint8Array(widthBytes * stripHeight).fill(0xff);
+      const gapData = new Uint8Array(widthBytes * 12);
+      for (let density = 1; density <= 8; density++) {
+        onProgress?.(Math.round(((density - 1) / 8) * 100));
+        const m04Density = Math.round((density / 8) * 15);
+        const m04Heat = Math.round(100 + ((density - 1) * 50) / 3);
+        await transport.send(M04_CMD.DENSITY(m04Density));
+        await transport.delay(30);
+        await transport.send(M04_CMD.HEAT(m04Heat));
+        await transport.delay(30);
+        await transport.send(M04_CMD.INIT);
+        await transport.delay(30);
+        await transport.send(M04_CMD.COMPRESSION(0x00));
+        await transport.delay(30);
+        const payload = density < 8 ? new Uint8Array([...stripData, ...gapData]) : stripData;
+        await transport.send(
+          ESCPOS_CMD.RASTER_HEADER(widthBytes, density < 8 ? stripHeight + 12 : stripHeight)
+        );
+        await sendChunked(transport, payload, 256, 20);
+        await transport.delay(100);
+      }
+      await transport.send(M04_CMD.FEED);
+      await transport.delay(30);
+      await transport.send(M04_CMD.FEED);
+      onProgress?.(100);
+    },
   };
 }
 
@@ -275,7 +327,35 @@ export function createM110Driver(definition: PrinterDefinition): PrinterDriver {
       await transport.send(M110_CMD.FOOTER);
       await transport.delay(300);
     },
-    printDensityTest: printEscPosDensityTest,
+    async printDensityTest(transport, onProgress) {
+      const widthBytes = definition.widthBytes ?? 48;
+      const stripHeight = 24; // 3mm bar per level (8 bars + gaps ≈ 31mm total)
+      const gapHeight = 8; // 1mm gap
+      const barData = new Uint8Array(widthBytes * stripHeight).fill(0xff);
+      const gapData = new Uint8Array(widthBytes * gapHeight);
+
+      for (let density = 1; density <= 8; density++) {
+        onProgress?.(Math.round(((density - 1) / 8) * 100));
+        const m110Density = Math.round(5 + density * 1.25);
+        await transport.send(M110_CMD.SPEED(5));
+        await transport.delay(30);
+        await transport.send(M110_CMD.DENSITY(m110Density));
+        await transport.delay(30);
+        // Use continuous media flag during multi-band stream so bands stay contiguous on one label.
+        await transport.send(M110_CMD.MEDIA_TYPE(0x0b));
+        await transport.delay(30);
+        const payload = density < 8 ? new Uint8Array([...barData, ...gapData]) : barData;
+        await transport.send(
+          ESCPOS_CMD.RASTER_HEADER(widthBytes, density < 8 ? stripHeight + gapHeight : stripHeight)
+        );
+        await sendChunked(transport, payload, 128, 20);
+        await transport.delay(100);
+      }
+
+      await transport.send(M110_CMD.FOOTER);
+      await transport.delay(300);
+      onProgress?.(100);
+    },
   };
 }
 
