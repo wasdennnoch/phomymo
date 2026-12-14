@@ -179,4 +179,37 @@ describe('React UI components (jsdom)', () => {
     expect(widthInput.value).toBe('10');
     expect(useDesignStore.getState().labelSize.widthMm).toBe(10);
   });
+
+  it('allows clearing and typing multi-digit numbers in ElementInspector without snapping back', async () => {
+    const user = userEvent.setup();
+    act(() => {
+      const id = useDesignStore.getState().addText({ autoScale: false, autoWidth: false, fontSize: 32, width: 120 });
+      useEditorStore.getState().select([id]);
+    });
+
+    render(<ElementInspector />);
+
+    const fontInput = screen.getByLabelText('Font Size') as HTMLInputElement;
+    expect(fontInput.value).toBe('32');
+
+    await user.clear(fontInput);
+    expect(fontInput.value).toBe('');
+    await user.type(fontInput, '4');
+    expect(fontInput.value).toBe('4');
+    // Still below min (6), so store remains 32 until finished or blurred
+    const firstEl = useDesignStore.getState().elements[0];
+    expect(firstEl.type === 'text' && firstEl.fontSize).toBe(32);
+
+    await user.type(fontInput, '8');
+    expect(fontInput.value).toBe('48');
+    const updatedEl = useDesignStore.getState().elements[0];
+    expect(updatedEl.type === 'text' && updatedEl.fontSize).toBe(48);
+
+    const widthInput = screen.getByLabelText('Width') as HTMLInputElement;
+    await user.clear(widthInput);
+    expect(widthInput.value).toBe('');
+    await user.type(widthInput, '180');
+    expect(widthInput.value).toBe('180');
+    expect(useDesignStore.getState().elements[0].width).toBe(180);
+  });
 });
