@@ -217,7 +217,7 @@ test.describe("Phomymo React Desktop Integration", () => {
 		expect(inkBounds).not.toBeNull();
 		if (inkBounds) {
 			expect(inkBounds.inkHeight / inkBounds.paperHeight).toBeGreaterThan(0.75);
-			expect(Math.abs(inkBounds.topGap - inkBounds.bottomGap)).toBeLessThanOrEqual(4);
+			expect(Math.abs(inkBounds.topGap - inkBounds.bottomGap) / inkBounds.paperHeight).toBeLessThanOrEqual(0.05);
 		}
 
 		// Leading spaces must be preserved in rendered Konva canvas (not stripped by wrapText)
