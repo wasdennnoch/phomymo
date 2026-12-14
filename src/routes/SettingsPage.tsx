@@ -370,7 +370,7 @@ export function SettingsPage() {
               onValueChange={(val) => setNewElementPlacement(val as NewElementPlacement)}
             />
             <p className="text-[11px] text-neutral-500">
-              Controls where newly added text, shapes, barcodes, QR codes, and images are placed on the label.
+              Controls where newly added elements are placed on the label.
             </p>
           </div>
         </section>
