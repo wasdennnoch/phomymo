@@ -2,6 +2,7 @@ import { Bluetooth, FlaskConical, Printer, SlidersHorizontal, Usb } from 'lucide
 import { toast } from 'sonner';
 import type { NewElementPlacement } from '@/core/geometry/snapping';
 import { listPrinterDefinitions, getPrinterDriver } from '@/core/printers/registry';
+import { BleTransport } from '@/core/printers/bleTransport';
 import { UsbTransport } from '@/core/printers/usbTransport';
 import type { TransportKind } from '@/core/printers/types';
 import { useDesignStore } from '@/stores/useDesignStore';
@@ -56,7 +57,10 @@ export function SettingsPage() {
 
   const supportsLeadMargin = activeDef.protocol === 'p12' || activeDef.protocol === 'd-series';
   const supportsFeedControl = activeDef.protocol !== 'tspl' && activeDef.protocol !== 'm110';
-  const supportsUsb = activeDef.transports.includes('usb') && UsbTransport.isAvailable();
+  const bleAvailable = BleTransport.isAvailable();
+  const usbAvailable = UsbTransport.isAvailable();
+  const printerSupportsBle = activeDef.transports.includes('ble');
+  const printerSupportsUsb = activeDef.transports.includes('usb');
 
   const customMaxWidthMm = activeDef.rotated ? 500 : activeDef.maxPrintWidthMm;
   const customMaxHeightMm = activeDef.rotated ? activeDef.maxPrintWidthMm : 200;
@@ -447,21 +451,25 @@ export function SettingsPage() {
               </Button>
             ) : (
               <>
-                <Button
-                  variant="default"
-                  size="md"
-                  disabled={connecting}
-                  onClick={() => void handleConnect('ble')}
-                >
-                  <Bluetooth className="h-4 w-4" />
-                  {connecting ? 'Connecting…' : 'Connect Bluetooth'}
-                </Button>
-                {supportsUsb && (
+                {printerSupportsBle && (
                   <Button
-                    variant="outline"
+                    variant="default"
+                    size="md"
+                    disabled={connecting || !bleAvailable}
+                    title={!bleAvailable ? "Bluetooth printing isn't supported in this browser" : undefined}
+                    onClick={() => void handleConnect('ble')}
+                  >
+                    <Bluetooth className="h-4 w-4" />
+                    {connecting ? 'Connecting…' : 'Connect Bluetooth'}
+                  </Button>
+                )}
+                {printerSupportsUsb && (
+                  <Button
+                    variant={bleAvailable && printerSupportsBle ? 'outline' : 'default'}
                     size="md"
                     data-testid="settings-connect-usb-btn"
-                    disabled={connecting}
+                    disabled={connecting || !usbAvailable}
+                    title={!usbAvailable ? "USB printing isn't supported in this browser" : undefined}
                     onClick={() => void handleConnect('usb')}
                   >
                     <Usb className="h-4 w-4" />

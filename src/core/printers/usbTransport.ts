@@ -95,9 +95,10 @@ export class UsbTransport implements PrinterTransport {
   async connect(): Promise<boolean> {
     const usb = getUsb();
     if (!usb) {
-      throw new Error('WebUSB is not supported in this browser. Use Chrome, Edge, or Chromium.');
+      throw new Error("USB printing isn't supported in this browser. Use Chrome, Edge, or Chromium.");
     }
     if (this.isConnected()) return true;
+    if (await this.tryReconnect()) return true;
 
     const device = await usb.requestDevice({ filters: USB_DEVICE_FILTERS });
     await this.openDevice(usb, device);

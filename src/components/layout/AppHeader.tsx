@@ -58,7 +58,10 @@ export function AppHeader() {
   const driver = getPrinterDriver(settings.printerId);
   const activeDef = driver.definition;
   const presets = activeDef.presets;
-  const canConnectUsb = activeDef.transports.includes('usb') && UsbTransport.isAvailable();
+  const bleAvailable = BleTransport.isAvailable();
+  const usbAvailable = UsbTransport.isAvailable();
+  const printerSupportsBle = activeDef.transports.includes('ble');
+  const printerSupportsUsb = activeDef.transports.includes('usb');
 
   const currentSizeValue =
     labelSize.mode === 'custom'
@@ -133,7 +136,9 @@ export function AppHeader() {
     try {
       if (!usePrinterStore.getState().connected) {
         const prevPrinterId = usePrinterStore.getState().settings.printerId;
-        const ok = await connect();
+        const preferredTransport: TransportKind =
+          !bleAvailable && usbAvailable && printerSupportsUsb ? 'usb' : 'ble';
+        const ok = await connect({ transport: preferredTransport });
         if (!ok) return;
         notifyConnected(prevPrinterId);
       }
@@ -282,9 +287,19 @@ export function AppHeader() {
               </span>
             </div>
 
-            {!BleTransport.isAvailable() && !UsbTransport.isAvailable() && (
+            {!bleAvailable && !usbAvailable && (
               <p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
-                Web Bluetooth and WebUSB require Chrome, Edge, or Chromium over HTTPS (or localhost).
+                Bluetooth and USB printing are unavailable in this browser. Use Chrome, Edge, or Chromium over HTTPS (or localhost).
+              </p>
+            )}
+            {!bleAvailable && usbAvailable && (
+              <p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
+                Bluetooth isn&apos;t available in this browser — USB printing is available.
+              </p>
+            )}
+            {bleAvailable && !usbAvailable && printerSupportsUsb && (
+              <p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
+                USB isn&apos;t available in this browser — Bluetooth printing is available.
               </p>
             )}
 
@@ -342,38 +357,44 @@ export function AppHeader() {
               </div>
             ) : (
               <div className="space-y-1.5">
-                <Button
-                  variant="default"
-                  size="sm"
-                  className="w-full"
-                  disabled={connecting}
-                  onClick={() => void handleConnect('ble', false)}
-                >
-                  <Bluetooth className="h-3.5 w-3.5" />
-                  {connecting ? 'Connecting…' : 'Connect Phomemo (BLE)'}
-                </Button>
-                {canConnectUsb && (
+                {printerSupportsBle && (
                   <Button
-                    variant="outline"
+                    variant="default"
+                    size="sm"
+                    className="w-full"
+                    disabled={connecting || !bleAvailable}
+                    title={!bleAvailable ? "Bluetooth printing isn't supported in this browser" : undefined}
+                    onClick={() => void handleConnect('ble', false)}
+                  >
+                    <Bluetooth className="h-3.5 w-3.5" />
+                    {connecting ? 'Connecting…' : 'Connect Phomemo (BLE)'}
+                  </Button>
+                )}
+                {printerSupportsUsb && (
+                  <Button
+                    variant={bleAvailable && printerSupportsBle ? 'outline' : 'default'}
                     size="sm"
                     data-testid="connect-usb-btn"
                     className="w-full"
-                    disabled={connecting}
+                    disabled={connecting || !usbAvailable}
+                    title={!usbAvailable ? "USB printing isn't supported in this browser" : undefined}
                     onClick={() => void handleConnect('usb', false)}
                   >
                     <Usb className="h-3.5 w-3.5" />
                     Connect via USB
                   </Button>
                 )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full text-[11px] text-neutral-500"
-                  disabled={connecting}
-                  onClick={() => void handleConnect('ble', true)}
-                >
-                  Show all Bluetooth devices…
-                </Button>
+                {printerSupportsBle && bleAvailable && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full text-[11px] text-neutral-500"
+                    disabled={connecting}
+                    onClick={() => void handleConnect('ble', true)}
+                  >
+                    Show all Bluetooth devices…
+                  </Button>
+                )}
               </div>
             )}
           </div>
