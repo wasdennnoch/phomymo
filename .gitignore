@@ -1,6 +1,5 @@
 .*
 !.github/
-!.forgejo/
 !.dockerignore
 !.prettierrc.json
 !.prettierignore
