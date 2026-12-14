@@ -148,6 +148,10 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
         printRaster = padRasterRows(rotated, leadRows, trailRows);
       }
 
+      // Send both confirmed 1F 11 02 (clamped to safe 1..4 range) and ESC 7 heat timing.
+      const dSeriesDensity = Math.min(4, Math.max(1, Math.ceil(options.density / 2)));
+      await transport.send(M04_CMD.DENSITY(dSeriesDensity));
+      await transport.delay(30);
       await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(options.density), 2));
       await transport.delay(30);
       await transport.send(D_SERIES_CMD.MEDIA_TYPE(options.continuous));
@@ -169,6 +173,9 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
           heightLines: stripRows,
         };
         const padded = padRasterRows(bar, 0, density === 8 ? 56 : gapRows);
+        const dSeriesDensity = Math.min(4, Math.max(1, Math.ceil(density / 2)));
+        await transport.send(M04_CMD.DENSITY(dSeriesDensity));
+        await transport.delay(30);
         await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(density), 2));
         await transport.delay(30);
         await transport.send(D_SERIES_CMD.MEDIA_TYPE(true));
@@ -185,6 +192,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 
 /** Standard M-series ESC/POS (M03, T02, M200, M220, M221, M250, M260) over BLE or USB. */
 export function createMSeriesDriver(definition: PrinterDefinition): PrinterDriver {
+  const isM200Family = definition.group === 'M200 Series';
   return {
     definition,
     async print(transport, raster, options) {
@@ -195,6 +203,18 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 
       await transport.send(ESCPOS_CMD.INIT);
       await transport.delay(100);
+
+      if (isM200Family) {
+        // M200/M220/M221/M250/M260 belong to the M110 ESC N density family (0x01..0x0F).
+        const escNDensity = Math.round(5 + options.density * 1.25);
+        await transport.send(M110_CMD.DENSITY(escNDensity));
+        await transport.delay(30);
+      } else {
+        // M03/T02 belong to the M02 1F 11 02 density family (0x01..0x0F).
+        const miniDensity = Math.max(1, Math.round((options.density / 8) * 15));
+        await transport.send(M04_CMD.DENSITY(miniDensity));
+        await transport.delay(30);
+      }
 
       if (isUsb) {
         await transport.send(ESCPOS_CMD.DENSITY(options.density));
@@ -221,15 +241,18 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
   };
 }
 
-/** M02 series (M02 / M02S / M02X / M02 Pro): prefix + ESC/POS + minimal continuous paper feed. */
+/** M02 series (M02 / M02S / M02X / M02 Pro): prefix + ESC/POS + 1F 11 02 density + minimal feed. */
 export function createM02Driver(definition: PrinterDefinition): PrinterDriver {
   return {
     definition,
     async print(transport, raster, options) {
+      const m02Density = Math.max(1, Math.round((options.density / 8) * 15));
       await transport.send(M02_CMD.PREFIX);
       await transport.delay(50);
       await transport.send(ESCPOS_CMD.INIT);
       await transport.delay(100);
+      await transport.send(M04_CMD.DENSITY(m02Density));
+      await transport.delay(30);
       await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(options.density), 2));
       await transport.delay(30);
       await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));

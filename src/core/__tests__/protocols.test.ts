@@ -111,9 +111,10 @@ describe('multi-printer catalog, detection, and protocols', () => {
       continuous: true,
     });
 
-    expect(Array.from(sent[1])).toEqual(Array.from(D_SERIES_CMD.MEDIA_TYPE(true)));
+    expect(Array.from(sent[0])).toEqual(Array.from(M04_CMD.DENSITY(3)));
+    expect(Array.from(sent[2])).toEqual(Array.from(D_SERIES_CMD.MEDIA_TYPE(true)));
     // Header: ESC @ GS v 0 \0, widthBytes=1 (8px), rows=104 (0x68, 0x00)
-    expect(Array.from(sent[2])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 104, 0]);
+    expect(Array.from(sent[3])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 104, 0]);
     expect(Array.from(sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
   });
 
@@ -145,6 +146,7 @@ describe('multi-printer catalog, detection, and protocols', () => {
     });
     expect(Array.from(m02.sent[0])).toEqual(Array.from(M02_CMD.PREFIX));
     expect(Array.from(m02.sent[1])).toEqual(Array.from(ESCPOS_CMD.INIT));
+    expect(Array.from(m02.sent[2])).toEqual(Array.from(M04_CMD.DENSITY(9)));
 
     // M04S
     const m04 = createMockTransport('ble');
@@ -160,7 +162,7 @@ describe('multi-printer catalog, detection, and protocols', () => {
     expect(Array.from(m04.sent[3])).toEqual(Array.from(M04_CMD.COMPRESSION(0x00)));
     expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
 
-    // M-series (M220)
+    // M-series (M220) sends confirmed ESC N 04 density alongside ESC 7 / GS |
     const m220 = createMockTransport('ble');
     await getPrinterDriver('m220').print(m220.transport, sampleRaster, {
       density: 6,
@@ -170,6 +172,7 @@ describe('multi-printer catalog, detection, and protocols', () => {
       continuous: false,
     });
     expect(Array.from(m220.sent[0])).toEqual(Array.from(ESCPOS_CMD.INIT));
+    expect(Array.from(m220.sent[1])).toEqual(Array.from(M110_CMD.DENSITY(13)));
     expect(Array.from(m220.sent.at(-1)!)).toEqual(Array.from(ESCPOS_CMD.FEED(32)));
 
     // TSPL (PM-241)
