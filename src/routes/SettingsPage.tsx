@@ -194,7 +194,7 @@ export function SettingsPage() {
                 <Label htmlFor="custom-height-mm">Custom Height (mm)</Label>
                 <NumericInput
                   id="custom-height-mm"
-                  min={10}
+                  min={6}
                   max={customMaxHeightMm}
                   value={labelSize.heightMm}
                   onValueChange={(val) =>

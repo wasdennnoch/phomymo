@@ -37,9 +37,9 @@ const sampleRaster: RasterData = {
 };
 
 describe('multi-printer catalog, detection, and protocols', () => {
-  it('registers all 20 Phomemo built-in printer profiles with matching density labels and hardware-accurate presets', () => {
+  it('registers all 22 Phomemo built-in printer profiles with matching density labels and hardware-accurate presets', () => {
     const defs = listPrinterDefinitions();
-    expect(defs.length).toBe(20);
+    expect(defs.length).toBe(22);
 
     for (const def of defs) {
       expect(def.densityLabels).toHaveLength(def.densityLevels);
@@ -49,25 +49,34 @@ describe('multi-printer catalog, detection, and protocols', () => {
     expect(getPrinterDriver('p12').definition.supportsAutoWidth).toBe(true);
     expect(getPrinterDriver('a30').definition.supportsAutoWidth).toBe(true);
     expect(getPrinterDriver('d-series').definition.supportsAutoWidth).toBe(true);
+    expect(getPrinterDriver('d-series').definition.presets.some((p) => p.heightMm === 6)).toBe(true);
     expect(getPrinterDriver('d50').definition.supportsAutoWidth).toBe(true);
     expect(getPrinterDriver('d50').definition.maxPrintWidthMm).toBe(24);
     expect(getPrinterDriver('p12').definition.presets.some((p) => p.autoWidth)).toBe(true);
 
+    // M03 80mm, M04S 15mm, M02 Pro multi-width, and PM-241 compact labels
+    expect(getPrinterDriver('m03-80').definition.widthBytes).toBe(72);
+    expect(getPrinterDriver('m04s-15').definition.widthBytes).toBe(22);
+    expect(getPrinterDriver('m02-pro').definition.presets.some((p) => p.widthMm === 15)).toBe(true);
+    expect(getPrinterDriver('m02-pro').definition.presets.some((p) => p.widthMm === 25)).toBe(true);
+    expect(getPrinterDriver('pm241').definition.presets.some((p) => p.id === '50x25')).toBe(true);
+
     // Fixed / die-cut / shipping printers must NOT offer infinite horizontal auto-width
-    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm260', 'm02', 'm04s-53', 'pm241']) {
+    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm260', 'm02', 'm03-80', 'm04s-15', 'm04s-53', 'pm241', 'd520']) {
       const def = getPrinterDriver(id).definition;
       expect(def.supportsAutoWidth).toBe(false);
       expect(def.presets.some((p) => p.autoWidth)).toBe(false);
     }
 
-    // M-series label makers enforce >= 20mm minimum roll width
+    // M-series label makers enforce >= 20mm minimum roll width and include continuous roll presets
     for (const id of ['m110', 'm110s', 'm200', 'm220', 'm250', 'm260']) {
       const def = getPrinterDriver(id).definition;
       expect(def.presets.every((p) => p.widthMm >= 20)).toBe(true);
+      expect(def.presets.some((p) => p.continuous)).toBe(true);
     }
 
     // Continuous pocket roll printers expose continuous rectangular roll presets (no die-cut round labels)
-    for (const id of ['m02', 'm02-pro', 'm03', 't02', 'm04s-53', 'm04s-80', 'm04s-110']) {
+    for (const id of ['m02', 'm02-pro', 'm03', 'm03-80', 't02', 'm04s-15', 'm04s-53', 'm04s-80', 'm04s-110']) {
       const def = getPrinterDriver(id).definition;
       expect(def.presets.every((p) => p.continuous && p.shape === 'rect')).toBe(true);
     }

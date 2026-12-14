@@ -5,7 +5,7 @@ export const PX_PER_MM = 8; // 203 DPI (~8 dots/mm)
 export const LABEL_LIMITS = {
   minWidthMm: 10,
   maxWidthMm: 500,
-  minHeightMm: 10,
+  minHeightMm: 6,
   maxHeightMm: 200,
 } as const;
 
