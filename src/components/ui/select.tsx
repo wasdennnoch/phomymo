@@ -35,7 +35,7 @@ function renderSelectItem(opt: SelectOption) {
 	);
 }
 
-function groupOptions(options: SelectOption[]): Array<{ group?: string; items: SelectOption[] }> {
+function groupOptions(options: SelectOption[]): { group?: string; items: SelectOption[] }[] {
 	const buckets = new Map<string, { group?: string; items: SelectOption[] }>();
 	for (const opt of options) {
 		const key = opt.group ?? "__ungrouped__";

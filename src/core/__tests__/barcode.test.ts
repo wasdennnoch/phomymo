@@ -25,7 +25,7 @@ describe("barcode rendering options", () => {
 			height: 96,
 		});
 		// Last call is the final render (after unit-width probe)
-		const eanOpts = toCanvasSpy.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+		const eanOpts = toCanvasSpy.mock.calls.at(-1)![1];
 		expect(eanOpts.bcid).toBe("ean13");
 		expect(eanOpts.scale).toBe(2); // floor(240 / 100) = 2
 		expect(eanOpts.includetext).toBe(true);
@@ -39,7 +39,7 @@ describe("barcode rendering options", () => {
 			width: 240,
 			height: 96,
 		});
-		const upcOpts = toCanvasSpy.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+		const upcOpts = toCanvasSpy.mock.calls.at(-1)![1];
 		expect(upcOpts.bcid).toBe("upca");
 		expect(upcOpts.scale).toBe(2);
 		expect(upcOpts.textxalign).toBeUndefined();
@@ -52,7 +52,7 @@ describe("barcode rendering options", () => {
 			width: 180,
 			height: 96,
 		});
-		const c128Opts = toCanvasSpy.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+		const c128Opts = toCanvasSpy.mock.calls.at(-1)![1];
 		expect(c128Opts.bcid).toBe("code128");
 		expect(c128Opts.scale).toBe(1); // floor(180 / 100) = 1 -> zero downscaling
 		expect(c128Opts.textxalign).toBe("center");

@@ -28,7 +28,7 @@ const ALL_ANCHORS = [
 ];
 const ROTATION_SNAPS = [0, 45, 90, 135, 180, 225, 270, 315];
 
-const ANCHOR_TO_HANDLE: Record<string, ResizeHandle> = {
+const ANCHOR_TO_HANDLE: Partial<Record<string, ResizeHandle>> = {
 	"top-left": "nw",
 	"top-center": "n",
 	"top-right": "ne",
@@ -74,14 +74,16 @@ export function LabelCanvas() {
 
 	const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
 	const [spacePressed, setSpacePressed] = useState(false);
-	const [isTouchDevice, setIsTouchDevice] = useState(false);
-	const [liveOverrides, setLiveOverrides] = useState<Record<string, ElementGeometryOverride>>({});
-	const liveOverridesRef = useRef<Record<string, ElementGeometryOverride>>({});
+	const [isTouchDevice] = useState(
+		() => typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0),
+	);
+	const [liveOverrides, setLiveOverrides] = useState<Partial<Record<string, ElementGeometryOverride>>>({});
+	const liveOverridesRef = useRef<Partial<Record<string, ElementGeometryOverride>>>({});
 
 	const pinchRef = useRef<PinchState | null>(null);
 	const blockSingleTouchRef = useRef(false);
 	const panRef = useRef<PanState | null>(null);
-	const dragOriginRef = useRef<Record<string, { x: number; y: number }>>({});
+	const dragOriginRef = useRef<Map<string, { x: number; y: number }>>(new Map());
 
 	const elements = useDesignStore(s => s.elements);
 	const labelSize = useDesignStore(s => s.labelSize);
@@ -120,7 +122,6 @@ export function LabelCanvas() {
 
 	// Measure viewport container dynamically
 	useEffect(() => {
-		setIsTouchDevice("ontouchstart" in window || navigator.maxTouchPoints > 0);
 		const container = containerRef.current;
 		if (!container) return;
 
@@ -264,7 +265,7 @@ export function LabelCanvas() {
 		for (const [id, node] of nodeMapRef.current.entries()) {
 			if (node.isDragging()) {
 				node.stopDrag();
-				const origin = dragOriginRef.current[id];
+				const origin = dragOriginRef.current.get(id);
 				if (origin) {
 					node.x(origin.x);
 					node.y(origin.y);
@@ -454,7 +455,7 @@ export function LabelCanvas() {
 			e.target.stopDrag();
 			return;
 		}
-		dragOriginRef.current[el.id] = { x: e.target.x(), y: e.target.y() };
+		dragOriginRef.current.set(el.id, { x: e.target.x(), y: e.target.y() });
 	}, []);
 
 	const handleElementDragMove = useCallback(
@@ -510,7 +511,7 @@ export function LabelCanvas() {
 			const node = e.target;
 			const nextX = Math.round(node.x() - el.width / 2);
 			const nextY = Math.round(node.y() - el.height / 2);
-			delete dragOriginRef.current[el.id];
+			dragOriginRef.current.delete(el.id);
 			if (nextX !== el.x || nextY !== el.y) {
 				updateElement(el.id, { x: nextX, y: nextY });
 			}
@@ -657,10 +658,9 @@ export function LabelCanvas() {
 			const override = liveOverridesRef.current[el.id];
 			setAlignmentGuides([]);
 			if (el.id in liveOverridesRef.current) {
-				const copy = { ...liveOverridesRef.current };
-				delete copy[el.id];
-				liveOverridesRef.current = copy;
-				setLiveOverrides(copy);
+				const { [el.id]: _removed, ...rest } = liveOverridesRef.current;
+				liveOverridesRef.current = rest;
+				setLiveOverrides(rest);
 			}
 
 			const finalW = Math.max(ELEMENT_MIN_SIZES[el.type].width, Math.round(override?.width ?? el.width));
@@ -798,7 +798,6 @@ export function LabelCanvas() {
 									onDragStart={e => handleElementDragStart(el, e)}
 									onDragMove={e => handleElementDragMove(el, e)}
 									onDragEnd={e => handleElementDragEnd(el, e)}
-									onTransformStart={() => {}}
 									onTransform={e => handleElementTransform(el, e)}
 									onTransformEnd={e => handleElementTransformEnd(el, e)}
 									registerNode={registerNode}
@@ -870,7 +869,7 @@ export function LabelCanvas() {
 						<Transformer
 							ref={transformerRef}
 							enabledAnchors={keepRatio ? CORNER_ANCHORS : ALL_ANCHORS}
-							keepRatio={Boolean(keepRatio)}
+							keepRatio={keepRatio}
 							flipEnabled={false}
 							ignoreStroke={true}
 							rotationSnaps={ROTATION_SNAPS}

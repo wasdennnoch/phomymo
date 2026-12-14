@@ -53,7 +53,7 @@ describe("React UI components (jsdom)", () => {
 		const createdId = useDesignStore.getState().elements[0].id;
 		expect(useEditorStore.getState().editingTextId).toBe(createdId);
 
-		const textarea = screen.getByLabelText("Text") as HTMLTextAreaElement;
+		const textarea = screen.getByLabelText<HTMLTextAreaElement>("Text");
 		expect(textarea.value).toBe("Text");
 
 		// Auto-fit & auto-width switches should both be checked by default
@@ -83,15 +83,15 @@ describe("React UI components (jsdom)", () => {
 		expect(screen.getByTestId("density-test-btn")).toBeInTheDocument();
 		expect(screen.getByRole("switch", { name: /feed after print/i })).toHaveAttribute("aria-checked", "true");
 
-		const leadInput = screen.getByLabelText(/gap before print/i) as HTMLInputElement;
+		const leadInput = screen.getByLabelText<HTMLInputElement>(/gap before print/i);
 		fireEvent.change(leadInput, { target: { value: "3" } });
 		expect(usePrinterStore.getState().settings.leadMarginMm).toBe(3);
 
-		const trailInput = screen.getByLabelText(/gap after print/i) as HTMLInputElement;
+		const trailInput = screen.getByLabelText<HTMLInputElement>(/gap after print/i);
 		fireEvent.change(trailInput, { target: { value: "6" } });
 		expect(usePrinterStore.getState().settings.trailMarginMm).toBe(6);
 
-		const copiesInput = screen.getByLabelText("Copies") as HTMLInputElement;
+		const copiesInput = screen.getByLabelText<HTMLInputElement>("Copies");
 		fireEvent.change(copiesInput, { target: { value: "3" } });
 		expect(usePrinterStore.getState().settings.copies).toBe(3);
 	});
@@ -154,7 +154,7 @@ describe("React UI components (jsdom)", () => {
 		});
 
 		render(<SettingsPage />);
-		const widthInput = screen.getByLabelText(/custom width/i) as HTMLInputElement;
+		const widthInput = screen.getByLabelText<HTMLInputElement>(/custom width/i);
 		expect(widthInput.value).toBe("40");
 
 		// Clearing and typing a single digit below min (10) must NOT snap back to 40
@@ -186,7 +186,7 @@ describe("React UI components (jsdom)", () => {
 
 		render(<ElementInspector />);
 
-		const fontInput = screen.getByLabelText("Font Size") as HTMLInputElement;
+		const fontInput = screen.getByLabelText<HTMLInputElement>("Font Size");
 		expect(fontInput.value).toBe("32");
 
 		await user.clear(fontInput);
@@ -202,7 +202,7 @@ describe("React UI components (jsdom)", () => {
 		const updatedEl = useDesignStore.getState().elements[0];
 		expect(updatedEl.type === "text" && updatedEl.fontSize).toBe(48);
 
-		const widthInput = screen.getByLabelText("Width") as HTMLInputElement;
+		const widthInput = screen.getByLabelText<HTMLInputElement>("Width");
 		await user.clear(widthInput);
 		expect(widthInput.value).toBe("");
 		await user.type(widthInput, "180");

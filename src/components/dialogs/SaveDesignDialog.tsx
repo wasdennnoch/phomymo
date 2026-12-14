@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Download, ImageDown, Save } from "lucide-react";
 import { toast } from "sonner";
 import { PX_PER_MM } from "@/core/schemas/label";
@@ -26,18 +26,20 @@ export function SaveDesignDialog({ open, onOpenChange }: SaveDesignDialogProps) 
 	const printerId = usePrinterStore(s => s.settings.printerId);
 	const activeDpi = getPrinterDriver(printerId).definition.dpi;
 
-	const [name, setName] = useState(currentDesignName);
+	const [draftName, setDraftName] = useState<string | null>(null);
+	const name = draftName ?? currentDesignName;
 
-	useEffect(() => {
-		if (open) setName(currentDesignName);
-	}, [open, currentDesignName]);
+	const handleOpenChange = (nextOpen: boolean) => {
+		if (!nextOpen) setDraftName(null);
+		onOpenChange(nextOpen);
+	};
 
 	const handleSave = () => {
 		const trimmed = name.trim() || "Untitled Label";
 		setDesignName(trimmed);
 		saveDesign(trimmed, labelSize, elements);
 		toast.success(`Saved "${trimmed}"`);
-		onOpenChange(false);
+		handleOpenChange(false);
 	};
 
 	const handleDownloadJson = () => {
@@ -69,7 +71,7 @@ export function SaveDesignDialog({ open, onOpenChange }: SaveDesignDialogProps) 
 	return (
 		<AppDialog
 			open={open}
-			onOpenChange={onOpenChange}
+			onOpenChange={handleOpenChange}
 			title="Save & Export Label"
 			description={`Save locally to this browser or export as JSON / ${activeDpi} DPI PNG.`}>
 			<div className="space-y-4">
@@ -78,7 +80,7 @@ export function SaveDesignDialog({ open, onOpenChange }: SaveDesignDialogProps) 
 					<Input
 						id="save-design-name"
 						value={name}
-						onChange={e => setName(e.target.value)}
+						onChange={e => setDraftName(e.target.value)}
 						onKeyDown={e => {
 							if (e.key === "Enter") handleSave();
 						}}

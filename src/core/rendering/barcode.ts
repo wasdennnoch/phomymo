@@ -42,7 +42,7 @@ function measureUnitWidth(bcid: string, text: string, extra?: Record<string, unk
 		paddingwidth: 2,
 		paddingheight: 1,
 		...extra,
-	} as bwipjs.RenderOptions);
+	});
 
 	const w = probe.width || 100;
 	if (unitWidthCache.size >= MAX_CACHE_ENTRIES) {

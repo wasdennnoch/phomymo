@@ -24,7 +24,7 @@ export interface ElementNodeProps {
 	onDragStart: (e: Konva.KonvaEventObject<DragEvent>) => void;
 	onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => void;
 	onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
-	onTransformStart: (e: Konva.KonvaEventObject<Event>) => void;
+	onTransformStart?: (e: Konva.KonvaEventObject<Event>) => void;
 	onTransform: (e: Konva.KonvaEventObject<Event>) => void;
 	onTransformEnd: (e: Konva.KonvaEventObject<Event>) => void;
 	registerNode: (id: string, node: Konva.Group | null) => void;
@@ -46,14 +46,9 @@ export function ElementNode({
 	registerNode,
 }: ElementNodeProps) {
 	const groupRef = useRef<Konva.Group | null>(null);
-	const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(() =>
-		element.type === "image" ? getCachedImage(element.imageData) : null,
-	);
+	const [loadedEntry, setLoadedEntry] = useState<{ src: string; img: HTMLImageElement } | null>(null);
 
-	const effectiveElement = useMemo(
-		() => (override ? ({ ...element, ...override } as LabelElement) : element),
-		[element, override],
-	);
+	const effectiveElement = useMemo(() => (override ? { ...element, ...override } : element), [element, override]);
 
 	useEffect(() => {
 		registerNode(element.id, groupRef.current);
@@ -61,21 +56,18 @@ export function ElementNode({
 	}, [element.id, registerNode]);
 
 	const imageData = element.type === "image" ? element.imageData : null;
+	const cachedImg = imageData ? getCachedImage(imageData) : null;
+	const resolvedImg = cachedImg ?? (imageData && loadedEntry?.src === imageData ? loadedEntry.img : null);
 
 	useEffect(() => {
-		if (!imageData) return;
+		if (!imageData || getCachedImage(imageData)) return;
 		let active = true;
-		const cached = getCachedImage(imageData);
-		if (cached) {
-			setLoadedImg(cached);
-			return;
-		}
 		loadImage(imageData)
 			.then(img => {
-				if (active) setLoadedImg(img);
+				if (active) setLoadedEntry({ src: imageData, img });
 			})
 			.catch(() => {
-				if (active) setLoadedImg(null);
+				if (active) setLoadedEntry(null);
 			});
 		return () => {
 			active = false;
@@ -83,9 +75,9 @@ export function ElementNode({
 	}, [imageData]);
 
 	const ditheredImageCanvas = useMemo(() => {
-		if (effectiveElement.type !== "image" || !loadedImg) return null;
-		return renderDitheredImageCanvas(effectiveElement, loadedImg);
-	}, [effectiveElement, loadedImg]);
+		if (effectiveElement.type !== "image" || !resolvedImg) return null;
+		return renderDitheredImageCanvas(effectiveElement, resolvedImg);
+	}, [effectiveElement, resolvedImg]);
 
 	const codeResult = useMemo(() => {
 		if (effectiveElement.type === "barcode") {
@@ -128,7 +120,7 @@ export function ElementNode({
 				height={height}
 				perfectDrawEnabled={false}
 				sceneFunc={context => {
-					const ctx = context._context as CanvasRenderingContext2D;
+					const ctx = context._context;
 					if (effectiveElement.type === "text") {
 						drawTextElement(ctx, effectiveElement);
 					} else if (effectiveElement.type === "shape") {
@@ -145,7 +137,7 @@ export function ElementNode({
 						} else {
 							drawPlaceholder(ctx, width, height, codeResult?.error ?? "QR error");
 						}
-					} else if (effectiveElement.type === "image") {
+					} else {
 						if (ditheredImageCanvas) {
 							ctx.imageSmoothingEnabled = false;
 							ctx.drawImage(ditheredImageCanvas, 0, 0, width, height);

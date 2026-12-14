@@ -10,7 +10,7 @@ const BLE_CONFIG = {
 		0xae30,
 		"49535343-fe7d-4ae5-8fa9-9fafd205e455",
 		"0000ff00-0000-1000-8000-00805f9b34fb",
-	] as Array<number | string>,
+	] as (number | string)[],
 	MAX_RETRIES: 1,
 	INITIAL_RETRY_DELAY_MS: 300,
 };
@@ -142,7 +142,8 @@ export class BleTransport implements PrinterTransport {
 
 	private async waitForDeviceReady(timeoutMs = 5000): Promise<void> {
 		const device = this.device;
-		if (!device?.watchAdvertisements) {
+		const watchAdvertisements = device?.watchAdvertisements?.bind(device);
+		if (!device || !watchAdvertisements) {
 			await this.delay(1500);
 			return;
 		}
@@ -159,7 +160,7 @@ export class BleTransport implements PrinterTransport {
 			};
 			const timer = setTimeout(finish, timeoutMs);
 			device.addEventListener("advertisementreceived", finish, { once: true });
-			device.watchAdvertisements!({ signal: controller.signal }).catch(finish);
+			watchAdvertisements({ signal: controller.signal }).catch(finish);
 		});
 	}
 
@@ -220,7 +221,7 @@ export class BleTransport implements PrinterTransport {
 				// On Windows, enabling notifications on unbonded printers (e.g. D30) can drop GATT.
 				// Reconnect once without notifications so printing still works.
 				await this.delay(300);
-				if (this.device.gatt && !this.device.gatt.connected) {
+				if (!this.device.gatt.connected) {
 					this.device._skipNotifications = true;
 					return this.connectGatt();
 				}
@@ -257,7 +258,7 @@ export class BleTransport implements PrinterTransport {
 	}
 
 	getDeviceName(): string {
-		return this.device?.name || "Unknown";
+		return this.device?.name ?? "Unknown";
 	}
 
 	async send(data: Uint8Array): Promise<void> {
@@ -387,8 +388,8 @@ export class BleTransport implements PrinterTransport {
 		if (data.length < 3 || data[0] !== 0x1a) return;
 
 		const type = data[1];
-		let field: string | null = null;
-		let value: unknown = null;
+		let field: string;
+		let value: unknown;
 
 		switch (type) {
 			case 0x04: {
@@ -426,8 +427,6 @@ export class BleTransport implements PrinterTransport {
 				return;
 		}
 
-		if (field) {
-			this.onPrinterInfo?.(field, value, this.getPrinterInfo());
-		}
+		this.onPrinterInfo?.(field, value, this.getPrinterInfo());
 	}
 }

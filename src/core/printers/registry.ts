@@ -27,7 +27,7 @@ export function listPrinterDefinitions(): PrinterDefinition[] {
 export function detectPrinterByDeviceName(deviceName: string): PrinterDriver | null {
 	if (!deviceName) return null;
 	const upper = deviceName.toUpperCase();
-	const candidates: Array<{ pattern: string; driver: PrinterDriver }> = [];
+	const candidates: { pattern: string; driver: PrinterDriver }[] = [];
 	for (const driver of drivers.values()) {
 		for (const pattern of driver.definition.namePatterns) {
 			candidates.push({ pattern: pattern.toUpperCase(), driver });

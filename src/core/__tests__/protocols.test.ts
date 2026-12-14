@@ -190,8 +190,8 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(text).toBe("SIZE 102 mm, 152 mm\r\n");
 		// Bitmap payload is bitwise inverted (0xAA ^ 0xFF = 0x55)
 		expect(tspl.sent[8].every(b => b === 0x55)).toBe(true);
-		expect(new TextDecoder().decode(tspl.sent.at(-1)!)).toBe("END\r\n");
-		expect(getPrinterDriver("pm241").printDensityTest).toBeUndefined();
+		expect(new TextDecoder().decode(tspl.sent.at(-1))).toBe("END\r\n");
+		expect(getPrinterDriver("pm241")).not.toHaveProperty("printDensityTest");
 
 		// TSPL (D520): uses GAP 4.6mm, OFFSET 0mm, DIRECTION 0,0, and omits END
 		const d520 = createMockTransport("ble");

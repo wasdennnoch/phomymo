@@ -36,7 +36,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 		};
 		img.onerror = err => {
 			imagePending.delete(src);
-			reject(err);
+			reject(err instanceof Error ? err : new Error("Failed to load image"));
 		};
 		img.src = src;
 	});
@@ -133,7 +133,7 @@ export function drawShapeElement(ctx: CanvasRenderingContext2D, el: ShapeElement
 		}
 	} else if (shapeType === "ellipse") {
 		ctx.ellipse(width / 2, height / 2, innerW / 2, innerH / 2, 0, 0, Math.PI * 2);
-	} else if (shapeType === "triangle") {
+	} else {
 		ctx.moveTo(width / 2, inset);
 		ctx.lineTo(width - inset, height - inset);
 		ctx.lineTo(inset, height - inset);

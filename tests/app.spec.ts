@@ -103,7 +103,7 @@ test.describe("Phomymo React Desktop Integration", () => {
 		// Locate the white label box on screen and compute the exact rotater handle position
 		// (centered horizontally on the selected element, 26px above its top edge).
 		const rotaterPoint = await page.evaluate(() => {
-			const canvas = document.querySelector('[data-testid="canvas-viewport"] canvas') as HTMLCanvasElement | null;
+			const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="canvas-viewport"] canvas');
 			if (!canvas) return null;
 			const rect = canvas.getBoundingClientRect();
 			const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -165,7 +165,7 @@ test.describe("Phomymo React Desktop Integration", () => {
 		await page.waitForTimeout(150);
 
 		const inkBounds = await page.evaluate(() => {
-			const canvas = document.querySelector('[data-testid="canvas-viewport"] canvas') as HTMLCanvasElement | null;
+			const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="canvas-viewport"] canvas');
 			if (!canvas) return null;
 			const ctx = canvas.getContext("2d", { willReadFrequently: true });
 			if (!ctx) return null;
@@ -229,7 +229,7 @@ test.describe("Phomymo React Desktop Integration", () => {
 		await page.waitForTimeout(150);
 
 		const indentedLeftGap = await page.evaluate(() => {
-			const canvas = document.querySelector('[data-testid="canvas-viewport"] canvas') as HTMLCanvasElement | null;
+			const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="canvas-viewport"] canvas');
 			if (!canvas) return null;
 			const ctx = canvas.getContext("2d", { willReadFrequently: true });
 			if (!ctx) return null;

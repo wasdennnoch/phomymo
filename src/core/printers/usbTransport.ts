@@ -49,7 +49,7 @@ interface WebUsbDisconnectEvent extends Event {
 }
 
 interface WebUsbApi extends EventTarget {
-	requestDevice(options: { filters: ReadonlyArray<{ vendorId?: number; productId?: number }> }): Promise<WebUsbDevice>;
+	requestDevice(options: { filters: readonly { vendorId?: number; productId?: number }[] }): Promise<WebUsbDevice>;
 	getDevices(): Promise<WebUsbDevice[]>;
 }
 

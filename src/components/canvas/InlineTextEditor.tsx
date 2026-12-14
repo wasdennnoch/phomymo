@@ -65,19 +65,7 @@ export function InlineTextEditor({ element, stageX, stageY, zoom, onChange, onCl
 			extraWidthPx,
 			isSingleLine: lineCount <= 1,
 		};
-	}, [
-		element.text,
-		element.width,
-		element.height,
-		element.autoScale,
-		element.autoWidth,
-		element.fontSize,
-		element.fontFamily,
-		element.fontWeight,
-		element.fontStyle,
-		element.noWrap,
-		zoom,
-	]);
+	}, [element, zoom]);
 
 	const rawWidth = Math.max(40, layout.measuredWidthPx * zoom);
 	const width = rawWidth + layout.extraWidthPx;

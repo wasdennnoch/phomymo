@@ -128,9 +128,7 @@ export const usePrinterStore = create<PrinterState>()(
 				if (shouldSwitchPreset) {
 					const defaultPreset =
 						nextDef.presets.find(preset => preset.id === nextDef.defaultPresetId) ?? nextDef.presets[0];
-					if (defaultPreset) {
-						designState.setLabelPreset(defaultPreset);
-					}
+					designState.setLabelPreset(defaultPreset);
 				}
 			},
 
@@ -215,7 +213,7 @@ export const usePrinterStore = create<PrinterState>()(
 					throw new Error("Printer is not connected");
 				}
 
-				const driver = getPrinterDriver(settings.printerId) ?? getDefaultPrinter();
+				const driver = getPrinterDriver(settings.printerId);
 				const def = driver.definition;
 				set({ printing: true, printProgress: 0, lastError: null });
 
@@ -230,7 +228,7 @@ export const usePrinterStore = create<PrinterState>()(
 
 					const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape, {
 						dpi: def.dpi,
-						targetWidthBytes: shouldAlignWidth ? (effectiveWidthBytes ?? undefined) : undefined,
+						targetWidthBytes: shouldAlignWidth ? effectiveWidthBytes : undefined,
 						alignment: def.alignment,
 					});
 
@@ -271,7 +269,7 @@ export const usePrinterStore = create<PrinterState>()(
 					throw new Error("Printer is not connected");
 				}
 
-				const driver = getPrinterDriver(settings.printerId) ?? getDefaultPrinter();
+				const driver = getPrinterDriver(settings.printerId);
 				if (!driver.printDensityTest) {
 					throw new Error(`Density test is not supported for ${driver.definition.name}`);
 				}

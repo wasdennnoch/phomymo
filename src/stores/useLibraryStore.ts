@@ -67,7 +67,7 @@ export const useLibraryStore = create<LibraryState>()(
 					if (!parsed.success) {
 						return {
 							ok: false,
-							error: parsed.issues[0]?.message || "Invalid design file format",
+							error: parsed.issues[0].message || "Invalid design file format",
 						};
 					}
 					return { ok: true, design: parsed.output };

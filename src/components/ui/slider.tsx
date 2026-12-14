@@ -19,7 +19,7 @@ export function AppSlider({ value, min, max, step = 1, onValueChange, ariaLabel,
 			max={max}
 			step={step}
 			onValueChange={next => {
-				const numeric = Array.isArray(next) ? next[0] : next;
+				const numeric = typeof next === "number" ? next : next[0];
 				if (typeof numeric === "number") onValueChange(numeric);
 			}}
 			className={cn("relative flex w-full touch-none select-none items-center py-2", className)}>

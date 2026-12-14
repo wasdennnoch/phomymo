@@ -73,7 +73,7 @@ export interface DesignState {
 	addImage: (imageData: string, naturalWidth: number, naturalHeight: number) => string;
 
 	updateElement: (id: string, patch: Partial<LabelElement>) => void;
-	updateElements: (patches: Record<string, Partial<LabelElement>>) => void;
+	updateElements: (patches: Partial<Record<string, Partial<LabelElement>>>) => void;
 	deleteElements: (ids: string[]) => void;
 	duplicateElements: (ids: string[]) => string[];
 	reorderElement: (id: string, direction: "forward" | "backward" | "front" | "back") => void;
@@ -197,7 +197,7 @@ function maybeClampElement(el: LabelElement, labelSize: LabelSize, constrainToBo
 		};
 	}
 
-	return { ...el, ...clamped } as LabelElement;
+	return { ...el, ...clamped };
 }
 
 function applyElementPatch(
@@ -426,13 +426,10 @@ export const useDesignStore = create<DesignState>()(
 
 					updateElement: (id, patch) => {
 						const { elements, labelSize, constrainToBounds } = get();
-						let changed = false;
-						const nextElements = elements.map(el => {
-							if (el.id !== id) return el;
-							changed = true;
-							return applyElementPatch(el, patch, labelSize, constrainToBounds);
-						});
-						if (!changed) return;
+						if (!elements.some(el => el.id === id)) return;
+						const nextElements = elements.map(el =>
+							el.id === id ? applyElementPatch(el, patch, labelSize, constrainToBounds) : el,
+						);
 						commitElements(nextElements);
 					},
 

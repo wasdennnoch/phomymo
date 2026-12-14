@@ -52,14 +52,14 @@ const TEXT_BG_OPTIONS = [
 	{ value: "black", label: "Black" },
 ];
 
-const SHAPE_OPTIONS: Array<{ value: ShapeType; label: string }> = [
+const SHAPE_OPTIONS: { value: ShapeType; label: string }[] = [
 	{ value: "rectangle", label: "Rectangle" },
 	{ value: "ellipse", label: "Ellipse" },
 	{ value: "triangle", label: "Triangle" },
 	{ value: "line", label: "Line" },
 ];
 
-const FILL_OPTIONS: Array<{ value: DitherFill; label: string }> = [
+const FILL_OPTIONS: { value: DitherFill; label: string }[] = [
 	{ value: "black", label: "Black" },
 	{ value: "white", label: "White" },
 	{ value: "none", label: "None" },
@@ -74,7 +74,7 @@ const STROKE_OPTIONS = [
 	{ value: "white", label: "White" },
 ];
 
-const BARCODE_FORMAT_OPTIONS: Array<{ value: BarcodeFormat; label: string }> = [
+const BARCODE_FORMAT_OPTIONS: { value: BarcodeFormat; label: string }[] = [
 	{ value: "CODE128", label: "CODE 128" },
 	{ value: "EAN13", label: "EAN-13" },
 	{ value: "CODE39", label: "CODE 39" },
@@ -88,7 +88,7 @@ const QR_EC_OPTIONS = [
 	{ value: "H", label: "High (30%)" },
 ];
 
-const DITHER_OPTIONS: Array<{ value: DitherAlgorithm; label: string }> = [
+const DITHER_OPTIONS: { value: DitherAlgorithm; label: string }[] = [
 	{ value: "floyd-steinberg", label: "Floyd-Steinberg" },
 	{ value: "atkinson", label: "Atkinson" },
 	{ value: "ordered", label: "Ordered (Bayer)" },

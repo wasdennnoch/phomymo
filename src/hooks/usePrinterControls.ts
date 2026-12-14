@@ -41,12 +41,8 @@ export function usePrinterControls(options: UsePrinterControlsOptions = {}) {
 		group: d.group,
 	}));
 
-	const currentSizeValue =
-		labelSize.mode === "custom"
-			? "custom"
-			: presets.some(p => p.id === labelSize.presetId)
-				? (labelSize.presetId as string)
-				: presets[0].id;
+	const matchedPreset = presets.find(p => p.id === labelSize.presetId);
+	const currentSizeValue = labelSize.mode === "custom" ? "custom" : (matchedPreset?.id ?? presets[0].id);
 
 	const sizeOptions = [
 		...presets.map(p => ({ value: p.id, label: p.label, group: p.group })),

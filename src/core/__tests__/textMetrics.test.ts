@@ -14,7 +14,7 @@ import {
 function createMockCtx(): CanvasRenderingContext2D {
 	let font = "normal normal 24px sans-serif";
 	const parseSize = () => {
-		const match = font.match(/(\d+(?:\.\d+)?)px/);
+		const match = /(\d+(?:\.\d+)?)px/.exec(font);
 		return match ? Number(match[1]) : 24;
 	};
 

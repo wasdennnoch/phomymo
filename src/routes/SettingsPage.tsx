@@ -13,7 +13,7 @@ import { AppSwitch } from "@/components/ui/switch";
 
 const MARGIN_PRESETS_MM = [0, 2, 4, 6, 10] as const;
 
-const PLACEMENT_OPTIONS: Array<{ value: NewElementPlacement; label: string }> = [
+const PLACEMENT_OPTIONS: { value: NewElementPlacement; label: string }[] = [
 	{ value: "auto", label: "Auto (right on tape, below on tall labels)" },
 	{ value: "right", label: "Right of rightmost element" },
 	{ value: "below", label: "Below bottommost element" },

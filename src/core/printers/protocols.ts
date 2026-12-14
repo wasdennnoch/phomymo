@@ -141,9 +141,9 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 
 			if (options.continuous) {
 				// D30 has ~7mm (56 dots) head-to-cutter offset; ESC J is ignored in continuous mode.
-				const leadRows = Math.round((options.leadMarginMm ?? 0) * PX_PER_MM);
-				const cutterOffset = options.feedAfterPrint !== false ? 56 : 0;
-				const trailRows = cutterOffset + Math.round((options.trailMarginMm ?? 0) * PX_PER_MM);
+				const leadRows = Math.round(options.leadMarginMm * PX_PER_MM);
+				const cutterOffset = options.feedAfterPrint ? 56 : 0;
+				const trailRows = cutterOffset + Math.round(options.trailMarginMm * PX_PER_MM);
 				printRaster = padRasterRows(rotated, leadRows, trailRows);
 			}
 
@@ -183,7 +183,7 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 		definition,
 		async print(transport, raster, options) {
 			const isUsb = (options.transportKind ?? transport.kind) === "usb";
-			const feedDots = options.feedAfterPrint ? Math.min(255, Math.round((options.trailMarginMm ?? 4) * PX_PER_MM)) : 0;
+			const feedDots = options.feedAfterPrint ? Math.min(255, Math.round(options.trailMarginMm * PX_PER_MM)) : 0;
 
 			await transport.send(ESCPOS_CMD.INIT);
 			await transport.delay(100);
@@ -239,9 +239,9 @@ export function createM02Driver(definition: PrinterDefinition): PrinterDriver {
 			await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
 			await sendChunked(transport, raster.data, 128, 20, options.onProgress);
 
-			if (options.feedAfterPrint !== false) {
+			if (options.feedAfterPrint) {
 				await transport.delay(300);
-				const feedDots = Math.max(8, Math.min(255, Math.round((options.trailMarginMm ?? 1) * PX_PER_MM)));
+				const feedDots = Math.max(8, Math.min(255, Math.round(options.trailMarginMm * PX_PER_MM)));
 				await transport.send(ESCPOS_CMD.FEED(feedDots));
 				await transport.delay(300);
 			}
@@ -270,9 +270,9 @@ export function createM04Driver(definition: PrinterDefinition): PrinterDriver {
 			await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
 			await sendChunked(transport, raster.data, 256, 20, options.onProgress);
 
-			if (options.feedAfterPrint !== false) {
+			if (options.feedAfterPrint) {
 				await transport.delay(300);
-				const feedDots = Math.round((options.trailMarginMm ?? 4) * PX_PER_MM);
+				const feedDots = Math.round(options.trailMarginMm * PX_PER_MM);
 				const feedCount = Math.max(1, Math.round(feedDots / 16));
 				for (let i = 0; i < feedCount; i++) {
 					await transport.send(M04_CMD.FEED);

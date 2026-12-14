@@ -19,13 +19,14 @@ function createMemoryStorage(): Storage {
 			store.delete(key);
 		},
 		setItem(key: string, value: string) {
-			store.set(key, String(value));
+			store.set(key, value);
 		},
 	};
 }
 
 // Node 25 exposes a stubbed global localStorage that throws/returns undefined without --localstorage-file.
-if (typeof globalThis.localStorage === "undefined" || typeof globalThis.localStorage?.getItem !== "function") {
+const maybeStorage = (globalThis as { localStorage?: Partial<Storage> }).localStorage;
+if (typeof maybeStorage?.getItem !== "function") {
 	const memoryStorage = createMemoryStorage();
 	Object.defineProperty(globalThis, "localStorage", {
 		value: memoryStorage,

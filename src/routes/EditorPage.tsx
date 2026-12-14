@@ -1,28 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { LabelCanvas } from "@/components/canvas/LabelCanvas";
 import { ElementInspector } from "@/components/inspector/ElementInspector";
-import { DesktopToolbar, MobileBottomBar, useImageUploadInput } from "@/components/toolbar/EditorToolbars";
+import { DesktopToolbar, MobileBottomBar } from "@/components/toolbar/EditorToolbars";
+import { useImageUploadInput } from "@/hooks/useImageUploadInput";
 import { useDesignStore } from "@/stores/useDesignStore";
 import { useEditorStore } from "@/stores/useEditorStore";
 
+function subscribeDesktopMedia(callback: () => void): () => void {
+	if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+		return () => undefined;
+	}
+	const mq = window.matchMedia("(min-width: 768px)");
+	mq.addEventListener("change", callback);
+	return () => mq.removeEventListener("change", callback);
+}
+
+function getDesktopSnapshot(): boolean {
+	if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+	return window.matchMedia("(min-width: 768px)").matches;
+}
+
 function useIsDesktop(): boolean {
-	const [isDesktop, setIsDesktop] = useState(() =>
-		typeof window !== "undefined" && typeof window.matchMedia === "function"
-			? window.matchMedia("(min-width: 768px)").matches
-			: true,
-	);
-
-	useEffect(() => {
-		if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-		const mq = window.matchMedia("(min-width: 768px)");
-		const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-		setIsDesktop(mq.matches);
-		mq.addEventListener("change", onChange);
-		return () => mq.removeEventListener("change", onChange);
-	}, []);
-
-	return isDesktop;
+	return useSyncExternalStore(subscribeDesktopMedia, getDesktopSnapshot, () => true);
 }
 
 export function EditorPage() {
@@ -79,7 +79,7 @@ export function EditorPage() {
 			}
 
 			const nudgeStep = e.shiftKey ? 8 : 1;
-			const arrowDelta: Record<string, [number, number]> = {
+			const arrowDelta: Partial<Record<string, [number, number]>> = {
 				ArrowLeft: [-nudgeStep, 0],
 				ArrowRight: [nudgeStep, 0],
 				ArrowUp: [0, -nudgeStep],

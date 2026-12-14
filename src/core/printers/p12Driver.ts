@@ -136,8 +136,8 @@ export function createP12ProtocolDriver(definition: PrinterDefinition): PrinterD
 
 		async print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void> {
 			const rotated = rotateRaster90CW(raster);
-			const leadRows = Math.round((options.leadMarginMm ?? 0) * PX_PER_MM);
-			const trailRows = Math.round((options.trailMarginMm ?? 0) * PX_PER_MM);
+			const leadRows = Math.round(options.leadMarginMm * PX_PER_MM);
+			const trailRows = Math.round(options.trailMarginMm * PX_PER_MM);
 			const padded = padRasterRows(rotated, leadRows, trailRows);
 
 			await sendP12InitSequence(transport);
@@ -148,7 +148,7 @@ export function createP12ProtocolDriver(definition: PrinterDefinition): PrinterD
 
 			await sendP12Raster(transport, padded, options.onProgress);
 
-			if (options.feedAfterPrint !== false) {
+			if (options.feedAfterPrint) {
 				await transport.delay(100);
 				await transport.send(P12_CMD.FEED);
 				await transport.delay(50);

@@ -313,7 +313,7 @@ export const D50_PRESETS: LabelPreset[] = [
 ];
 
 // M110/M200/M220/M250/M260 hardware paper guides support 20mm minimum roll width.
-const M_SERIES_RECT_SIZES: Array<[number, number]> = [
+const M_SERIES_RECT_SIZES: [number, number][] = [
 	[40, 30],
 	[40, 20],
 	[50, 30],
