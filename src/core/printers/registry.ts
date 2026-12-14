@@ -4,7 +4,7 @@ import { BUILTIN_PRINTER_DRIVERS } from "./catalog";
 
 const drivers = new Map<string, PrinterDriver>();
 
-export function registerPrinterDriver(driver: PrinterDriver): void {
+function registerPrinterDriver(driver: PrinterDriver): void {
 	drivers.set(driver.definition.id, driver);
 }
 
@@ -16,7 +16,7 @@ export function getPrinterDriver(id: string): PrinterDriver {
 	return drivers.get(id) ?? p12Driver;
 }
 
-export function listPrinterDrivers(): PrinterDriver[] {
+function listPrinterDrivers(): PrinterDriver[] {
 	return Array.from(drivers.values());
 }
 

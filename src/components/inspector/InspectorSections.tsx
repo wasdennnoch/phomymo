@@ -364,13 +364,13 @@ export function BarcodeSection({ element, update }: { element: BarcodeElement; u
 			</div>
 			{barcodeStatus.error && (
 				<div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-2 text-red-700">
-					<AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+					<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
 					<span>{barcodeStatus.error}</span>
 				</div>
 			)}
 			{!barcodeStatus.error && barcodeStatus.tooSmall && (
 				<div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-800">
-					<AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+					<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
 					<span>Barcode may be too narrow to scan reliably. Widen the element.</span>
 				</div>
 			)}
@@ -403,13 +403,13 @@ export function QrSection({ element, update }: { element: QrElement; update: Upd
 			</div>
 			{qrStatus.error && (
 				<div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-2 text-red-700">
-					<AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+					<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
 					<span>{qrStatus.error}</span>
 				</div>
 			)}
 			{!qrStatus.error && qrStatus.tooSmall && (
 				<div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-800">
-					<AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+					<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
 					<span>QR code is very small and may not scan cleanly.</span>
 				</div>
 			)}
@@ -486,7 +486,7 @@ export function GeometrySection({
 	const minSize = ELEMENT_MIN_SIZES[element.type];
 
 	return (
-		<div className="border-t border-neutral-200 pt-3 space-y-3">
+		<div className="space-y-3 border-t border-neutral-200 pt-3">
 			<div className="font-semibold text-neutral-700">Position & Size (px)</div>
 			<div className="grid grid-cols-2 gap-2">
 				<div className="space-y-1">

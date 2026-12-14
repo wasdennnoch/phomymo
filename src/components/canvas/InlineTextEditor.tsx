@@ -136,7 +136,7 @@ export function InlineTextEditor({ element, stageX, stageY, zoom, onChange, onCl
 				transform: element.rotation ? `rotate(${element.rotation}deg)` : undefined,
 				transformOrigin: "center center",
 			}}
-			className="z-30 box-border border-0 outline-2 outline-blue-600 shadow-md resize-none overflow-hidden"
+			className="z-30 box-border resize-none overflow-hidden border-0 shadow-md outline-2 outline-blue-600"
 		/>
 	);
 }

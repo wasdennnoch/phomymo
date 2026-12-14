@@ -69,7 +69,7 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
 	return (
 		<div
 			data-testid="desktop-toolbar"
-			className="hidden md:flex items-center gap-1.5 border-b border-neutral-200 bg-white px-3 py-1.5 shrink-0 overflow-x-auto">
+			className="hidden shrink-0 items-center gap-1.5 overflow-x-auto border-b border-neutral-200 bg-white px-3 py-1.5 md:flex">
 			<Button
 				variant="outline"
 				size="sm"
@@ -105,7 +105,7 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
 				<ImagePlus className="h-3.5 w-3.5" /> Image
 			</Button>
 
-			<div className="h-5 w-px bg-neutral-200 mx-1" />
+			<div className="mx-1 h-5 w-px bg-neutral-200" />
 
 			<Button
 				variant="ghost"
@@ -128,7 +128,7 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
 
 			{selectedIds.length > 0 && (
 				<>
-					<div className="h-5 w-px bg-neutral-200 mx-1" />
+					<div className="mx-1 h-5 w-px bg-neutral-200" />
 					<Button variant="ghost" size="sm" onClick={() => select(duplicateElements(selectedIds))}>
 						<Copy className="h-3.5 w-3.5" /> Duplicate
 					</Button>
@@ -185,14 +185,14 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 	return (
 		<div
 			data-testid="mobile-bottom-bar"
-			className="md:hidden shrink-0 border-t border-neutral-200 bg-white px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+			className="shrink-0 border-t border-neutral-200 bg-white px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
 			{selectedIds.length > 0 ? (
 				<div className="flex items-center justify-around gap-1">
 					<button
 						type="button"
 						onClick={() => setMobileInspectorOpen(true)}
 						data-testid="mobile-props-btn"
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-900 bg-neutral-100 active:bg-neutral-200">
+						className="flex flex-col items-center gap-0.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 text-[11px] font-medium text-neutral-900 active:bg-neutral-200">
 						<SlidersHorizontal className="h-4 w-4" />
 						<span>Style</span>
 					</button>
@@ -287,7 +287,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						data-testid="mobile-undo-btn"
 						disabled={!canUndo}
 						onClick={() => useDesignStore.temporal.getState().undo()}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 disabled:opacity-35 active:bg-neutral-100">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
 						<Undo2 className="h-4 w-4" />
 						<span>Undo</span>
 					</button>
@@ -297,7 +297,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						data-testid="mobile-redo-btn"
 						disabled={!canRedo}
 						onClick={() => useDesignStore.temporal.getState().redo()}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 disabled:opacity-35 active:bg-neutral-100">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
 						<Redo2 className="h-4 w-4" />
 						<span>Redo</span>
 					</button>

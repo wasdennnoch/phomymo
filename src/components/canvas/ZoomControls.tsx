@@ -14,7 +14,7 @@ export function ZoomControls({ onZoomStep, onFit }: ZoomControlsProps) {
 	return (
 		<div
 			data-testid="zoom-controls"
-			className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border border-neutral-200/90 bg-white/95 p-1 shadow-sm backdrop-blur-xs">
+			className="absolute right-3 bottom-3 z-20 flex items-center gap-1 rounded-lg border border-neutral-200/90 bg-white/95 p-1 shadow-sm backdrop-blur-xs">
 			<Button
 				variant="ghost"
 				size="icon"
@@ -29,7 +29,7 @@ export function ZoomControls({ onZoomStep, onFit }: ZoomControlsProps) {
 				onClick={onFit}
 				title="Fit label to viewport"
 				data-testid="zoom-level"
-				className="min-w-12 rounded px-1.5 py-1 text-center text-xs font-medium text-neutral-700 hover:bg-neutral-100 cursor-pointer tabular-nums">
+				className="min-w-12 cursor-pointer rounded px-1.5 py-1 text-center text-xs font-medium text-neutral-700 tabular-nums hover:bg-neutral-100">
 				{pct}%
 			</button>
 			<Button
@@ -41,7 +41,7 @@ export function ZoomControls({ onZoomStep, onFit }: ZoomControlsProps) {
 				className="h-7 w-7">
 				<Plus className="h-3.5 w-3.5" />
 			</Button>
-			<div className="h-4 w-px bg-neutral-200 mx-0.5" />
+			<div className="mx-0.5 h-4 w-px bg-neutral-200" />
 			<Button
 				variant="ghost"
 				size="icon"

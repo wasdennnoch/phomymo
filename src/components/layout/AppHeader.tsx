@@ -91,18 +91,18 @@ export function AppHeader() {
 	};
 
 	return (
-		<header className="flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-2.5 sm:px-4 h-12 shrink-0">
+		<header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white px-2.5 sm:px-4">
 			{/* Brand, Navigation & Desktop quick selectors */}
-			<div className="flex items-center gap-1 min-w-0">
+			<div className="flex min-w-0 items-center gap-1">
 				<Link
 					to="/"
 					aria-label="Phomymo Editor"
-					className="flex items-center gap-1.5 rounded-md px-1.5 py-1 font-semibold text-sm text-neutral-900 hover:bg-neutral-100 shrink-0">
+					className="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-sm font-semibold text-neutral-900 hover:bg-neutral-100">
 					<Tag className="h-4 w-4" />
 					<span className="hidden sm:inline">Phomymo</span>
 				</Link>
 
-				<nav className="flex items-center gap-0.5 ml-0.5 shrink-0" aria-label="Primary">
+				<nav className="ml-0.5 flex shrink-0 items-center gap-0.5" aria-label="Primary">
 					<Link
 						to="/designs"
 						aria-label="Designs"
@@ -128,8 +128,8 @@ export function AppHeader() {
 				</nav>
 
 				{pathname !== "/settings" && (
-					<div className="hidden lg:flex items-center gap-1.5 min-w-0">
-						<div className="h-5 w-px bg-neutral-200 mx-1 shrink-0" />
+					<div className="hidden min-w-0 items-center gap-1.5 lg:flex">
+						<div className="mx-1 h-5 w-px shrink-0 bg-neutral-200" />
 						<AppSelect
 							id="header-printer-select"
 							ariaLabel="Header printer model"
@@ -151,7 +151,7 @@ export function AppHeader() {
 			</div>
 
 			{/* Right actions: Preview, Save, Connection status, Print */}
-			<div className="flex items-center gap-1.5 shrink-0">
+			<div className="flex shrink-0 items-center gap-1.5">
 				{isEditor && (
 					<>
 						<Button
@@ -199,11 +199,11 @@ export function AppHeader() {
 							) : (
 								<Bluetooth className="h-3.5 w-3.5" />
 							)}
-							<span className="hidden sm:inline max-w-24 truncate">
+							<span className="hidden max-w-24 truncate sm:inline">
 								{connecting ? "Connecting…" : connected ? deviceName || "Connected" : "Connect"}
 							</span>
 							{connected && printerInfo.battery !== null && (
-								<span className="hidden md:inline-flex items-center gap-0.5 text-[11px] text-emerald-700">
+								<span className="hidden items-center gap-0.5 text-[11px] text-emerald-700 md:inline-flex">
 									<Battery className="h-3 w-3" />
 									{printerInfo.battery}%
 								</span>
@@ -212,7 +212,7 @@ export function AppHeader() {
 					}>
 					<div className="space-y-3">
 						<div className="flex items-center justify-between gap-2">
-							<div className="font-semibold text-neutral-900 text-xs truncate">{activeDef.name}</div>
+							<div className="truncate text-xs font-semibold text-neutral-900">{activeDef.name}</div>
 							<span
 								className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
 									connected ? "bg-emerald-100 text-emerald-800" : "bg-neutral-100 text-neutral-600"
@@ -222,18 +222,18 @@ export function AppHeader() {
 						</div>
 
 						{!bleAvailable && !usbAvailable && (
-							<p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
+							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
 								Bluetooth and USB printing are unavailable in this browser. Use Chrome, Edge, or Chromium over HTTPS (or
 								localhost).
 							</p>
 						)}
 						{!bleAvailable && usbAvailable && (
-							<p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
+							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
 								Bluetooth isn&apos;t available in this browser, but USB printing is available.
 							</p>
 						)}
 						{bleAvailable && !usbAvailable && printerSupportsUsb && (
-							<p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
+							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
 								USB isn&apos;t available in this browser, but Bluetooth printing is available.
 							</p>
 						)}

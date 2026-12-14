@@ -24,7 +24,7 @@ function renderSelectItem(opt: SelectOption) {
 			key={opt.value}
 			value={opt.value}
 			className={cn(
-				"flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs text-neutral-800 cursor-pointer outline-none select-none",
+				"flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs text-neutral-800 outline-none select-none",
 				"data-[highlighted]:bg-neutral-100 data-[selected]:font-semibold",
 			)}>
 			<BaseSelect.ItemText>{opt.label}</BaseSelect.ItemText>
@@ -64,7 +64,7 @@ export function AppSelect({ value, onValueChange, options, ariaLabel, className,
 				aria-label={ariaLabel}
 				className={cn(
 					"inline-flex h-8 w-full items-center justify-between gap-2 rounded-md border border-neutral-300 bg-white px-2.5 text-xs font-medium text-neutral-900",
-					"hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20 cursor-pointer",
+					"cursor-pointer hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-900/20 focus-visible:outline-none",
 					className,
 				)}>
 				<span className="truncate">{selectedLabel}</span>
@@ -74,7 +74,7 @@ export function AppSelect({ value, onValueChange, options, ariaLabel, className,
 			</BaseSelect.Trigger>
 			<BaseSelect.Portal>
 				<BaseSelect.Positioner sideOffset={4} className="z-50">
-					<BaseSelect.Popup className="min-w-[var(--anchor-width)] max-h-72 overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 shadow-lg outline-none">
+					<BaseSelect.Popup className="max-h-72 min-w-[var(--anchor-width)] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 shadow-lg outline-none">
 						<BaseSelect.List>
 							{hasGroups
 								? groupOptions(options).map(bucket =>
@@ -82,7 +82,7 @@ export function AppSelect({ value, onValueChange, options, ariaLabel, className,
 											<BaseSelect.Group
 												key={bucket.group}
 												className="not-first:mt-1 not-first:border-t not-first:border-neutral-100 not-first:pt-1">
-												<BaseSelect.GroupLabel className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+												<BaseSelect.GroupLabel className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
 													{bucket.group}
 												</BaseSelect.GroupLabel>
 												{bucket.items.map(renderSelectItem)}

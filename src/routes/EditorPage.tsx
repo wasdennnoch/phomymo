@@ -105,20 +105,20 @@ export function EditorPage() {
 	}, [editingTextId]);
 
 	return (
-		<div className="flex flex-1 flex-col min-w-0 min-h-0">
+		<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 			<input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={onFileChange} />
 
 			<DesktopToolbar onOpenImagePicker={openPicker} />
 
-			<div className="flex flex-1 flex-col md:flex-row min-h-0 overflow-hidden">
+			<div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
 				<LabelCanvas />
 
 				{/* Desktop Properties Sidebar */}
 				{isDesktop && (
 					<aside
 						aria-label="Element properties"
-						className="flex w-72 shrink-0 flex-col border-l border-neutral-200 bg-white overflow-y-auto p-3.5">
-						<div className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-3">Properties</div>
+						className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-neutral-200 bg-white p-3.5">
+						<div className="mb-3 text-xs font-semibold tracking-wider text-neutral-400 uppercase">Properties</div>
 						<ElementInspector />
 					</aside>
 				)}
@@ -129,13 +129,13 @@ export function EditorPage() {
 						aria-label="Element properties"
 						data-testid="mobile-properties-drawer"
 						className="flex h-[46dvh] shrink-0 flex-col border-t border-neutral-200 bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
-						<div className="flex items-center justify-between px-4 py-2 border-b border-neutral-200 shrink-0">
+						<div className="flex shrink-0 items-center justify-between border-b border-neutral-200 px-4 py-2">
 							<span className="text-xs font-semibold text-neutral-900">Element Properties</span>
 							<button
 								type="button"
 								aria-label="Close properties"
 								onClick={() => setMobileInspectorOpen(false)}
-								className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 cursor-pointer">
+								className="cursor-pointer rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900">
 								<X className="h-4 w-4" />
 							</button>
 						</div>

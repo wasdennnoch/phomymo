@@ -1,6 +1,6 @@
 import type { PrinterTransport } from "./types";
 
-export const USB_DEVICE_FILTERS = [
+const USB_DEVICE_FILTERS = [
 	{ vendorId: 0x0483, productId: 0x5740 },
 	{ vendorId: 0x0483 },
 	{ vendorId: 0x2e3c, productId: 0x5750 },

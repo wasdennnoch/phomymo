@@ -1,4 +1,4 @@
-export type PrinterProtocol = "p12" | "d-series" | "m-series" | "m02" | "m04" | "m110" | "tspl";
+type PrinterProtocol = "p12" | "d-series" | "m-series" | "m02" | "m04" | "m110" | "tspl";
 
 export type PrinterAlignment = "left" | "center" | "right";
 export type TransportKind = "ble" | "usb";

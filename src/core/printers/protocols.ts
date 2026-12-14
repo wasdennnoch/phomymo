@@ -6,7 +6,7 @@ export { PHOMEMO_CMD };
 
 const HEAT_TIMES = [40, 60, 80, 100, 120, 140, 160, 200] as const;
 
-export function densityToHeatTime(density: number): number {
+function densityToHeatTime(density: number): number {
 	const idx = Math.max(0, Math.min(HEAT_TIMES.length - 1, Math.round(density) - 1));
 	return HEAT_TIMES[idx];
 }
@@ -72,7 +72,7 @@ export const M110_CMD = {
 } as const;
 
 const encoder = new TextEncoder();
-export const TSPL_CMD = {
+const TSPL_CMD = {
 	SIZE: (widthMm: number, heightMm: number) => encoder.encode(`SIZE ${widthMm} mm, ${heightMm} mm\r\n`),
 	GAP: (gapMm: number) => encoder.encode(`GAP ${gapMm} mm, 0 mm\r\n`),
 	OFFSET: (mm: number) => encoder.encode(`OFFSET ${mm} mm\r\n`),

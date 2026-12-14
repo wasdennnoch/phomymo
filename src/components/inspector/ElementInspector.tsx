@@ -57,7 +57,7 @@ export function ElementInspector() {
 	if (!selected) {
 		return (
 			<div className="space-y-3 text-xs text-neutral-500">
-				<div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 space-y-1">
+				<div className="space-y-1 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
 					<div className="font-semibold text-neutral-800">Label Info</div>
 					<div>
 						Size:{" "}
@@ -79,7 +79,7 @@ export function ElementInspector() {
 					Select an element on the canvas to edit its properties, or use the toolbar to add text, shapes, images,
 					barcodes, or QR codes.
 				</p>
-				<p className="leading-relaxed text-[11px] text-neutral-400">
+				<p className="text-[11px] leading-relaxed text-neutral-400">
 					Tip: Drag empty space to pan, scroll or pinch with two fingers to zoom, and double-click text to edit inline.
 				</p>
 			</div>

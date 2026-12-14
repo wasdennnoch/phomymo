@@ -39,7 +39,7 @@ const DIGIT_GLYPHS: Record<number, string[]> = {
  * Generate a 12mm-tall density calibration strip (level 1-4) with a bold digit,
  * solid black bar, and 50% checkerboard swatch for comparing P12 heat levels.
  */
-export function createP12DensityStripRaster(level: number): RasterData {
+function createP12DensityStripRaster(level: number): RasterData {
 	const widthPx = 112; // 14mm wide strip
 	const heightPx = 96; // 12mm tape height
 	const widthBytes = widthPx / 8;

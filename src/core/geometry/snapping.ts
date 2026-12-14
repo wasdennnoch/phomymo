@@ -2,8 +2,8 @@ import { LABEL_LIMITS, PX_PER_MM, type LabelElement, type LabelSize } from "@/co
 
 export type NewElementPlacement = "auto" | "right" | "below" | "center";
 
-export const SNAP_THRESHOLD = 6;
-export const DEFAULT_CONTINUOUS_WIDTH_MM = 40;
+const SNAP_THRESHOLD = 6;
+const DEFAULT_CONTINUOUS_WIDTH_MM = 40;
 
 export interface Bounds {
 	left: number;
@@ -58,34 +58,6 @@ export function getElementBounds(el: Pick<LabelElement, "x" | "y" | "width" | "h
 	};
 }
 
-export function getMultiElementBounds(elements: LabelElement[]): Bounds | null {
-	if (elements.length === 0) return null;
-
-	let left = Infinity;
-	let top = Infinity;
-	let right = -Infinity;
-	let bottom = -Infinity;
-
-	for (const el of elements) {
-		const b = getElementBounds(el);
-		if (b.left < left) left = b.left;
-		if (b.top < top) top = b.top;
-		if (b.right > right) right = b.right;
-		if (b.bottom > bottom) bottom = b.bottom;
-	}
-
-	return {
-		left,
-		top,
-		right,
-		bottom,
-		centerX: (left + right) / 2,
-		centerY: (top + bottom) / 2,
-		width: right - left,
-		height: bottom - top,
-	};
-}
-
 /**
  * Place newly added elements flush with the right edge of the rightmost item (or 0 when empty).
  */
@@ -101,7 +73,7 @@ export function getNextElementX(elements: LabelElement[]): number {
 	return Math.max(0, Math.round(maxRight));
 }
 
-export function getNextElementY(elements: LabelElement[]): number {
+function getNextElementY(elements: LabelElement[]): number {
 	if (elements.length === 0) return 0;
 	let maxBottom = 0;
 	for (const el of elements) {
@@ -113,7 +85,7 @@ export function getNextElementY(elements: LabelElement[]): number {
 	return Math.max(0, Math.round(maxBottom));
 }
 
-export function resolveEffectivePlacement(
+function resolveEffectivePlacement(
 	placement: NewElementPlacement,
 	labelSize: LabelSize,
 ): Exclude<NewElementPlacement, "auto"> {

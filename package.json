@@ -15,6 +15,8 @@
 		"test:all": "vitest run && playwright test",
 		"lint": "eslint --max-warnings=0 .",
 		"lint:fix": "eslint --fix --max-warnings=0 .",
+		"lint:md": "markdownlint-cli2 \"**/*.md\"",
+		"knip": "knip",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"prepare": "husky"
@@ -24,7 +26,11 @@
 			"eslint --max-warnings=0",
 			"prettier --check"
 		],
-		"*.{js,mjs,cjs,json,css,html,md,yml,yaml}": [
+		"*.md": [
+			"markdownlint-cli2",
+			"prettier --check"
+		],
+		"*.{js,mjs,cjs,json,css,html,yml,yaml}": [
 			"prettier --check"
 		]
 	},
@@ -57,13 +63,17 @@
 		"@vitejs/plugin-react": "^5.0.0",
 		"eslint": "^10.17.0",
 		"eslint-config-prettier": "^10.2.0",
+		"eslint-plugin-jsx-a11y": "^6.10.2",
 		"eslint-plugin-react-hooks": "^7.1.1",
 		"eslint-plugin-react-refresh": "^0.5.8",
 		"globals": "^17.15.0",
 		"husky": "^9.1.7",
 		"jsdom": "^26.1.0",
+		"knip": "^6.56.0",
 		"lint-staged": "^17.7.0",
+		"markdownlint-cli2": "^0.24.2",
 		"prettier": "^3.10.2",
+		"prettier-plugin-tailwindcss": "^0.8.1",
 		"tailwindcss": "^4.1.0",
 		"typescript": "^5.9.0",
 		"typescript-eslint": "^8.75.0",

@@ -1,0 +1,10 @@
+{
+	"config": {
+		"default": true,
+		"MD013": false,
+		"MD033": {
+			"allowed_elements": ["p", "img"],
+		},
+	},
+	"ignores": ["node_modules", "dist", "dev-dist", "playwright-report", "test-results"],
+}

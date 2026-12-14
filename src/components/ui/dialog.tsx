@@ -19,22 +19,22 @@ export function AppDialog({ open, onOpenChange, title, description, children, cl
 				<BaseDialog.Backdrop className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] transition-opacity" />
 				<BaseDialog.Popup
 					className={cn(
-						"fixed left-1/2 top-1/2 z-50 w-[min(92vw,440px)] max-h-[85vh] -translate-x-1/2 -translate-y-1/2",
+						"fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2",
 						"overflow-y-auto rounded-xl border border-neutral-200 bg-white p-5 shadow-xl outline-none",
 						className,
 					)}>
-					<div className="flex items-start justify-between gap-3 mb-3">
+					<div className="mb-3 flex items-start justify-between gap-3">
 						<div>
 							<BaseDialog.Title className="text-base font-semibold text-neutral-900">{title}</BaseDialog.Title>
 							{description && (
-								<BaseDialog.Description className="text-xs text-neutral-500 mt-0.5">
+								<BaseDialog.Description className="mt-0.5 text-xs text-neutral-500">
 									{description}
 								</BaseDialog.Description>
 							)}
 						</div>
 						<BaseDialog.Close
 							aria-label="Close"
-							className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 cursor-pointer">
+							className="cursor-pointer rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900">
 							<X className="h-4 w-4" />
 						</BaseDialog.Close>
 					</div>

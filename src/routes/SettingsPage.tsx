@@ -38,7 +38,7 @@ function MarginField({ id, label, value, onChange }: MarginFieldProps) {
 						key={`${id}-${mm}`}
 						type="button"
 						onClick={() => onChange(mm)}
-						className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border ${
+						className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium ${
 							value === mm
 								? "border-neutral-900 bg-neutral-900 text-white"
 								: "border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100"
@@ -120,13 +120,13 @@ export function SettingsPage() {
 					</p>
 				</div>
 
-				<section className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 space-y-4">
+				<section className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
 					<div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
 						<Printer className="h-4 w-4" />
 						<span>Printer & Label</span>
 					</div>
 
-					<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 						<div className="space-y-1.5">
 							<Label htmlFor="settings-printer">Printer Model</Label>
 							<AppSelect
@@ -183,7 +183,7 @@ export function SettingsPage() {
 						</div>
 					)}
 
-					<div className="border-t border-neutral-100 pt-3 space-y-2">
+					<div className="space-y-2 border-t border-neutral-100 pt-3">
 						<div className="flex items-center justify-between">
 							<Label>Print Density</Label>
 							<span data-testid="density-value" className="text-xs font-medium text-neutral-900 tabular-nums">
@@ -218,7 +218,7 @@ export function SettingsPage() {
 						)}
 					</div>
 
-					<div className="border-t border-neutral-100 pt-3 space-y-3">
+					<div className="space-y-3 border-t border-neutral-100 pt-3">
 						{supportsFeedControl && (
 							<>
 								<div className="flex items-center justify-between gap-3">
@@ -237,7 +237,7 @@ export function SettingsPage() {
 									/>
 								</div>
 
-								<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+								<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 									{supportsLeadMargin && (
 										<MarginField
 											id="settings-lead-margin"
@@ -269,7 +269,7 @@ export function SettingsPage() {
 					</div>
 				</section>
 
-				<section className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 space-y-3">
+				<section className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
 					<div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
 						<SlidersHorizontal className="h-4 w-4" />
 						<span>Editor</span>
@@ -291,7 +291,7 @@ export function SettingsPage() {
 						/>
 					</div>
 
-					<div className="border-t border-neutral-100 pt-3 space-y-1.5">
+					<div className="space-y-1.5 border-t border-neutral-100 pt-3">
 						<Label htmlFor="settings-element-placement">New element placement</Label>
 						<AppSelect
 							id="settings-element-placement"
@@ -304,7 +304,7 @@ export function SettingsPage() {
 					</div>
 				</section>
 
-				<section className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 space-y-3">
+				<section className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
 					<div className="flex items-center justify-between">
 						<div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
 							{transportKind === "usb" ? <Usb className="h-4 w-4" /> : <Bluetooth className="h-4 w-4" />}

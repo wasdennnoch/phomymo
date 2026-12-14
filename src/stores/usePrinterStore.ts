@@ -50,7 +50,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
 	autoDetectPrinter: true,
 };
 
-export interface ConnectOptions {
+interface ConnectOptions {
 	transport?: TransportKind;
 	showAllDevices?: boolean;
 }

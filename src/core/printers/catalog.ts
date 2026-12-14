@@ -21,7 +21,7 @@ import {
 } from "./protocols";
 import type { PrinterDefinition, PrinterDriver } from "./types";
 
-export const DENSITY_LABELS_8 = [
+const DENSITY_LABELS_8 = [
 	"Very Light",
 	"Light",
 	"Light-Medium",

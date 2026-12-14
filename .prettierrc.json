@@ -8,5 +8,7 @@
 	"semi": true,
 	"printWidth": 120,
 	"arrowParens": "avoid",
-	"endOfLine": "auto"
+	"endOfLine": "auto",
+	"plugins": ["prettier-plugin-tailwindcss"],
+	"tailwindStylesheet": "./src/index.css"
 }

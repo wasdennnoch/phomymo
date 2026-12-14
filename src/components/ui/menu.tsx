@@ -2,7 +2,7 @@ import { Menu as BaseMenu } from "@base-ui/react/menu";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export interface MenuAction {
+interface MenuAction {
 	id: string;
 	label: string;
 	icon?: ReactNode;
@@ -31,7 +31,7 @@ export function AppMenu({
 		<BaseMenu.Root>
 			<BaseMenu.Trigger
 				aria-label={ariaLabel}
-				className={cn("inline-flex items-center justify-center cursor-pointer", triggerClassName)}>
+				className={cn("inline-flex cursor-pointer items-center justify-center", triggerClassName)}>
 				{trigger}
 			</BaseMenu.Trigger>
 			<BaseMenu.Portal>
@@ -42,7 +42,7 @@ export function AppMenu({
 								key={item.id}
 								onClick={item.onSelect}
 								className={cn(
-									"flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium cursor-pointer outline-none select-none",
+									"flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium outline-none select-none",
 									"data-[highlighted]:bg-neutral-100",
 									item.destructive ? "text-red-600 data-[highlighted]:bg-red-50" : "text-neutral-800",
 								)}>

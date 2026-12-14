@@ -4,6 +4,7 @@
 !.dockerignore
 !.prettierrc.json
 !.prettierignore
+!.markdownlint-cli2.jsonc
 !.husky/
 *.md
 !README.md

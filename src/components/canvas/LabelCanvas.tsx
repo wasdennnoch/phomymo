@@ -712,7 +712,7 @@ export function LabelCanvas() {
 		<div
 			ref={containerRef}
 			data-testid="canvas-viewport"
-			className={`relative flex-1 overflow-hidden bg-neutral-200/80 select-none touch-none overscroll-none ${
+			className={`relative flex-1 touch-none overflow-hidden overscroll-none bg-neutral-200/80 select-none ${
 				spacePressed ? "cursor-grab active:cursor-grabbing" : "cursor-default"
 			}`}>
 			{stageSize.width > 0 && stageSize.height > 0 && (
@@ -889,7 +889,7 @@ export function LabelCanvas() {
 			{/* Dimension badge (top-left of viewport) */}
 			<div
 				data-testid="label-dimensions-badge"
-				className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-white/90 px-2 py-1 text-[11px] font-medium text-neutral-600 shadow-xs border border-neutral-200/80 backdrop-blur-xs tabular-nums">
+				className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-neutral-200/80 bg-white/90 px-2 py-1 text-[11px] font-medium text-neutral-600 tabular-nums shadow-xs backdrop-blur-xs">
 				{labelSize.widthMm} × {labelSize.heightMm} mm
 				{labelSize.autoWidth ? " · Auto" : ""}
 				{ditherPreview ? " · 1-bit Preview" : ""}

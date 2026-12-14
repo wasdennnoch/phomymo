@@ -69,8 +69,8 @@ export function DesignsPage() {
 				</div>
 
 				{designs.length === 0 ? (
-					<div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center space-y-2">
-						<FolderOpen className="h-8 w-8 text-neutral-300 mx-auto" />
+					<div className="space-y-2 rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center">
+						<FolderOpen className="mx-auto h-8 w-8 text-neutral-300" />
 						<div className="text-sm font-medium text-neutral-700">No saved labels yet</div>
 						<p className="text-xs text-neutral-500">
 							Design a label in the editor and click <strong>Save</strong> to store it here.
@@ -84,7 +84,7 @@ export function DesignsPage() {
 								data-testid="saved-design-card"
 								className="flex flex-col justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-4 shadow-2xs">
 								<div className="space-y-1">
-									<div className="font-semibold text-sm text-neutral-900 truncate">{design.name}</div>
+									<div className="truncate text-sm font-semibold text-neutral-900">{design.name}</div>
 									<div className="text-xs text-neutral-500">
 										{design.labelSize.widthMm} × {design.labelSize.heightMm} mm
 										{design.labelSize.autoWidth ? " (Continuous)" : ""} · {design.elements.length} element

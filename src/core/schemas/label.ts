@@ -53,10 +53,10 @@ export const TextElementSchema = v.object({
 	autoWidth: v.optional(v.boolean(), true),
 });
 
-export const ShapeTypeSchema = v.picklist(["rectangle", "ellipse", "triangle", "line"]);
-export const DitherFillSchema = v.picklist(["none", "white", "black", "dither-25", "dither-50", "dither-75"]);
+const ShapeTypeSchema = v.picklist(["rectangle", "ellipse", "triangle", "line"]);
+const DitherFillSchema = v.picklist(["none", "white", "black", "dither-25", "dither-50", "dither-75"]);
 
-export const ShapeElementSchema = v.object({
+const ShapeElementSchema = v.object({
 	...BaseElementFields,
 	type: v.literal("shape"),
 	shapeType: ShapeTypeSchema,
@@ -66,9 +66,9 @@ export const ShapeElementSchema = v.object({
 	cornerRadius: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
 });
 
-export const DitherAlgorithmSchema = v.picklist(["threshold", "floyd-steinberg", "atkinson", "ordered"]);
+const DitherAlgorithmSchema = v.picklist(["threshold", "floyd-steinberg", "atkinson", "ordered"]);
 
-export const ImageElementSchema = v.object({
+const ImageElementSchema = v.object({
 	...BaseElementFields,
 	type: v.literal("image"),
 	imageData: v.string(),
@@ -80,9 +80,9 @@ export const ImageElementSchema = v.object({
 	contrast: v.optional(v.pipe(v.number(), v.minValue(-100), v.maxValue(100)), 0),
 });
 
-export const BarcodeFormatSchema = v.picklist(["CODE128", "EAN13", "CODE39", "UPCA"]);
+const BarcodeFormatSchema = v.picklist(["CODE128", "EAN13", "CODE39", "UPCA"]);
 
-export const BarcodeElementSchema = v.object({
+const BarcodeElementSchema = v.object({
 	...BaseElementFields,
 	type: v.literal("barcode"),
 	barcodeData: v.string(),
@@ -90,14 +90,14 @@ export const BarcodeElementSchema = v.object({
 	showText: v.optional(v.boolean(), true),
 });
 
-export const QrElementSchema = v.object({
+const QrElementSchema = v.object({
 	...BaseElementFields,
 	type: v.literal("qr"),
 	qrData: v.string(),
 	errorCorrection: v.optional(v.picklist(["L", "M", "Q", "H"]), "M"),
 });
 
-export const LabelElementSchema = v.variant("type", [
+const LabelElementSchema = v.variant("type", [
 	TextElementSchema,
 	ShapeElementSchema,
 	ImageElementSchema,
@@ -125,7 +125,7 @@ export const PrintSettingsSchema = v.object({
 	autoDetectPrinter: v.optional(v.boolean(), true),
 });
 
-export const SavedDesignSchema = v.object({
+const SavedDesignSchema = v.object({
 	id: v.pipe(v.string(), v.minLength(1)),
 	name: v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
 	updatedAt: v.number(),
@@ -133,7 +133,7 @@ export const SavedDesignSchema = v.object({
 	elements: v.array(LabelElementSchema),
 });
 
-export const ExportedDesignSchema = v.object({
+const ExportedDesignSchema = v.object({
 	version: v.optional(v.number(), 2),
 	name: v.optional(v.string(), "Imported Label"),
 	labelSize: LabelSizeSchema,

@@ -1,8 +1,8 @@
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-export type ButtonVariant = "default" | "secondary" | "outline" | "ghost" | "destructive";
-export type ButtonSize = "sm" | "md" | "icon";
+type ButtonVariant = "default" | "secondary" | "outline" | "ghost" | "destructive";
+type ButtonSize = "sm" | "md" | "icon";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 	variant?: ButtonVariant;
@@ -36,12 +36,12 @@ export function Button({
 		<button
 			type={type}
 			className={cn(
-				"inline-flex items-center justify-center rounded-md font-medium transition-colors select-none cursor-pointer",
-				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30",
+				"inline-flex cursor-pointer items-center justify-center rounded-md font-medium transition-colors select-none",
+				"focus-visible:ring-2 focus-visible:ring-neutral-900/30 focus-visible:outline-none",
 				"disabled:pointer-events-none disabled:opacity-45",
 				VARIANT_CLASSES[variant],
 				SIZE_CLASSES[size],
-				active && "bg-neutral-900 text-white hover:bg-neutral-800 border-neutral-900",
+				active && "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800",
 				className,
 			)}
 			{...props}

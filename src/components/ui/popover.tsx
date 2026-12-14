@@ -25,14 +25,14 @@ export function AppPopover({
 		<BasePopover.Root>
 			<BasePopover.Trigger
 				aria-label={ariaLabel}
-				className={cn("inline-flex items-center justify-center rounded-md cursor-pointer", triggerClassName)}>
+				className={cn("inline-flex cursor-pointer items-center justify-center rounded-md", triggerClassName)}>
 				{trigger}
 			</BasePopover.Trigger>
 			<BasePopover.Portal>
 				<BasePopover.Positioner side={side} align={align} sideOffset={6} className="z-50">
 					<BasePopover.Popup
 						className={cn(
-							"rounded-xl border border-neutral-200 bg-white p-3.5 shadow-lg outline-none text-sm text-neutral-900 min-w-60",
+							"min-w-60 rounded-xl border border-neutral-200 bg-white p-3.5 text-sm text-neutral-900 shadow-lg outline-none",
 							className,
 						)}>
 						{children}

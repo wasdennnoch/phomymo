@@ -19,7 +19,7 @@ export function AppSwitch({ checked, onCheckedChange, id, ariaLabel, disabled }:
 			disabled={disabled}
 			className={cn(
 				"relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors",
-				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30",
+				"focus-visible:ring-2 focus-visible:ring-neutral-900/30 focus-visible:outline-none",
 				"disabled:cursor-not-allowed disabled:opacity-50",
 				checked ? "bg-neutral-900" : "bg-neutral-300",
 			)}>

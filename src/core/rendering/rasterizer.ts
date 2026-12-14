@@ -66,7 +66,7 @@ const DITHER_PATTERNS: Record<"dither-25" | "dither-50" | "dither-75", number[][
 	],
 };
 
-export function resolveShapeFillStyle(ctx: CanvasRenderingContext2D, fill: DitherFill): string | CanvasPattern | null {
+function resolveShapeFillStyle(ctx: CanvasRenderingContext2D, fill: DitherFill): string | CanvasPattern | null {
 	if (fill === "none") return null;
 	if (fill === "black") return "#000000";
 	if (fill === "white") return "#ffffff";
@@ -175,7 +175,7 @@ export function renderDitheredImageCanvas(el: ImageElement, img: HTMLImageElemen
 	return canvas;
 }
 
-export function drawElement(
+function drawElement(
 	ctx: CanvasRenderingContext2D,
 	el: LabelElement,
 	loadedImages?: Map<string, HTMLImageElement>,
