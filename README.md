@@ -1,143 +1,139 @@
 # Phomymo
 
-A free, browser-based label designer for Phomemo thermal printers. No drivers needed - connects via Bluetooth or USB.
+A browser-based label designer for Phomemo thermal printers that connects over Web Bluetooth or WebUSB with no drivers required.
 
-**Try it now: https://phomymo.affordablemagic.net**
+This is a fork of [transcriptionstream/phomymo](https://github.com/transcriptionstream/phomymo), rewritten from scratch in React instead of a handful of large plain JavaScript files.
 
 <p>
-  <img src="screenshot.png" alt="Phomymo Label Designer" width="600" />
-  <img src="screenshot-mobile.png" alt="Mobile UI" width="200" />
+  <img src=".github/assets/screenshot-desktop.png" alt="Phomymo continuous tape editor" width="600" />
+  <img src=".github/assets/screenshot-mobile.png" alt="Phomymo mobile split-view editor" width="200" />
 </p>
 
-## Quick Start
+<p>
+  <img src=".github/assets/screenshot-shipping.png" alt="Phomymo 4x6 shipping label editor" width="600" />
+</p>
 
-1. Open https://phomymo.affordablemagic.net in Chrome (or any Chromium-based browser)
-2. Click **Connect** to pair with your printer via Bluetooth (or **USB** for PM-241)
-3. Design your label and click **Print**
+> [!NOTE]
+> This rewrite is entirely vibe-coded. While I (the human) know React, this was originally intended as a personal project
+> that I decided to open-source in case other people find it useful. It works well for me, but your mileage may vary.
 
-To run locally (Web Bluetooth requires HTTPS or localhost):
+## Highlights Over Upstream
 
-```bash
-cd src/web
-python3 -m http.server 8080
-# Open http://localhost:8080 in Chrome
-```
+- Rewritten using modern web frameworks and standards, backed by automated unit and browser tests.
+- Installable offline PWA that keeps working without a network connection once loaded.
+- Ready-to-run unprivileged Docker image.
+- Continuous auto-width mode for tape printers, automatically fitting label length to your content.
+- Improved text editing with auto-fit font sizing, automatic box width sizing, accurate vertical centering, preserved leading spaces, and inline editing on the canvas.
+- Better mobile touch support with two-finger pinch-zoom, canvas panning, resize snapping, and a docked properties drawer that keeps the live label visible while editing.
+- Expanded printer support including Phomemo D50, M03 80 mm rolls, M04S 15 mm rolls, and improved print density handling across printer families.
 
-**Requires:** Chrome, Edge, or another Chromium-based browser. Web Bluetooth is not available in Firefox or Safari. Android Chrome is supported with full touch UI; iOS is not supported. PM-241 printers require USB (WebUSB).
+## Requirements
+
+Printing requires a Chromium-based browser (Chrome, Edge, Brave, Opera) over HTTPS or `localhost`. Firefox and Safari do not support Web Bluetooth or WebUSB. Android Chrome works with Bluetooth; iOS browsers are not supported.
 
 ## Features
 
-**Design Elements** - Text (multiple fonts including local system fonts, sizes, styles, alignment, background colors), images with scale/aspect lock, barcodes (Code128, EAN-13, UPC-A, Code39), QR codes, and shapes (rectangle, ellipse, triangle, line) with solid, dithered grayscale, and stroke fills.
-
-**Editing** - Drag to move, corner/edge resize handles, rotation. Multi-select (Shift+click), grouping (Ctrl/Cmd+G), undo/redo, keyboard nudge, layer ordering, clipboard image paste (Ctrl/Cmd+V).
-
-**Label Sizes** - Preset sizes for each printer type, round labels, custom dimensions. Auto-switches based on connected printer. Multi-label rolls with clone or individual zone modes.
-
-**Templates & Batch Printing** - Variable fields with `{{FieldName}}` syntax, CSV import, preview grid, and batch printing with progress tracking.
-
-**Instant Expressions** - Dynamic values at print time using `[[expression]]` syntax: `[[date]]`, `[[time]]`, `[[datetime]]`, or custom formats like `[[date|MM/DD/YYYY]]`. Works in text, barcodes, and QR codes.
-
-**Print Preview** - Toggle dither preview to see exact thermal print output before printing.
-
-**Export** - Save/load designs to browser storage, export/import as JSON, export to PDF or PNG.
-
-**Mobile** - Full-featured touch UI with pinch-to-zoom, two-finger pan, slide-up property panels, and complete feature parity with desktop.
-
-**Printer Status** - Live battery level, paper status, firmware version, and serial number with auto-query on connect.
+- Elements: text with auto-fit sizing and inline editing, dithered images with aspect-ratio lock and brightness/contrast adjustments, 1D barcodes (Code 128, EAN-13, UPC-A, Code 39), QR codes, and shapes with solid or dithered fills.
+- Canvas editing: drag, resize with edge and center snapping, 45-degree rotation snapping, multi-select, undo/redo, layer ordering, zoom-to-pointer, panning, and configurable placement for new elements.
+- Printing: live 1-bit thermal preview, per-printer density scale and calibration tests, configurable lead and trail gaps in millimeters, copy count, auto-pair on Print, and live battery/paper/firmware status over Bluetooth.
+- Storage: save and load designs in browser storage, or export and import designs as JSON.
 
 ## Supported Printers
 
-| Model | Width | Notes |
-|-------|-------|-------|
-| P12 / P12 Pro | 12mm | Continuous tape label maker |
-| A30 | 12-15mm | Continuous tape, faster print speed |
-| M02 / M02S / M02X | 48mm (384px) | Mini pocket printers, continuous paper |
-| M02 Pro | 53mm (626px) | 300 DPI high-resolution mini printer |
-| M03 | 53mm (432px) | Mini sticker printer |
-| T02 | 48mm (384px) | Mini sticker printer |
-| M04S / M04AS | 53/80/110mm | 300 DPI multi-width printer (select paper size in settings) |
-| M110 / M120 | 48mm (384px) | Narrow label makers |
-| M200 / M250 | 75mm (608px) | Mid-size labels |
-| M220 / M221 | 72mm (576px) | Wide labels |
-| M260 | 72mm (576px) | Wide label maker |
-| D30 / D35 / D50 / D110 | 12-15mm | Smart mini label makers (rotated protocol) |
-| Q30 / Q30S | 12-15mm | Similar to D30 |
-| PM-241 / PM-241-BT | 102mm (4") | Shipping labels, USB only (TSPL protocol) |
+| Model | Print Width | Protocol | Transport | Notes |
+|-------|-------------|----------|-----------|-------|
+| P12 / P12 Pro | 12 mm | P12 | BLE | Continuous auto-width tape, 4 density levels |
+| A30 | 12-15 mm | P12 | BLE | Continuous auto-width tape |
+| D30 / D35 / Q30 / Q30S / D110 | 6-15 mm | D-series | BLE | Rotated tape, die-cut and continuous |
+| D50 | 16-24 mm | D-series | BLE | Wide rotated tape, die-cut and continuous |
+| M110 / M110S / M120 | 20-48 mm | M110 | BLE, USB | Die-cut, round, and continuous rolls (M110S right-aligned) |
+| M200 / M250 | 20-75 mm | M-series | BLE, USB | Die-cut, round, and continuous rolls |
+| M220 / M221 / M260 | 20-72 mm | M-series | BLE, USB | Die-cut, round, and continuous rolls (M220 right-aligned) |
+| M02 / M02S / M02X | 48 mm | M02 | BLE | Pocket continuous paper rolls |
+| M02 Pro | 15 / 25 / 53 mm | M02 | BLE | 300 DPI continuous rolls |
+| M03 | 53 / 80 mm (72 mm print) | M-series | BLE | Dual-width pocket continuous rolls |
+| T02 | 48 mm | M-series | BLE | Mini sticker rolls |
+| M04S / M04AS | 15 / 53 / 80 / 110 mm | M04 | BLE | 300 DPI multi-width continuous rolls |
+| PM-241 / PM-241-BT | 25-102 mm | TSPL | USB, BLE | Shipping and barcode labels |
+| D520 | 20-108 mm | TSPL | BLE, USB | Shipping, square, and barcode labels |
 
-The app auto-detects your printer model from the Bluetooth device name and configures the correct protocol, print width, DPI, and label presets. If auto-detection fails, you can manually select your model in Print Settings, or the app will prompt you on first connection.
+When auto-detection is enabled in Settings, the app selects the matching printer model from the Bluetooth or USB device name and switches to a compatible label preset if needed.
 
-D-series printers print labels rotated 90° - the app handles this automatically. PM-241 printers use Bluetooth Classic (not BLE), so use the USB connection instead.
+## Development and Build
 
-## Custom Printer Definitions
+Prerequisites: Node.js 22+ and `pnpm` (`corepack enable`).
 
-You can add, edit, and override printer definitions through **Print Settings > Manage Printers**. This lets you:
+```bash
+pnpm install
+pnpm dev
+```
 
-- **Add new printers** not yet in the built-in list with your own protocol, width, DPI, and alignment settings
-- **Override built-in printers** to adjust settings like alignment or width for your specific hardware
-- **Set auto-detect patterns** so your custom definitions are recognized automatically by BLE device name
+Build the production bundle (outputs to `dist/`):
 
-Custom definitions are saved in your browser's localStorage and take priority over built-ins. Modified built-in printers can be reset to defaults at any time.
+```bash
+pnpm build
+pnpm preview
+```
 
-Built-in definitions are loaded from `printers.json` at startup.
+### Docker
+
+The included `Dockerfile` builds the app with `pnpm` and serves static assets via `nginx/nginx-unprivileged:1-alpine` on port 8080:
+
+```bash
+docker build -t phomymo .
+docker run -p 8080:8080 phomymo
+```
+
+Web Bluetooth and WebUSB require HTTPS when accessed from anything other than `localhost`, so put the container behind a TLS-terminating reverse proxy if hosting it on your LAN.
+
+## Testing
+
+Unit and component tests run with Vitest (jsdom), and browser integration tests run with Playwright on both desktop and mobile viewports:
+
+```bash
+# Typecheck
+pnpm exec tsc --noEmit
+
+# Unit and component tests
+pnpm test
+
+# Browser end-to-end tests (requires Chromium)
+pnpm test:e2e
+
+# Both suites
+pnpm test:all
+```
+
+If you already have a local Chromium binary installed, point Playwright at it with `CHROME_PATH=/path/to/chrome pnpm test:e2e`.
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 |----------|--------|
 | `Ctrl/Cmd + Z` | Undo |
-| `Ctrl/Cmd + Shift + Z` | Redo |
+| `Ctrl/Cmd + Shift + Z` or `Ctrl/Cmd + Y` | Redo |
 | `Ctrl/Cmd + D` | Duplicate selected |
-| `Ctrl/Cmd + G` | Group selected |
-| `Ctrl/Cmd + Shift + G` | Ungroup |
-| `Ctrl/Cmd + V` | Paste image from clipboard |
-| `Delete / Backspace` | Delete selected |
-| `Arrow keys` | Nudge by 1px |
-| `Shift + Arrow keys` | Nudge by 10px |
-| `Shift + Click` | Add to selection |
+| `Delete` / `Backspace` | Delete selected |
+| `Escape` | Clear selection / exit text editor |
+| `Ctrl/Cmd + Enter` | Confirm inline text edit |
+| `Arrow keys` | Nudge by 1 px (`Shift` for 8 px) |
 
-## Connection Tips
+## Connection Notes
 
-When the Bluetooth device picker appears, select the device showing a **signal strength indicator**. Devices listed without signal strength may be cached/ghost entries that won't connect properly.
-
-## Project Structure
-
-```
-phomymo/
-├── src/
-│   └── web/
-│       ├── index.html     # Main UI
-│       ├── app.js         # Application logic
-│       ├── canvas.js      # Canvas rendering & dithering
-│       ├── elements.js    # Element management
-│       ├── handles.js     # Selection handles
-│       ├── storage.js     # localStorage persistence
-│       ├── templates.js   # Variable substitution & CSV
-│       ├── ble.js         # Web Bluetooth transport
-│       ├── usb.js         # WebUSB transport
-│       ├── printer.js     # Print protocols
-│       ├── printers.json  # Built-in printer definitions
-│       ├── constants.js   # Shared constants
-│       └── utils/
-│           ├── bindings.js   # Event binding helpers
-│           ├── errors.js     # Error handling
-│           └── validation.js # Input validation
-└── README.md
-```
+- On Linux, Chrome and Chromium disable Web Bluetooth by default. Enable `chrome://flags/#enable-experimental-web-platform-features` and restart the browser (Firefox does not support Web Bluetooth on any platform).
+- In the Bluetooth picker, choose entries showing a signal strength indicator; entries without one are often stale cached devices.
+- On Linux, the kernel `usblp` driver claims USB thermal printers by default, which causes WebUSB `claimInterface` to fail. Unload it temporarily with `sudo modprobe -r usblp`, or unbind only the Phomemo vendor/product ID via a udev rule if you also use CUPS.
 
 ## Acknowledgments
 
-Protocol research and inspiration:
-
-- [vivier/phomemo-tools](https://github.com/vivier/phomemo-tools) - CUPS driver with reverse-engineered protocol
-- [yaddran/thermal-print](https://github.com/yaddran/thermal-print) - Printer status query commands
-- [ooki1jp](https://github.com/vivier/phomemo-tools/issues/27#issuecomment-3850158579) - M04AS/M04S protocol reverse-engineering
-
-Libraries: [JsBarcode](https://github.com/lindell/JsBarcode), [QRCode.js](https://github.com/davidshimjs/qrcodejs), [jsPDF](https://github.com/parallax/jsPDF)
-
-## Support the Project
-
-If Phomymo is useful to you, consider [making a donation](https://donate.stripe.com/7sY7sMese0182tXgn8eAg00) to support ongoing development.
+- Original project: [transcriptionstream/phomymo](https://github.com/transcriptionstream/phomymo)
+- Protocol reverse-engineering and density commands:
+  - [vivier/phomemo-tools](https://github.com/vivier/phomemo-tools) (CUPS driver, M110/M220/M02/M04S protocol and Issue #27 packet captures)
+  - [soburi/phomemo_p12](https://github.com/soburi/phomemo_p12) (P12 initialization protocol)
+  - [polskafan/phomemo_d30](https://github.com/polskafan/phomemo_d30) (D30 protocol research)
+  - [whitechip4/Phomemo-M03-Mod](https://github.com/whitechip4/Phomemo-M03-Mod) (M03 80 mm roll support)
+  - [yaddran/thermal-print](https://github.com/yaddran/thermal-print) (BLE printer status query commands)
 
 ## License
 
-MIT License - see LICENSE file for details.
+[MIT License](LICENSE).
