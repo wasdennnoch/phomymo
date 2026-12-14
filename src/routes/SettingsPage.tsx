@@ -400,6 +400,24 @@ export function SettingsPage() {
 						)}
 					</div>
 				</section>
+
+				<footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pb-2 text-[11px] text-neutral-400">
+					<a
+						href="https://github.com/wasdennnoch/phomymo"
+						target="_blank"
+						rel="noreferrer"
+						className="underline-offset-2 hover:text-neutral-600 hover:underline">
+						GitHub Repository
+					</a>
+					<span aria-hidden="true">·</span>
+					<a
+						href="/THIRD_PARTY_LICENSES.txt"
+						target="_blank"
+						rel="noreferrer"
+						className="underline-offset-2 hover:text-neutral-600 hover:underline">
+						Third-Party Font Licenses
+					</a>
+				</footer>
 			</div>
 		</div>
 	);
