@@ -139,7 +139,7 @@ export function EditorPage() {
           </aside>
         )}
 
-        {/* Mobile Docked Split-View Inspector — keeps the live label visible & centered above */}
+        {/* Mobile docked split-view inspector (keeps the live label visible above) */}
         {!isDesktop && mobileInspectorOpen && selectedIds.length > 0 && (
           <section
             aria-label="Element properties"

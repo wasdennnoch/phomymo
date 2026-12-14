@@ -104,7 +104,7 @@ export function SettingsPage() {
       const next = usePrinterStore.getState();
       if (next.settings.printerId !== prevPrinterId) {
         const nextName = getPrinterDriver(next.settings.printerId).definition.name;
-        toast.success(`Connected to ${next.deviceName} — switched to ${nextName}`);
+        toast.success(`Connected to ${next.deviceName} (switched to ${nextName})`);
       } else {
         toast.success(`Connected to ${next.deviceName}`);
       }
@@ -121,7 +121,7 @@ export function SettingsPage() {
       }
       await printDensityTest();
       toast.success(
-        `Density test complete — compare strips 1 (light) to ${maxDensity} (dark)`
+        `Density test complete: compare strips 1 (light) to ${maxDensity} (dark)`
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Density test failed');
@@ -424,22 +424,22 @@ export function SettingsPage() {
               <div>
                 <div className="text-neutral-400">Battery</div>
                 <div className="font-medium text-neutral-900">
-                  {printerInfo.battery !== null ? `${printerInfo.battery}%` : '—'}
+                  {printerInfo.battery !== null ? `${printerInfo.battery}%` : '-'}
                 </div>
               </div>
               <div>
                 <div className="text-neutral-400">Paper</div>
                 <div className="font-medium text-neutral-900">
-                  {printerInfo.paper ? printerInfo.paper.toUpperCase() : '—'}
+                  {printerInfo.paper ? printerInfo.paper.toUpperCase() : '-'}
                 </div>
               </div>
               <div>
                 <div className="text-neutral-400">Firmware</div>
-                <div className="font-medium text-neutral-900">{printerInfo.firmware ?? '—'}</div>
+                <div className="font-medium text-neutral-900">{printerInfo.firmware ?? '-'}</div>
               </div>
               <div>
                 <div className="text-neutral-400">Serial</div>
-                <div className="font-medium text-neutral-900">{printerInfo.serial ?? '—'}</div>
+                <div className="font-medium text-neutral-900">{printerInfo.serial ?? '-'}</div>
               </div>
             </div>
           )}

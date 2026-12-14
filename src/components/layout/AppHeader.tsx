@@ -110,7 +110,7 @@ export function AppHeader() {
     const next = usePrinterStore.getState();
     if (next.settings.printerId !== prevPrinterId) {
       const nextName = getPrinterDriver(next.settings.printerId).definition.name;
-      toast.success(`Connected to ${next.deviceName} — switched to ${nextName}`);
+      toast.success(`Connected to ${next.deviceName} (switched to ${nextName})`);
     } else {
       toast.success(`Connected to ${next.deviceName}`);
     }
@@ -296,12 +296,12 @@ export function AppHeader() {
             )}
             {!bleAvailable && usbAvailable && (
               <p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
-                Bluetooth isn&apos;t available in this browser — USB printing is available.
+                Bluetooth isn&apos;t available in this browser, but USB printing is available.
               </p>
             )}
             {bleAvailable && !usbAvailable && printerSupportsUsb && (
               <p className="rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
-                USB isn&apos;t available in this browser — Bluetooth printing is available.
+                USB isn&apos;t available in this browser, but Bluetooth printing is available.
               </p>
             )}
 

@@ -457,7 +457,7 @@ test.describe('Phomymo React Mobile Touch Integration', () => {
     await inlineEditor.fill('MOBILE');
     await inlineEditor.blur();
 
-    // Open docked mobile properties drawer — live canvas must remain visible above it!
+    // Open docked mobile properties drawer; live canvas must remain visible above it.
     await expect(page.getByTestId('mobile-props-btn')).toBeVisible();
     await page.getByTestId('mobile-props-btn').tap();
     const drawer = page.getByTestId('mobile-properties-drawer');
