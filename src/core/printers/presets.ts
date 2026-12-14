@@ -183,3 +183,12 @@ export const PM241_PRESETS: LabelPreset[] = [
   { id: '100x150', label: '100 × 150 mm', widthMm: 100, heightMm: 150, shape: 'rect', continuous: false, autoWidth: false, group: 'Metric Shipping' },
   { id: '100x100', label: '100 × 100 mm', widthMm: 100, heightMm: 100, shape: 'rect', continuous: false, autoWidth: false, group: 'Metric Shipping' },
 ];
+
+export const D520_PRESETS: LabelPreset[] = [
+  ...PM241_PRESETS,
+  { id: '76x51', label: '76 × 51 mm (3×2")', widthMm: 76, heightMm: 51, shape: 'rect', continuous: false, autoWidth: false, group: 'Compact Labels' },
+  { id: '57x32', label: '57 × 32 mm (2.25×1.25")', widthMm: 57, heightMm: 32, shape: 'rect', continuous: false, autoWidth: false, group: 'Compact Labels' },
+  { id: '50x50', label: '50 × 50 mm', widthMm: 50, heightMm: 50, shape: 'rect', continuous: false, autoWidth: false, group: 'Compact Labels' },
+  { id: '50x30', label: '50 × 30 mm', widthMm: 50, heightMm: 30, shape: 'rect', continuous: false, autoWidth: false, group: 'Compact Labels' },
+  { id: '40x30', label: '40 × 30 mm', widthMm: 40, heightMm: 30, shape: 'rect', continuous: false, autoWidth: false, group: 'Compact Labels' },
+];

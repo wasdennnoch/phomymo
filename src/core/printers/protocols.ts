@@ -71,7 +71,7 @@ export const TSPL_CMD = {
   OFFSET: (mm: number) => encoder.encode(`OFFSET ${mm} mm\r\n`),
   DENSITY: (level: number) => encoder.encode(`DENSITY ${level}\r\n`),
   SPEED: (speed: number) => encoder.encode(`SPEED ${speed}\r\n`),
-  DIRECTION: (dir: number) => encoder.encode(`DIRECTION ${dir}\r\n`),
+  DIRECTION: (dir: number, mirror = 0) => encoder.encode(`DIRECTION ${dir},${mirror}\r\n`),
   CLS: () => encoder.encode('CLS\r\n'),
   BITMAP_HEADER: (x: number, y: number, widthBytes: number, heightDots: number) =>
     encoder.encode(`BITMAP ${x},${y},${widthBytes},${heightDots},0,`),
@@ -368,7 +368,7 @@ export function createM110Driver(definition: PrinterDefinition): PrinterDriver {
   };
 }
 
-/** TSPL protocol for 4-inch shipping label printers (PM-241-BT). */
+/** TSPL protocol for shipping/die-cut label printers (PM-241-BT, D520). */
 export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
   return {
     definition,
@@ -376,18 +376,21 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
       const widthMm = Math.round(options.labelWidthMm ?? raster.widthBytes);
       const heightMm = Math.round(options.labelHeightMm ?? raster.heightLines / PX_PER_MM);
       const tsplDensity = Math.round((options.density / 8) * 15);
+      const gapMm = options.continuous ? 0 : (definition.tspl?.gapMm ?? 3);
+      const offsetMm = definition.tspl?.offsetMm ?? -3;
+      const sendEnd = definition.tspl?.sendEnd ?? true;
 
       await transport.send(TSPL_CMD.SIZE(widthMm, heightMm));
       await transport.delay(50);
-      await transport.send(TSPL_CMD.GAP(options.continuous ? 0 : 3));
+      await transport.send(TSPL_CMD.GAP(gapMm));
       await transport.delay(50);
-      await transport.send(TSPL_CMD.OFFSET(-3));
+      await transport.send(TSPL_CMD.OFFSET(offsetMm));
       await transport.delay(50);
       await transport.send(TSPL_CMD.DENSITY(tsplDensity));
       await transport.delay(50);
       await transport.send(TSPL_CMD.SPEED(4));
       await transport.delay(50);
-      await transport.send(TSPL_CMD.DIRECTION(0));
+      await transport.send(TSPL_CMD.DIRECTION(0, 0));
       await transport.delay(50);
       await transport.send(TSPL_CMD.CLS());
       await transport.delay(50);
@@ -406,7 +409,9 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
       await transport.delay(50);
       await transport.send(TSPL_CMD.PRINT(1));
       await transport.delay(50);
-      await transport.send(TSPL_CMD.END());
+      if (sendEnd) {
+        await transport.send(TSPL_CMD.END());
+      }
     },
   };
 }

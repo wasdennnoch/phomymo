@@ -37,9 +37,9 @@ const sampleRaster: RasterData = {
 };
 
 describe('multi-printer catalog, detection, and protocols', () => {
-  it('registers all 19 Phomemo built-in printer profiles with matching density labels and hardware-accurate presets', () => {
+  it('registers all 20 Phomemo built-in printer profiles with matching density labels and hardware-accurate presets', () => {
     const defs = listPrinterDefinitions();
-    expect(defs.length).toBe(19);
+    expect(defs.length).toBe(20);
 
     for (const def of defs) {
       expect(def.densityLabels).toHaveLength(def.densityLevels);
@@ -87,6 +87,7 @@ describe('multi-printer catalog, detection, and protocols', () => {
     expect(detectPrinterByDeviceName('M220-0001')?.definition.id).toBe('m220');
     expect(detectPrinterByDeviceName('M260-0002')?.definition.id).toBe('m260');
     expect(detectPrinterByDeviceName('PM-241-BT')?.definition.id).toBe('pm241');
+    expect(detectPrinterByDeviceName('D520-BT')?.definition.id).toBe('d520');
     expect(detectPrinterByDeviceName('UnknownPrinter')).toBeNull();
   });
 
@@ -179,6 +180,23 @@ describe('multi-printer catalog, detection, and protocols', () => {
     expect(tspl.sent[8].every((b) => b === 0x55)).toBe(true);
     expect(new TextDecoder().decode(tspl.sent.at(-1)!)).toBe('END\r\n');
     expect(getPrinterDriver('pm241').printDensityTest).toBeUndefined();
+
+    // TSPL (D520): uses GAP 4.6mm, OFFSET 0mm, DIRECTION 0,0, and omits END
+    const d520 = createMockTransport('ble');
+    await getPrinterDriver('d520').print(d520.transport, sampleRaster, {
+      density: 6,
+      feedAfterPrint: true,
+      leadMarginMm: 0,
+      trailMarginMm: 0,
+      continuous: false,
+      labelWidthMm: 50,
+      labelHeightMm: 50,
+    });
+    const d520Text = d520.sent.map((p) => new TextDecoder().decode(p));
+    expect(d520Text).toContain('GAP 4.6 mm, 0 mm\r\n');
+    expect(d520Text).toContain('OFFSET 0 mm\r\n');
+    expect(d520Text).toContain('DIRECTION 0,0\r\n');
+    expect(d520Text).not.toContain('END\r\n');
   });
 
   it('sends protocol-native density test sequences for D-series, M110, and M04S', async () => {

@@ -73,6 +73,11 @@ export interface PrinterDefinition {
   namePatterns: string[];
   presets: LabelPreset[];
   defaultPresetId: string;
+  tspl?: {
+    gapMm?: number;
+    offsetMm?: number;
+    sendEnd?: boolean;
+  };
 }
 
 export interface PrintJobOptions {
