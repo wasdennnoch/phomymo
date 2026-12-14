@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useRouterState } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Battery,
   Bluetooth,
@@ -14,7 +14,7 @@ import {
   Usb,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getPrinterDriver } from '@/core/printers/registry';
+import { getPrinterDriver, listPrinterDefinitions } from '@/core/printers/registry';
 import { BleTransport } from '@/core/printers/bleTransport';
 import { UsbTransport } from '@/core/printers/usbTransport';
 import type { TransportKind } from '@/core/printers/types';
@@ -23,14 +23,19 @@ import { useEditorStore } from '@/stores/useEditorStore';
 import { usePrinterStore } from '@/stores/usePrinterStore';
 import { Button } from '@/components/ui/button';
 import { AppPopover } from '@/components/ui/popover';
+import { AppSelect } from '@/components/ui/select';
 import { SaveDesignDialog } from '@/components/dialogs/SaveDesignDialog';
 
 export function AppHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
   const isEditor = pathname === '/';
   const [saveOpen, setSaveOpen] = useState(false);
 
   const elements = useDesignStore((s) => s.elements);
+  const labelSize = useDesignStore((s) => s.labelSize);
+  const setLabelPreset = useDesignStore((s) => s.setLabelPreset);
+  const setCustomLabelSize = useDesignStore((s) => s.setCustomLabelSize);
 
   const ditherPreview = useEditorStore((s) => s.ditherPreview);
   const setDitherPreview = useEditorStore((s) => s.setDitherPreview);
@@ -43,13 +48,60 @@ export function AppHeader() {
   const deviceName = usePrinterStore((s) => s.deviceName);
   const transportKind = usePrinterStore((s) => s.transportKind);
   const printerInfo = usePrinterStore((s) => s.printerInfo);
+  const selectPrinter = usePrinterStore((s) => s.selectPrinter);
   const connect = usePrinterStore((s) => s.connect);
   const disconnect = usePrinterStore((s) => s.disconnect);
   const refreshPrinterInfo = usePrinterStore((s) => s.refreshPrinterInfo);
   const printLabel = usePrinterStore((s) => s.printLabel);
 
+  const definitions = listPrinterDefinitions();
   const driver = getPrinterDriver(settings.printerId);
-  const canConnectUsb = driver.definition.transports.includes('usb') && UsbTransport.isAvailable();
+  const activeDef = driver.definition;
+  const presets = activeDef.presets;
+  const canConnectUsb = activeDef.transports.includes('usb') && UsbTransport.isAvailable();
+
+  const currentSizeValue =
+    labelSize.mode === 'custom'
+      ? 'custom'
+      : presets.some((p) => p.id === labelSize.presetId)
+        ? (labelSize.presetId as string)
+        : presets[0].id;
+
+  const sizeOptions = [
+    ...presets.map((p) => ({ value: p.id, label: p.label, group: p.group })),
+    {
+      value: 'custom',
+      label:
+        labelSize.mode === 'custom'
+          ? `Custom (${labelSize.widthMm} × ${labelSize.heightMm} mm)`
+          : 'Custom size…',
+      group: 'Custom',
+    },
+  ];
+
+  const handleHeaderPrinterChange = (printerId: string) => {
+    const nextDef = getPrinterDriver(printerId).definition;
+    selectPrinter(printerId, { syncLabelSize: 'always' });
+    toast.success(`Switched printer to ${nextDef.name}`);
+  };
+
+  const handleHeaderSizeChange = (value: string) => {
+    if (value === 'custom') {
+      const customMaxW = activeDef.rotated ? 500 : activeDef.maxPrintWidthMm;
+      const customMaxH = activeDef.rotated ? activeDef.maxPrintWidthMm : 200;
+      setCustomLabelSize(
+        Math.min(labelSize.widthMm, customMaxW),
+        Math.min(labelSize.heightMm, customMaxH),
+        activeDef.supportsContinuous
+      );
+      if (pathname !== '/settings') {
+        void navigate({ to: '/settings' });
+      }
+      return;
+    }
+    const preset = presets.find((p) => p.id === value);
+    if (preset) setLabelPreset(preset);
+  };
 
   const notifyConnected = (prevPrinterId: string) => {
     const next = usePrinterStore.getState();
@@ -131,6 +183,26 @@ export function AppHeader() {
             <span className="hidden md:inline">Settings</span>
           </Link>
         </nav>
+      </div>
+
+      {/* Desktop quick selectors: Printer model & Label size */}
+      <div className="hidden lg:flex items-center gap-1.5 min-w-0">
+        <AppSelect
+          id="header-printer-select"
+          ariaLabel="Header printer model"
+          value={settings.printerId}
+          options={definitions.map((d) => ({ value: d.id, label: d.name, group: d.group }))}
+          onValueChange={handleHeaderPrinterChange}
+          className="w-44 xl:w-52"
+        />
+        <AppSelect
+          id="header-label-size-select"
+          ariaLabel="Header label size"
+          value={currentSizeValue}
+          options={sizeOptions}
+          onValueChange={handleHeaderSizeChange}
+          className="w-40 xl:w-44"
+        />
       </div>
 
       {/* Right actions: Preview, Save, Connection status, Print */}

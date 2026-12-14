@@ -384,6 +384,13 @@ test.describe('Phomymo React Desktop Integration', () => {
     await expect(page.locator('#prop-h')).toHaveValue('128');
     await expect(page.locator('#prop-w')).toHaveValue('128');
 
+    // Desktop header also exposes Printer Model and Label Size dropdowns directly
+    await expect(page.locator('#header-printer-select')).toBeVisible();
+    await expect(page.locator('#header-label-size-select')).toBeVisible();
+    await page.locator('#header-printer-select').click();
+    await page.getByRole('option', { name: 'Phomemo P12 / P12 Pro' }).click();
+    await expect(page.getByTestId('label-dimensions-badge')).toContainText('12 mm · Auto');
+
     expect(errors).toEqual([]);
   });
 });
@@ -401,6 +408,8 @@ test.describe('Phomymo React Mobile Touch Integration', () => {
     await expect(page.getByTestId('mobile-undo-btn')).toBeVisible();
     await expect(page.getByTestId('mobile-redo-btn')).toBeVisible();
     await expect(page.getByTestId('desktop-toolbar')).toBeHidden();
+    await expect(page.locator('#header-printer-select')).toBeHidden();
+    await expect(page.locator('#header-label-size-select')).toBeHidden();
 
     // Initial load must fit the 40mm (320px) label cleanly inside the 390px mobile viewport
     const initialMobileZoom = Number(
