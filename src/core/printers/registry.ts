@@ -1,4 +1,4 @@
-import type { LabelPreset, PrinterDefinition, PrinterDriver } from './types';
+import type { PrinterDefinition, PrinterDriver } from './types';
 import { p12Driver } from './p12Driver';
 import { BUILTIN_PRINTER_DRIVERS } from './catalog';
 
@@ -39,10 +39,6 @@ export function detectPrinterByDeviceName(deviceName: string): PrinterDriver | n
     if (upper.startsWith(pattern)) return driver;
   }
   return null;
-}
-
-export function getPresetById(printerId: string, presetId: string): LabelPreset | undefined {
-  return getPrinterDriver(printerId).definition.presets.find(p => p.id === presetId);
 }
 
 for (const driver of BUILTIN_PRINTER_DRIVERS) {

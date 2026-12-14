@@ -34,10 +34,6 @@ export function setPrinterTransport(transport: PrinterTransport | null) {
   activeTransport = transport ?? bleTransport;
 }
 
-export function getPrinterTransport(): PrinterTransport {
-  return activeTransport;
-}
-
 export function isLabelSizeCompatibleWithPrinter(
   labelSize: LabelSize,
   def: PrinterDefinition

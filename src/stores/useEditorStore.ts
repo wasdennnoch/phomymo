@@ -20,11 +20,8 @@ export interface EditorState {
   select: (ids: string[]) => void;
   toggleSelect: (id: string) => void;
   clearSelection: () => void;
-  setZoom: (zoom: number) => void;
   setPanOffset: (offset: { x: number; y: number }) => void;
-  adjustPan: (dx: number, dy: number) => void;
   setViewport: (zoom: number, panOffset: { x: number; y: number }) => void;
-  resetView: () => void;
   setDitherPreview: (enabled: boolean) => void;
   setAlignmentGuides: (guides: AlignmentGuide[]) => void;
   setEditingTextId: (id: string | null) => void;
@@ -50,14 +47,8 @@ export const useEditorStore = create<EditorState>((set) => ({
   clearSelection: () =>
     set({ selectedIds: [], editingTextId: null, mobileInspectorOpen: false }),
 
-  setZoom: (zoom) => set({ zoom: clampZoom(zoom) }),
   setPanOffset: (panOffset) => set({ panOffset }),
-  adjustPan: (dx, dy) =>
-    set((state) => ({
-      panOffset: { x: state.panOffset.x + dx, y: state.panOffset.y + dy },
-    })),
   setViewport: (zoom, panOffset) => set({ zoom: clampZoom(zoom), panOffset }),
-  resetView: () => set({ zoom: 1, panOffset: { x: 0, y: 0 } }),
 
   setDitherPreview: (ditherPreview) => set({ ditherPreview }),
   setAlignmentGuides: (alignmentGuides) => set({ alignmentGuides }),

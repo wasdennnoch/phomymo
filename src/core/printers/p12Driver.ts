@@ -18,7 +18,7 @@ export const P12_CMD = {
     new Uint8Array([0x1f, 0x11, 0x19]),
     new Uint8Array([0x1f, 0x11, 0x07]),
   ],
-  // 1F 11 02 nn (nn = 1 light ... 4 very dark). Persists until power-off (upstream PR #53).
+  // 1F 11 02 nn (nn = 1 light ... 4 very dark). Persists on the printer until power-off.
   DENSITY: (level: number) => new Uint8Array([0x1f, 0x11, 0x02, level]),
   // ESC @ + GS v 0 \0 + 16-bit LE widthBytes + 16-bit LE rows
   HEADER: (widthBytes: number, rows: number) =>
@@ -124,7 +124,7 @@ export function createP12DensityStripRaster(level: number): RasterData {
     data[byteIdx] |= 1 << bitIdx;
   };
 
-  // Draw bold scaled digit (4x scale = 20x28px) on the left side
+  // Draw bold scaled digit (5x scale = 25x35px) on the left side
   const glyph = DIGIT_GLYPHS[level] ?? DIGIT_GLYPHS[1];
   const scale = 5;
   const digitOriginX = 6;

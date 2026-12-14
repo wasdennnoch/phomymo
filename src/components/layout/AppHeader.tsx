@@ -325,7 +325,7 @@ export function AppHeader() {
                         printerInfo.paper === 'ok' ? 'text-emerald-700' : 'text-red-600'
                       }`}
                     >
-                      {printerInfo.paper === 'ok' ? 'Loaded' : 'Out of tape'}
+                      {printerInfo.paper === 'ok' ? 'Loaded' : 'Out of paper'}
                     </span>
                   </div>
                 )}

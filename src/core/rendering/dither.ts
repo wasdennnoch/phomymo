@@ -1,4 +1,4 @@
-import type { DitherAlgorithm, LabelElement } from '@/core/schemas/label';
+import type { DitherAlgorithm } from '@/core/schemas/label';
 import type { PrinterAlignment, RasterData } from '@/core/printers/types';
 
 // Normalized 4x4 Bayer threshold matrix scaled to 0..255
@@ -238,12 +238,4 @@ export function bitsToRgba(bits: Uint8Array, width: number, height: number): Uin
     rgba[idx + 3] = 255;
   }
   return rgba;
-}
-
-export function shouldUseDithering(elements: LabelElement[]): boolean {
-  return elements.some(
-    (el) =>
-      el.type === 'image' ||
-      (el.type === 'shape' && el.fill.startsWith('dither-'))
-  );
 }

@@ -69,15 +69,17 @@ export function ElementNode({
     return () => registerNode(element.id, null);
   }, [element.id, registerNode]);
 
+  const imageData = element.type === 'image' ? element.imageData : null;
+
   useEffect(() => {
-    if (element.type !== 'image') return;
+    if (!imageData) return;
     let active = true;
-    const cached = getCachedImage(element.imageData);
+    const cached = getCachedImage(imageData);
     if (cached) {
       setLoadedImg(cached);
       return;
     }
-    loadImage(element.imageData)
+    loadImage(imageData)
       .then((img) => {
         if (active) setLoadedImg(img);
       })
@@ -87,7 +89,7 @@ export function ElementNode({
     return () => {
       active = false;
     };
-  }, [element.type, element.type === 'image' ? element.imageData : null]);
+  }, [imageData]);
 
   const ditheredImageCanvas = useMemo(() => {
     if (effectiveElement.type !== 'image' || !loadedImg) return null;

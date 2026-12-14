@@ -2,9 +2,15 @@ import { useEffect, useState } from 'react';
 import { Download, ImageDown, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { PX_PER_MM } from '@/core/schemas/label';
-import { preloadElementImages, renderElementsToCanvas } from '@/core/rendering/rasterizer';
+import { getPrinterDriver } from '@/core/printers/registry';
+import {
+  dpiToCanvasScale,
+  preloadElementImages,
+  renderElementsToCanvas,
+} from '@/core/rendering/rasterizer';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { useLibraryStore } from '@/stores/useLibraryStore';
+import { usePrinterStore } from '@/stores/usePrinterStore';
 import { AppDialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
@@ -21,6 +27,8 @@ export function SaveDesignDialog({ open, onOpenChange }: SaveDesignDialogProps) 
   const setDesignName = useDesignStore((s) => s.setDesignName);
   const saveDesign = useLibraryStore((s) => s.saveDesign);
   const exportDesignJson = useLibraryStore((s) => s.exportDesignJson);
+  const printerId = usePrinterStore((s) => s.settings.printerId);
+  const activeDpi = getPrinterDriver(printerId).definition.dpi;
 
   const [name, setName] = useState(currentDesignName);
 
@@ -52,12 +60,13 @@ export function SaveDesignDialog({ open, onOpenChange }: SaveDesignDialogProps) 
       labelSize.widthMm * PX_PER_MM,
       labelSize.heightMm * PX_PER_MM,
       labelSize.shape,
-      loaded
+      loaded,
+      dpiToCanvasScale(activeDpi)
     );
     canvas.toBlob((blob) => {
       if (!blob) return;
       triggerDownload(blob, `${slugify(trimmed)}.png`);
-      toast.success('Exported 203 DPI PNG');
+      toast.success(`Exported ${activeDpi} DPI PNG`);
     }, 'image/png');
   };
 
@@ -66,7 +75,7 @@ export function SaveDesignDialog({ open, onOpenChange }: SaveDesignDialogProps) 
       open={open}
       onOpenChange={onOpenChange}
       title="Save & Export Label"
-      description="Save locally to this browser or export as JSON / 203 DPI PNG."
+      description={`Save locally to this browser or export as JSON / ${activeDpi} DPI PNG.`}
     >
       <div className="space-y-4">
         <div className="space-y-1.5">
