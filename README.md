@@ -41,7 +41,7 @@ This is a fork of [transcriptionstream/phomymo](https://github.com/transcription
 |-------|-------------|----------|-----------|-------|
 | P12 / P12 Pro | 12 mm | P12 | BLE | Continuous auto-width tape, 4 density levels |
 | A30 | 12-15 mm | P12 | BLE | Continuous auto-width tape |
-| D30 / D35 / Q30 / Q30S / D110 | 6-15 mm | D-series | BLE | Rotated tape, die-cut and continuous |
+| D30 / D35 / Q30 / Q30S | 6-15 mm | D-series | BLE | Rotated tape, die-cut and continuous |
 | D50 | 16-24 mm | D-series | BLE | Wide rotated tape, die-cut and continuous |
 | M110 / M110S / M120 | 20-48 mm | M110 | BLE, USB | Die-cut, round, and continuous rolls (M110S right-aligned) |
 | M200 / M250 | 20-75 mm | M-series | BLE, USB | Die-cut, round, and continuous rolls |

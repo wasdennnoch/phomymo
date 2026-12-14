@@ -78,7 +78,7 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
   },
   {
     id: 'd-series',
-    name: 'D30 / D35 / Q30 / Q30S / D110',
+    name: 'D30 / D35 / Q30 / Q30S',
     group: 'D-Series',
     description: 'Smart mini label makers, 6-15mm die-cut & continuous tape (203 DPI)',
     protocol: 'd-series',
@@ -95,7 +95,7 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
     transports: ['ble'],
     tapeWidthsMm: [6, 12, 14, 15],
     defaultTapeWidthMm: 12,
-    namePatterns: ['D30', 'D35', 'Q30S', 'Q30', 'D110'],
+    namePatterns: ['D30', 'D35', 'Q30S', 'Q30'],
     defaultPresetId: '40x12',
     presets: D_SERIES_PRESETS,
   },
