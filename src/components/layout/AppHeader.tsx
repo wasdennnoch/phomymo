@@ -151,18 +151,18 @@ export function AppHeader() {
 
   return (
     <header className="flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-2.5 sm:px-4 h-12 shrink-0">
-      {/* Brand & Navigation */}
-      <div className="flex items-center gap-1 shrink-0">
+      {/* Brand, Navigation & Desktop quick selectors */}
+      <div className="flex items-center gap-1 min-w-0">
         <Link
           to="/"
           aria-label="Phomymo Editor"
-          className="flex items-center gap-1.5 rounded-md px-1.5 py-1 font-semibold text-sm text-neutral-900 hover:bg-neutral-100"
+          className="flex items-center gap-1.5 rounded-md px-1.5 py-1 font-semibold text-sm text-neutral-900 hover:bg-neutral-100 shrink-0"
         >
           <Tag className="h-4 w-4" />
           <span className="hidden sm:inline">Phomymo</span>
         </Link>
 
-        <nav className="flex items-center gap-0.5 ml-0.5" aria-label="Primary">
+        <nav className="flex items-center gap-0.5 ml-0.5 shrink-0" aria-label="Primary">
           <Link
             to="/designs"
             aria-label="Designs"
@@ -188,26 +188,28 @@ export function AppHeader() {
             <span className="hidden md:inline">Settings</span>
           </Link>
         </nav>
-      </div>
 
-      {/* Desktop quick selectors: Printer model & Label size */}
-      <div className="hidden lg:flex items-center gap-1.5 min-w-0">
-        <AppSelect
-          id="header-printer-select"
-          ariaLabel="Header printer model"
-          value={settings.printerId}
-          options={definitions.map((d) => ({ value: d.id, label: d.name, group: d.group }))}
-          onValueChange={handleHeaderPrinterChange}
-          className="w-44 xl:w-52"
-        />
-        <AppSelect
-          id="header-label-size-select"
-          ariaLabel="Header label size"
-          value={currentSizeValue}
-          options={sizeOptions}
-          onValueChange={handleHeaderSizeChange}
-          className="w-40 xl:w-44"
-        />
+        {pathname !== '/settings' && (
+          <div className="hidden lg:flex items-center gap-1.5 min-w-0">
+            <div className="h-5 w-px bg-neutral-200 mx-1 shrink-0" />
+            <AppSelect
+              id="header-printer-select"
+              ariaLabel="Header printer model"
+              value={settings.printerId}
+              options={definitions.map((d) => ({ value: d.id, label: d.name, group: d.group }))}
+              onValueChange={handleHeaderPrinterChange}
+              className="w-44 xl:w-52"
+            />
+            <AppSelect
+              id="header-label-size-select"
+              ariaLabel="Header label size"
+              value={currentSizeValue}
+              options={sizeOptions}
+              onValueChange={handleHeaderSizeChange}
+              className="w-40 xl:w-44"
+            />
+          </div>
+        )}
       </div>
 
       {/* Right actions: Preview, Save, Connection status, Print */}

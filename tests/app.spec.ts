@@ -361,6 +361,10 @@ test.describe('Phomymo React Desktop Integration', () => {
     const errors = await attachErrorCollectors(page);
     await page.goto('/settings');
 
+    // Header printer & label size selectors are hidden while the Settings page is open
+    await expect(page.locator('#header-printer-select')).toHaveCount(0);
+    await expect(page.locator('#header-label-size-select')).toHaveCount(0);
+
     // Switch from P12 to M110 / M120 (fixed die-cut printer: no Continuous auto-width, 1-8 density)
     await page.locator('#settings-printer').click();
     await page.getByRole('option', { name: 'M110 / M120', exact: true }).click();
