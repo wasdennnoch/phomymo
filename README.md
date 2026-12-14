@@ -88,6 +88,10 @@ Web Bluetooth and WebUSB require HTTPS when accessed from anything other than `l
 Unit and component tests run with Vitest (jsdom), and browser integration tests run with Playwright on both desktop and mobile viewports:
 
 ```bash
+# Lint and formatting checks
+pnpm lint
+pnpm format:check
+
 # Typecheck
 pnpm exec tsc --noEmit
 

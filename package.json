@@ -16,7 +16,17 @@
 		"lint": "eslint --max-warnings=0 .",
 		"lint:fix": "eslint --fix --max-warnings=0 .",
 		"format": "prettier --write .",
-		"format:check": "prettier --check ."
+		"format:check": "prettier --check .",
+		"prepare": "husky"
+	},
+	"lint-staged": {
+		"*.{ts,tsx}": [
+			"eslint --max-warnings=0",
+			"prettier --check"
+		],
+		"*.{js,mjs,cjs,json,css,html,md,yml,yaml}": [
+			"prettier --check"
+		]
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.9.0",
