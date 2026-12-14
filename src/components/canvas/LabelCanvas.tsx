@@ -155,8 +155,9 @@ export function LabelCanvas() {
     return () => observer.disconnect();
   }, []);
 
-  // Auto-fit zoom on initial viewport measurement
-  const didInitialFitRef = useRef(false);
+  // Auto-fit zoom on initial viewport measurement and whenever the label size/preset changes
+  // (ignoring live autoWidth growth/shrink while editing continuous tape).
+  const lastFittedKeyRef = useRef<string | null>(null);
   const fitToViewport = useCallback(() => {
     const padX = stageSize.width < 640 ? 40 : 96;
     const padY = stageSize.height < 500 ? 64 : 112;
@@ -166,12 +167,15 @@ export function LabelCanvas() {
     setViewport(fitZoom, { x: 0, y: 0 });
   }, [stageSize.width, stageSize.height, labelWidth, labelHeight, setViewport]);
 
+  const labelFitKey = `${labelSize.mode}:${labelSize.presetId ?? ''}:${labelSize.heightMm}:${labelSize.shape}:${labelSize.autoWidth ? 'auto' : labelSize.widthMm}`;
+
   useEffect(() => {
-    if (!didInitialFitRef.current && stageSize.width > 0 && stageSize.height > 0) {
-      didInitialFitRef.current = true;
+    if (stageSize.width <= 0 || stageSize.height <= 0) return;
+    if (lastFittedKeyRef.current !== labelFitKey) {
+      lastFittedKeyRef.current = labelFitKey;
       fitToViewport();
     }
-  }, [stageSize.width, stageSize.height, fitToViewport]);
+  }, [stageSize.width, stageSize.height, labelFitKey, fitToViewport]);
 
   // Track Spacebar for desktop hand-pan mode
   useEffect(() => {

@@ -388,12 +388,19 @@ test.describe('Phomymo React Desktop Integration', () => {
     await expect(page.locator('#prop-h')).toHaveValue('128');
     await expect(page.locator('#prop-w')).toHaveValue('128');
 
-    // Desktop header also exposes Printer Model and Label Size dropdowns directly
+    // Desktop header also exposes Printer Model and Label Size dropdowns directly,
+    // and changing printer/size re-fits the canvas zoom automatically.
     await expect(page.locator('#header-printer-select')).toBeVisible();
     await expect(page.locator('#header-label-size-select')).toBeVisible();
+    const shippingZoom = Number(
+      (await page.getByTestId('zoom-level').textContent())?.replace('%', '')
+    );
+    expect(shippingZoom).toBeLessThan(80);
     await page.locator('#header-printer-select').click();
     await page.getByRole('option', { name: 'Phomemo P12 / P12 Pro' }).click();
     await expect(page.getByTestId('label-dimensions-badge')).toContainText('12 mm · Auto');
+    const tapeZoom = Number((await page.getByTestId('zoom-level').textContent())?.replace('%', ''));
+    expect(tapeZoom).toBeGreaterThan(shippingZoom * 2);
 
     expect(errors).toEqual([]);
   });
