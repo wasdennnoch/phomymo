@@ -1,49 +1,38 @@
-import { PX_PER_MM } from '@/core/schemas/label';
-import { buildTapePresets } from './presets';
-import {
-  PHOMEMO_CMD,
-  padRasterRows,
-  rotateRaster90CW,
-  sendChunked,
-} from './protocolUtils';
-import type {
-  PrinterDefinition,
-  PrinterDriver,
-  PrinterTransport,
-  PrintJobOptions,
-  RasterData,
-} from './types';
+import { PX_PER_MM } from "@/core/schemas/label";
+import { buildTapePresets } from "./presets";
+import { PHOMEMO_CMD, padRasterRows, rotateRaster90CW, sendChunked } from "./protocolUtils";
+import type { PrinterDefinition, PrinterDriver, PrinterTransport, PrintJobOptions, RasterData } from "./types";
 
 export const P12_CMD = {
-  // 6-packet proprietary init sequence (soburi/phomemo_p12 protocol)
-  INIT_SEQUENCE: [
-    new Uint8Array([0x1f, 0x11, 0x38]),
-    new Uint8Array([0x1f, 0x11, 0x11, 0x1f, 0x11, 0x12, 0x1f, 0x11, 0x09, 0x1f, 0x11, 0x13]),
-    new Uint8Array([0x1f, 0x11, 0x09]),
-    new Uint8Array([0x1f, 0x11, 0x19, 0x1f, 0x11, 0x11]),
-    new Uint8Array([0x1f, 0x11, 0x19]),
-    new Uint8Array([0x1f, 0x11, 0x07]),
-  ],
-  // 1F 11 02 nn (nn = 1 light ... 4 very dark). Persists on the printer until power-off.
-  DENSITY: PHOMEMO_CMD.DENSITY,
-  HEADER: PHOMEMO_CMD.RASTER_INIT_HEADER,
-  // ESC d 13 (feed 13 lines)
-  FEED: new Uint8Array([0x1b, 0x64, 0x0d]),
+	// 6-packet proprietary init sequence (soburi/phomemo_p12 protocol)
+	INIT_SEQUENCE: [
+		new Uint8Array([0x1f, 0x11, 0x38]),
+		new Uint8Array([0x1f, 0x11, 0x11, 0x1f, 0x11, 0x12, 0x1f, 0x11, 0x09, 0x1f, 0x11, 0x13]),
+		new Uint8Array([0x1f, 0x11, 0x09]),
+		new Uint8Array([0x1f, 0x11, 0x19, 0x1f, 0x11, 0x11]),
+		new Uint8Array([0x1f, 0x11, 0x19]),
+		new Uint8Array([0x1f, 0x11, 0x07]),
+	],
+	// 1F 11 02 nn (nn = 1 light ... 4 very dark). Persists on the printer until power-off.
+	DENSITY: PHOMEMO_CMD.DENSITY,
+	HEADER: PHOMEMO_CMD.RASTER_INIT_HEADER,
+	// ESC d 13 (feed 13 lines)
+	FEED: new Uint8Array([0x1b, 0x64, 0x0d]),
 } as const;
 
 /**
  * Clamp density to the P12's four hardware levels (1 = light ... 4 = very dark).
  */
 export function p12DensityLevel(density: number): number {
-  return Math.min(4, Math.max(1, Math.round(density)));
+	return Math.min(4, Math.max(1, Math.round(density)));
 }
 
 // 5x7 pixel glyphs for density test labels 1-4 (pure bitmap so tests need no DOM canvas)
 const DIGIT_GLYPHS: Record<number, string[]> = {
-  1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
-  2: ['.###.', '#...#', '....#', '..##.', '.#...', '#....', '#####'],
-  3: ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],
-  4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+	1: ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+	2: [".###.", "#...#", "....#", "..##.", ".#...", "#....", "#####"],
+	3: [".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."],
+	4: ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
 };
 
 /**
@@ -51,150 +40,147 @@ const DIGIT_GLYPHS: Record<number, string[]> = {
  * solid black bar, and 50% checkerboard swatch for comparing P12 heat levels.
  */
 export function createP12DensityStripRaster(level: number): RasterData {
-  const widthPx = 112; // 14mm wide strip
-  const heightPx = 96; // 12mm tape height
-  const widthBytes = widthPx / 8;
-  const data = new Uint8Array(widthBytes * heightPx);
+	const widthPx = 112; // 14mm wide strip
+	const heightPx = 96; // 12mm tape height
+	const widthBytes = widthPx / 8;
+	const data = new Uint8Array(widthBytes * heightPx);
 
-  const setPixel = (x: number, y: number) => {
-    if (x < 0 || x >= widthPx || y < 0 || y >= heightPx) return;
-    const byteIdx = y * widthBytes + (x >> 3);
-    const bitIdx = 7 - (x & 7);
-    data[byteIdx] |= 1 << bitIdx;
-  };
+	const setPixel = (x: number, y: number) => {
+		if (x < 0 || x >= widthPx || y < 0 || y >= heightPx) return;
+		const byteIdx = y * widthBytes + (x >> 3);
+		const bitIdx = 7 - (x & 7);
+		data[byteIdx] |= 1 << bitIdx;
+	};
 
-  // Draw bold scaled digit (5x scale = 25x35px) on the left side
-  const glyph = DIGIT_GLYPHS[level] ?? DIGIT_GLYPHS[1];
-  const scale = 5;
-  const digitOriginX = 6;
-  const digitOriginY = Math.floor((heightPx - glyph.length * scale) / 2);
-  for (let gy = 0; gy < glyph.length; gy++) {
-    for (let gx = 0; gx < glyph[gy].length; gx++) {
-      if (glyph[gy][gx] === '#') {
-        for (let sy = 0; sy < scale; sy++) {
-          for (let sx = 0; sx < scale; sx++) {
-            setPixel(digitOriginX + gx * scale + sx, digitOriginY + gy * scale + sy);
-          }
-        }
-      }
-    }
-  }
+	// Draw bold scaled digit (5x scale = 25x35px) on the left side
+	const glyph = DIGIT_GLYPHS[level] ?? DIGIT_GLYPHS[1];
+	const scale = 5;
+	const digitOriginX = 6;
+	const digitOriginY = Math.floor((heightPx - glyph.length * scale) / 2);
+	for (let gy = 0; gy < glyph.length; gy++) {
+		for (let gx = 0; gx < glyph[gy].length; gx++) {
+			if (glyph[gy][gx] === "#") {
+				for (let sy = 0; sy < scale; sy++) {
+					for (let sx = 0; sx < scale; sx++) {
+						setPixel(digitOriginX + gx * scale + sx, digitOriginY + gy * scale + sy);
+					}
+				}
+			}
+		}
+	}
 
-  // Solid black bar (x = 40..76)
-  for (let y = 8; y < heightPx - 8; y++) {
-    for (let x = 40; x < 76; x++) {
-      setPixel(x, y);
-    }
-  }
+	// Solid black bar (x = 40..76)
+	for (let y = 8; y < heightPx - 8; y++) {
+		for (let x = 40; x < 76; x++) {
+			setPixel(x, y);
+		}
+	}
 
-  // 50% checkerboard dither swatch (x = 82..106)
-  for (let y = 8; y < heightPx - 8; y++) {
-    for (let x = 82; x < 106; x++) {
-      if (((x + y) & 1) === 0) setPixel(x, y);
-    }
-  }
+	// 50% checkerboard dither swatch (x = 82..106)
+	for (let y = 8; y < heightPx - 8; y++) {
+		for (let x = 82; x < 106; x++) {
+			if (((x + y) & 1) === 0) setPixel(x, y);
+		}
+	}
 
-  return { data, widthBytes, heightLines: heightPx };
+	return { data, widthBytes, heightLines: heightPx };
 }
 
 export const p12PrinterDefinition: PrinterDefinition = {
-  id: 'p12',
-  name: 'P12 / P12 Pro',
-  group: 'Tape Printers',
-  description: '12mm continuous tape label maker (203 DPI)',
-  protocol: 'p12',
-  dpi: 203,
-  widthBytes: 12,
-  maxPrintWidthMm: 12,
-  alignment: 'center',
-  densityLevels: 4,
-  defaultDensity: 3,
-  densityLabels: ['Light', 'Medium', 'Dark', 'Very Dark'],
-  rotated: true,
-  supportsContinuous: true,
-  supportsAutoWidth: true,
-  transports: ['ble'],
-  tapeWidthsMm: [12],
-  defaultTapeWidthMm: 12,
-  namePatterns: ['P12 PRO', 'P12PRO', 'P12'],
-  defaultPresetId: 'continuous',
-  presets: buildTapePresets([12]),
+	id: "p12",
+	name: "P12 / P12 Pro",
+	group: "Tape Printers",
+	description: "12mm continuous tape label maker (203 DPI)",
+	protocol: "p12",
+	dpi: 203,
+	widthBytes: 12,
+	maxPrintWidthMm: 12,
+	alignment: "center",
+	densityLevels: 4,
+	defaultDensity: 3,
+	densityLabels: ["Light", "Medium", "Dark", "Very Dark"],
+	rotated: true,
+	supportsContinuous: true,
+	supportsAutoWidth: true,
+	transports: ["ble"],
+	tapeWidthsMm: [12],
+	defaultTapeWidthMm: 12,
+	namePatterns: ["P12 PRO", "P12PRO", "P12"],
+	defaultPresetId: "continuous",
+	presets: buildTapePresets([12]),
 };
 
 async function sendP12InitSequence(transport: PrinterTransport): Promise<void> {
-  for (const packet of P12_CMD.INIT_SEQUENCE) {
-    await transport.send(packet);
-    if (transport.waitForResponse) {
-      await transport.waitForResponse(500);
-    } else {
-      await transport.delay(100);
-    }
-  }
+	for (const packet of P12_CMD.INIT_SEQUENCE) {
+		await transport.send(packet);
+		if (transport.waitForResponse) {
+			await transport.waitForResponse(500);
+		} else {
+			await transport.delay(100);
+		}
+	}
 }
 
 async function sendP12Raster(
-  transport: PrinterTransport,
-  raster: RasterData,
-  onProgress?: (percent: number) => void
+	transport: PrinterTransport,
+	raster: RasterData,
+	onProgress?: (percent: number) => void,
 ): Promise<void> {
-  await transport.send(P12_CMD.HEADER(raster.widthBytes, raster.heightLines));
-  await sendChunked(transport, raster.data, 128, 20, onProgress);
+	await transport.send(P12_CMD.HEADER(raster.widthBytes, raster.heightLines));
+	await sendChunked(transport, raster.data, 128, 20, onProgress);
 }
 
 export function createP12ProtocolDriver(definition: PrinterDefinition): PrinterDriver {
-  return {
-    definition,
+	return {
+		definition,
 
-    async print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void> {
-      const rotated = rotateRaster90CW(raster);
-      const leadRows = Math.round((options.leadMarginMm ?? 0) * PX_PER_MM);
-      const trailRows = Math.round((options.trailMarginMm ?? 0) * PX_PER_MM);
-      const padded = padRasterRows(rotated, leadRows, trailRows);
+		async print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void> {
+			const rotated = rotateRaster90CW(raster);
+			const leadRows = Math.round((options.leadMarginMm ?? 0) * PX_PER_MM);
+			const trailRows = Math.round((options.trailMarginMm ?? 0) * PX_PER_MM);
+			const padded = padRasterRows(rotated, leadRows, trailRows);
 
-      await sendP12InitSequence(transport);
+			await sendP12InitSequence(transport);
 
-      const level = p12DensityLevel(options.density);
-      await transport.send(P12_CMD.DENSITY(level));
-      await transport.delay(50);
+			const level = p12DensityLevel(options.density);
+			await transport.send(P12_CMD.DENSITY(level));
+			await transport.delay(50);
 
-      await sendP12Raster(transport, padded, options.onProgress);
+			await sendP12Raster(transport, padded, options.onProgress);
 
-      if (options.feedAfterPrint !== false) {
-        await transport.delay(100);
-        await transport.send(P12_CMD.FEED);
-        await transport.delay(50);
-        await transport.send(P12_CMD.FEED);
-      }
-    },
+			if (options.feedAfterPrint !== false) {
+				await transport.delay(100);
+				await transport.send(P12_CMD.FEED);
+				await transport.delay(50);
+				await transport.send(P12_CMD.FEED);
+			}
+		},
 
-    async printDensityTest(
-      transport: PrinterTransport,
-      onProgress?: (percent: number) => void
-    ): Promise<void> {
-      await sendP12InitSequence(transport);
+		async printDensityTest(transport: PrinterTransport, onProgress?: (percent: number) => void): Promise<void> {
+			await sendP12InitSequence(transport);
 
-      // P12/A30 use 4 hardware density levels (1 = lightest, 4 = darkest)
-      for (let level = 1; level <= 4; level++) {
-        await transport.send(P12_CMD.DENSITY(level));
-        await transport.delay(50);
+			// P12/A30 use 4 hardware density levels (1 = lightest, 4 = darkest)
+			for (let level = 1; level <= 4; level++) {
+				await transport.send(P12_CMD.DENSITY(level));
+				await transport.delay(50);
 
-        const strip = rotateRaster90CW(createP12DensityStripRaster(level));
-        const padded = padRasterRows(strip, 0, level < 4 ? 3 * PX_PER_MM : 0);
+				const strip = rotateRaster90CW(createP12DensityStripRaster(level));
+				const padded = padRasterRows(strip, 0, level < 4 ? 3 * PX_PER_MM : 0);
 
-        await sendP12Raster(transport, padded, (pct) => {
-          if (onProgress) {
-            onProgress(Math.round(((level - 1 + pct / 100) / 4) * 100));
-          }
-        });
-        await transport.delay(100);
-      }
+				await sendP12Raster(transport, padded, pct => {
+					if (onProgress) {
+						onProgress(Math.round(((level - 1 + pct / 100) / 4) * 100));
+					}
+				});
+				await transport.delay(100);
+			}
 
-      await transport.send(P12_CMD.FEED);
-      await transport.delay(50);
-      await transport.send(P12_CMD.FEED);
-      onProgress?.(100);
-    },
-  };
+			await transport.send(P12_CMD.FEED);
+			await transport.delay(50);
+			await transport.send(P12_CMD.FEED);
+			onProgress?.(100);
+		},
+	};
 }
 
 export const p12Driver: PrinterDriver = createP12ProtocolDriver(p12PrinterDefinition);

@@ -1,46 +1,46 @@
-import type { PrinterDefinition, PrinterDriver } from './types';
-import { p12Driver } from './p12Driver';
-import { BUILTIN_PRINTER_DRIVERS } from './catalog';
+import type { PrinterDefinition, PrinterDriver } from "./types";
+import { p12Driver } from "./p12Driver";
+import { BUILTIN_PRINTER_DRIVERS } from "./catalog";
 
 const drivers = new Map<string, PrinterDriver>();
 
 export function registerPrinterDriver(driver: PrinterDriver): void {
-  drivers.set(driver.definition.id, driver);
+	drivers.set(driver.definition.id, driver);
 }
 
 export function getDefaultPrinter(): PrinterDriver {
-  return p12Driver;
+	return p12Driver;
 }
 
 export function getPrinterDriver(id: string): PrinterDriver {
-  return drivers.get(id) ?? p12Driver;
+	return drivers.get(id) ?? p12Driver;
 }
 
 export function listPrinterDrivers(): PrinterDriver[] {
-  return Array.from(drivers.values());
+	return Array.from(drivers.values());
 }
 
 export function listPrinterDefinitions(): PrinterDefinition[] {
-  return listPrinterDrivers().map(d => d.definition);
+	return listPrinterDrivers().map(d => d.definition);
 }
 
 export function detectPrinterByDeviceName(deviceName: string): PrinterDriver | null {
-  if (!deviceName) return null;
-  const upper = deviceName.toUpperCase();
-  const candidates: Array<{ pattern: string; driver: PrinterDriver }> = [];
-  for (const driver of drivers.values()) {
-    for (const pattern of driver.definition.namePatterns) {
-      candidates.push({ pattern: pattern.toUpperCase(), driver });
-    }
-  }
-  // Longer patterns match first for specificity (e.g., "P12 PRO" before "P12")
-  candidates.sort((a, b) => b.pattern.length - a.pattern.length);
-  for (const { pattern, driver } of candidates) {
-    if (upper.startsWith(pattern)) return driver;
-  }
-  return null;
+	if (!deviceName) return null;
+	const upper = deviceName.toUpperCase();
+	const candidates: Array<{ pattern: string; driver: PrinterDriver }> = [];
+	for (const driver of drivers.values()) {
+		for (const pattern of driver.definition.namePatterns) {
+			candidates.push({ pattern: pattern.toUpperCase(), driver });
+		}
+	}
+	// Longer patterns match first for specificity (e.g., "P12 PRO" before "P12")
+	candidates.sort((a, b) => b.pattern.length - a.pattern.length);
+	for (const { pattern, driver } of candidates) {
+		if (upper.startsWith(pattern)) return driver;
+	}
+	return null;
 }
 
 for (const driver of BUILTIN_PRINTER_DRIVERS) {
-  registerPrinterDriver(driver);
+	registerPrinterDriver(driver);
 }

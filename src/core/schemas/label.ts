@@ -1,155 +1,143 @@
-import * as v from 'valibot';
+import * as v from "valibot";
 
 export const PX_PER_MM = 8; // 203 DPI (~8 dots/mm)
 
 export const LABEL_LIMITS = {
-  minWidthMm: 10,
-  maxWidthMm: 500,
-  minHeightMm: 6,
-  maxHeightMm: 200,
+	minWidthMm: 10,
+	maxWidthMm: 500,
+	minHeightMm: 6,
+	maxHeightMm: 200,
 } as const;
 
 export const ELEMENT_MIN_SIZES = {
-  text: { width: 32, height: 16 },
-  shape: { width: 10, height: 10 },
-  image: { width: 20, height: 20 },
-  barcode: { width: 60, height: 32 },
-  qr: { width: 32, height: 32 },
+	text: { width: 32, height: 16 },
+	shape: { width: 10, height: 10 },
+	image: { width: 20, height: 20 },
+	barcode: { width: 60, height: 32 },
+	qr: { width: 32, height: 32 },
 } as const;
 
 export const AVAILABLE_FONTS = [
-  { value: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', label: 'System Sans' },
-  { value: 'Arial, Helvetica, sans-serif', label: 'Arial / Helvetica' },
-  { value: 'Georgia, "Times New Roman", serif', label: 'Serif (Georgia)' },
-  { value: '"Courier New", ui-monospace, monospace', label: 'Monospace' },
-  { value: 'Impact, "Arial Black", sans-serif', label: 'Impact' },
+	{ value: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', label: "System Sans" },
+	{ value: "Arial, Helvetica, sans-serif", label: "Arial / Helvetica" },
+	{ value: 'Georgia, "Times New Roman", serif', label: "Serif (Georgia)" },
+	{ value: '"Courier New", ui-monospace, monospace', label: "Monospace" },
+	{ value: 'Impact, "Arial Black", sans-serif', label: "Impact" },
 ] as const;
 
 const BaseElementFields = {
-  id: v.pipe(v.string(), v.minLength(1)),
-  x: v.number(),
-  y: v.number(),
-  width: v.pipe(v.number(), v.minValue(1)),
-  height: v.pipe(v.number(), v.minValue(1)),
-  rotation: v.optional(v.number(), 0),
+	id: v.pipe(v.string(), v.minLength(1)),
+	x: v.number(),
+	y: v.number(),
+	width: v.pipe(v.number(), v.minValue(1)),
+	height: v.pipe(v.number(), v.minValue(1)),
+	rotation: v.optional(v.number(), 0),
 };
 
 export const TextElementSchema = v.object({
-  ...BaseElementFields,
-  type: v.literal('text'),
-  text: v.string(),
-  fontSize: v.optional(v.pipe(v.number(), v.minValue(6), v.maxValue(400)), 24),
-  fontFamily: v.optional(v.string(), AVAILABLE_FONTS[0].value),
-  fontWeight: v.optional(v.picklist(['normal', 'bold']), 'normal'),
-  fontStyle: v.optional(v.picklist(['normal', 'italic']), 'normal'),
-  textDecoration: v.optional(v.picklist(['none', 'underline']), 'none'),
-  align: v.optional(v.picklist(['left', 'center', 'right']), 'left'),
-  verticalAlign: v.optional(v.picklist(['top', 'middle', 'bottom']), 'middle'),
-  color: v.optional(v.picklist(['black', 'white']), 'black'),
-  background: v.optional(v.picklist(['transparent', 'white', 'black']), 'transparent'),
-  noWrap: v.optional(v.boolean(), false),
-  clipOverflow: v.optional(v.boolean(), false),
-  autoScale: v.optional(v.boolean(), true),
-  autoWidth: v.optional(v.boolean(), true),
+	...BaseElementFields,
+	type: v.literal("text"),
+	text: v.string(),
+	fontSize: v.optional(v.pipe(v.number(), v.minValue(6), v.maxValue(400)), 24),
+	fontFamily: v.optional(v.string(), AVAILABLE_FONTS[0].value),
+	fontWeight: v.optional(v.picklist(["normal", "bold"]), "normal"),
+	fontStyle: v.optional(v.picklist(["normal", "italic"]), "normal"),
+	textDecoration: v.optional(v.picklist(["none", "underline"]), "none"),
+	align: v.optional(v.picklist(["left", "center", "right"]), "left"),
+	verticalAlign: v.optional(v.picklist(["top", "middle", "bottom"]), "middle"),
+	color: v.optional(v.picklist(["black", "white"]), "black"),
+	background: v.optional(v.picklist(["transparent", "white", "black"]), "transparent"),
+	noWrap: v.optional(v.boolean(), false),
+	clipOverflow: v.optional(v.boolean(), false),
+	autoScale: v.optional(v.boolean(), true),
+	autoWidth: v.optional(v.boolean(), true),
 });
 
-export const ShapeTypeSchema = v.picklist(['rectangle', 'ellipse', 'triangle', 'line']);
-export const DitherFillSchema = v.picklist([
-  'none',
-  'white',
-  'black',
-  'dither-25',
-  'dither-50',
-  'dither-75',
-]);
+export const ShapeTypeSchema = v.picklist(["rectangle", "ellipse", "triangle", "line"]);
+export const DitherFillSchema = v.picklist(["none", "white", "black", "dither-25", "dither-50", "dither-75"]);
 
 export const ShapeElementSchema = v.object({
-  ...BaseElementFields,
-  type: v.literal('shape'),
-  shapeType: ShapeTypeSchema,
-  fill: v.optional(DitherFillSchema, 'black'),
-  stroke: v.optional(v.picklist(['none', 'black', 'white']), 'none'),
-  strokeWidth: v.optional(v.pipe(v.number(), v.minValue(1), v.maxValue(20)), 2),
-  cornerRadius: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
+	...BaseElementFields,
+	type: v.literal("shape"),
+	shapeType: ShapeTypeSchema,
+	fill: v.optional(DitherFillSchema, "black"),
+	stroke: v.optional(v.picklist(["none", "black", "white"]), "none"),
+	strokeWidth: v.optional(v.pipe(v.number(), v.minValue(1), v.maxValue(20)), 2),
+	cornerRadius: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
 });
 
-export const DitherAlgorithmSchema = v.picklist([
-  'threshold',
-  'floyd-steinberg',
-  'atkinson',
-  'ordered',
-]);
+export const DitherAlgorithmSchema = v.picklist(["threshold", "floyd-steinberg", "atkinson", "ordered"]);
 
 export const ImageElementSchema = v.object({
-  ...BaseElementFields,
-  type: v.literal('image'),
-  imageData: v.string(),
-  naturalWidth: v.pipe(v.number(), v.minValue(1)),
-  naturalHeight: v.pipe(v.number(), v.minValue(1)),
-  lockAspectRatio: v.optional(v.boolean(), true),
-  dither: v.optional(DitherAlgorithmSchema, 'floyd-steinberg'),
-  brightness: v.optional(v.pipe(v.number(), v.minValue(-100), v.maxValue(100)), 0),
-  contrast: v.optional(v.pipe(v.number(), v.minValue(-100), v.maxValue(100)), 0),
+	...BaseElementFields,
+	type: v.literal("image"),
+	imageData: v.string(),
+	naturalWidth: v.pipe(v.number(), v.minValue(1)),
+	naturalHeight: v.pipe(v.number(), v.minValue(1)),
+	lockAspectRatio: v.optional(v.boolean(), true),
+	dither: v.optional(DitherAlgorithmSchema, "floyd-steinberg"),
+	brightness: v.optional(v.pipe(v.number(), v.minValue(-100), v.maxValue(100)), 0),
+	contrast: v.optional(v.pipe(v.number(), v.minValue(-100), v.maxValue(100)), 0),
 });
 
-export const BarcodeFormatSchema = v.picklist(['CODE128', 'EAN13', 'CODE39', 'UPCA']);
+export const BarcodeFormatSchema = v.picklist(["CODE128", "EAN13", "CODE39", "UPCA"]);
 
 export const BarcodeElementSchema = v.object({
-  ...BaseElementFields,
-  type: v.literal('barcode'),
-  barcodeData: v.string(),
-  barcodeFormat: v.optional(BarcodeFormatSchema, 'CODE128'),
-  showText: v.optional(v.boolean(), true),
+	...BaseElementFields,
+	type: v.literal("barcode"),
+	barcodeData: v.string(),
+	barcodeFormat: v.optional(BarcodeFormatSchema, "CODE128"),
+	showText: v.optional(v.boolean(), true),
 });
 
 export const QrElementSchema = v.object({
-  ...BaseElementFields,
-  type: v.literal('qr'),
-  qrData: v.string(),
-  errorCorrection: v.optional(v.picklist(['L', 'M', 'Q', 'H']), 'M'),
+	...BaseElementFields,
+	type: v.literal("qr"),
+	qrData: v.string(),
+	errorCorrection: v.optional(v.picklist(["L", "M", "Q", "H"]), "M"),
 });
 
-export const LabelElementSchema = v.variant('type', [
-  TextElementSchema,
-  ShapeElementSchema,
-  ImageElementSchema,
-  BarcodeElementSchema,
-  QrElementSchema,
+export const LabelElementSchema = v.variant("type", [
+	TextElementSchema,
+	ShapeElementSchema,
+	ImageElementSchema,
+	BarcodeElementSchema,
+	QrElementSchema,
 ]);
 
 export const LabelSizeSchema = v.object({
-  mode: v.picklist(['continuous', 'preset', 'custom']),
-  presetId: v.optional(v.string()),
-  widthMm: v.pipe(v.number(), v.minValue(LABEL_LIMITS.minWidthMm), v.maxValue(LABEL_LIMITS.maxWidthMm)),
-  heightMm: v.pipe(v.number(), v.minValue(LABEL_LIMITS.minHeightMm), v.maxValue(LABEL_LIMITS.maxHeightMm)),
-  shape: v.optional(v.picklist(['rect', 'round']), 'rect'),
-  continuous: v.boolean(),
-  autoWidth: v.boolean(),
+	mode: v.picklist(["continuous", "preset", "custom"]),
+	presetId: v.optional(v.string()),
+	widthMm: v.pipe(v.number(), v.minValue(LABEL_LIMITS.minWidthMm), v.maxValue(LABEL_LIMITS.maxWidthMm)),
+	heightMm: v.pipe(v.number(), v.minValue(LABEL_LIMITS.minHeightMm), v.maxValue(LABEL_LIMITS.maxHeightMm)),
+	shape: v.optional(v.picklist(["rect", "round"]), "rect"),
+	continuous: v.boolean(),
+	autoWidth: v.boolean(),
 });
 
 export const PrintSettingsSchema = v.object({
-  printerId: v.string(),
-  density: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)),
-  copies: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(99)),
-  feedAfterPrint: v.optional(v.boolean(), true),
-  leadMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
-  trailMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
-  autoDetectPrinter: v.optional(v.boolean(), true),
+	printerId: v.string(),
+	density: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)),
+	copies: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(99)),
+	feedAfterPrint: v.optional(v.boolean(), true),
+	leadMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
+	trailMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
+	autoDetectPrinter: v.optional(v.boolean(), true),
 });
 
 export const SavedDesignSchema = v.object({
-  id: v.pipe(v.string(), v.minLength(1)),
-  name: v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
-  updatedAt: v.number(),
-  labelSize: LabelSizeSchema,
-  elements: v.array(LabelElementSchema),
+	id: v.pipe(v.string(), v.minLength(1)),
+	name: v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
+	updatedAt: v.number(),
+	labelSize: LabelSizeSchema,
+	elements: v.array(LabelElementSchema),
 });
 
 export const ExportedDesignSchema = v.object({
-  version: v.optional(v.number(), 2),
-  name: v.optional(v.string(), 'Imported Label'),
-  labelSize: LabelSizeSchema,
-  elements: v.array(LabelElementSchema),
+	version: v.optional(v.number(), 2),
+	name: v.optional(v.string(), "Imported Label"),
+	labelSize: LabelSizeSchema,
+	elements: v.array(LabelElementSchema),
 });
 
 export type TextElement = v.InferOutput<typeof TextElementSchema>;
@@ -168,9 +156,9 @@ export type SavedDesign = v.InferOutput<typeof SavedDesignSchema>;
 export type ExportedDesign = v.InferOutput<typeof ExportedDesignSchema>;
 
 export function safeParseExportedDesign(input: unknown) {
-  return v.safeParse(ExportedDesignSchema, input);
+	return v.safeParse(ExportedDesignSchema, input);
 }
 
 export function safeParseSavedDesigns(input: unknown) {
-  return v.safeParse(v.array(SavedDesignSchema), input);
+	return v.safeParse(v.array(SavedDesignSchema), input);
 }

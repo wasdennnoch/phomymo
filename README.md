@@ -37,22 +37,22 @@ This is a fork of [transcriptionstream/phomymo](https://github.com/transcription
 
 ## Supported Printers
 
-| Model | Print Width | Protocol | Transport | Notes |
-|-------|-------------|----------|-----------|-------|
-| P12 / P12 Pro | 12 mm | P12 | BLE | Continuous auto-width tape, 4 density levels |
-| A30 | 12-15 mm | P12 | BLE | Continuous auto-width tape |
-| D30 / D35 / Q30 / Q30S | 6-15 mm | D-series | BLE | Rotated tape, die-cut and continuous |
-| D50 | 16-24 mm | D-series | BLE | Wide rotated tape, die-cut and continuous |
-| M110 / M110S / M120 | 20-48 mm | M110 | BLE, USB | Die-cut, round, and continuous rolls (M110S right-aligned) |
-| M200 / M250 | 20-75 mm | M-series | BLE, USB | Die-cut, round, and continuous rolls |
-| M220 / M221 / M260 | 20-72 mm | M-series | BLE, USB | Die-cut, round, and continuous rolls (M220 right-aligned) |
-| M02 / M02S / M02X | 48 mm | M02 | BLE | Pocket continuous paper rolls |
-| M02 Pro | 15 / 25 / 53 mm | M02 | BLE | 300 DPI continuous rolls |
-| M03 | 53 / 80 mm (72 mm print) | M-series | BLE | Dual-width pocket continuous rolls |
-| T02 | 48 mm | M-series | BLE | Mini sticker rolls |
-| M04S / M04AS | 15 / 53 / 80 / 110 mm | M04 | BLE | 300 DPI multi-width continuous rolls |
-| PM-241 / PM-241-BT | 25-102 mm | TSPL | USB, BLE | Shipping and barcode labels |
-| D520 | 20-108 mm | TSPL | BLE, USB | Shipping, square, and barcode labels |
+| Model                  | Print Width              | Protocol | Transport | Notes                                                      |
+| ---------------------- | ------------------------ | -------- | --------- | ---------------------------------------------------------- |
+| P12 / P12 Pro          | 12 mm                    | P12      | BLE       | Continuous auto-width tape, 4 density levels               |
+| A30                    | 12-15 mm                 | P12      | BLE       | Continuous auto-width tape                                 |
+| D30 / D35 / Q30 / Q30S | 6-15 mm                  | D-series | BLE       | Rotated tape, die-cut and continuous                       |
+| D50                    | 16-24 mm                 | D-series | BLE       | Wide rotated tape, die-cut and continuous                  |
+| M110 / M110S / M120    | 20-48 mm                 | M110     | BLE, USB  | Die-cut, round, and continuous rolls (M110S right-aligned) |
+| M200 / M250            | 20-75 mm                 | M-series | BLE, USB  | Die-cut, round, and continuous rolls                       |
+| M220 / M221 / M260     | 20-72 mm                 | M-series | BLE, USB  | Die-cut, round, and continuous rolls (M220 right-aligned)  |
+| M02 / M02S / M02X      | 48 mm                    | M02      | BLE       | Pocket continuous paper rolls                              |
+| M02 Pro                | 15 / 25 / 53 mm          | M02      | BLE       | 300 DPI continuous rolls                                   |
+| M03                    | 53 / 80 mm (72 mm print) | M-series | BLE       | Dual-width pocket continuous rolls                         |
+| T02                    | 48 mm                    | M-series | BLE       | Mini sticker rolls                                         |
+| M04S / M04AS           | 15 / 53 / 80 / 110 mm    | M04      | BLE       | 300 DPI multi-width continuous rolls                       |
+| PM-241 / PM-241-BT     | 25-102 mm                | TSPL     | USB, BLE  | Shipping and barcode labels                                |
+| D520                   | 20-108 mm                | TSPL     | BLE, USB  | Shipping, square, and barcode labels                       |
 
 When auto-detection is enabled in Settings, the app selects the matching printer model from the Bluetooth or USB device name and switches to a compatible label preset if needed.
 
@@ -105,15 +105,15 @@ If you already have a local Chromium binary installed, point Playwright at it wi
 
 ## Keyboard Shortcuts
 
-| Shortcut | Action |
-|----------|--------|
-| `Ctrl/Cmd + Z` | Undo |
-| `Ctrl/Cmd + Shift + Z` or `Ctrl/Cmd + Y` | Redo |
-| `Ctrl/Cmd + D` | Duplicate selected |
-| `Delete` / `Backspace` | Delete selected |
-| `Escape` | Clear selection / exit text editor |
-| `Ctrl/Cmd + Enter` | Confirm inline text edit |
-| `Arrow keys` | Nudge by 1 px (`Shift` for 8 px) |
+| Shortcut                                 | Action                             |
+| ---------------------------------------- | ---------------------------------- |
+| `Ctrl/Cmd + Z`                           | Undo                               |
+| `Ctrl/Cmd + Shift + Z` or `Ctrl/Cmd + Y` | Redo                               |
+| `Ctrl/Cmd + D`                           | Duplicate selected                 |
+| `Delete` / `Backspace`                   | Delete selected                    |
+| `Escape`                                 | Clear selection / exit text editor |
+| `Ctrl/Cmd + Enter`                       | Confirm inline text edit           |
+| `Arrow keys`                             | Nudge by 1 px (`Shift` for 8 px)   |
 
 ## Connection Notes
 

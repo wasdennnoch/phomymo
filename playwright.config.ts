@@ -1,33 +1,33 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testDir: './tests',
-  timeout: 30_000,
-  expect: { timeout: 5_000 },
-  fullyParallel: false,
-  retries: 0,
-  reporter: [['list']],
+	testDir: "./tests",
+	timeout: 30_000,
+	expect: { timeout: 5_000 },
+	fullyParallel: false,
+	retries: 0,
+	reporter: [["list"]],
 
-  use: {
-    baseURL: 'http://localhost:8081',
-    viewport: { width: 1440, height: 900 },
-    deviceScaleFactor: 2,
-    screenshot: 'off',
-    actionTimeout: 10_000,
-    ...(process.env.CHROME_PATH ? { launchOptions: { executablePath: process.env.CHROME_PATH } } : {}),
-  },
+	use: {
+		baseURL: "http://localhost:8081",
+		viewport: { width: 1440, height: 900 },
+		deviceScaleFactor: 2,
+		screenshot: "off",
+		actionTimeout: 10_000,
+		...(process.env.CHROME_PATH ? { launchOptions: { executablePath: process.env.CHROME_PATH } } : {}),
+	},
 
-  projects: [
-    {
-      name: 'desktop',
-      use: { viewport: { width: 1440, height: 900 } },
-    },
-  ],
+	projects: [
+		{
+			name: "desktop",
+			use: { viewport: { width: 1440, height: 900 } },
+		},
+	],
 
-  webServer: {
-    command: 'pnpm exec vite --port 8081 --strictPort',
-    port: 8081,
-    reuseExistingServer: !process.env.CI,
-    timeout: 15_000,
-  },
+	webServer: {
+		command: "pnpm exec vite --port 8081 --strictPort",
+		port: 8081,
+		reuseExistingServer: !process.env.CI,
+		timeout: 15_000,
+	},
 });

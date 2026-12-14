@@ -1,104 +1,97 @@
-export type PrinterProtocol =
-  | 'p12'
-  | 'd-series'
-  | 'm-series'
-  | 'm02'
-  | 'm04'
-  | 'm110'
-  | 'tspl';
+export type PrinterProtocol = "p12" | "d-series" | "m-series" | "m02" | "m04" | "m110" | "tspl";
 
-export type PrinterAlignment = 'left' | 'center' | 'right';
-export type TransportKind = 'ble' | 'usb';
+export type PrinterAlignment = "left" | "center" | "right";
+export type TransportKind = "ble" | "usb";
 
 export interface RasterData {
-  data: Uint8Array;
-  widthBytes: number;
-  heightLines: number;
+	data: Uint8Array;
+	widthBytes: number;
+	heightLines: number;
 }
 
 export interface PrinterInfo {
-  battery: number | null;
-  paper: 'ok' | 'out' | null;
-  firmware: string | null;
-  serial: string | null;
-  cover: 'open' | 'closed' | 'unknown' | null;
+	battery: number | null;
+	paper: "ok" | "out" | null;
+	firmware: string | null;
+	serial: string | null;
+	cover: "open" | "closed" | "unknown" | null;
 }
 
 export interface PrinterTransport {
-  readonly kind?: TransportKind;
-  connect(options?: { showAllDevices?: boolean }): Promise<boolean>;
-  disconnect(): Promise<void>;
-  isConnected(): boolean;
-  getDeviceName(): string;
-  send(data: Uint8Array): Promise<void>;
-  waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
-  waitForPrintComplete?(timeoutMs?: number): Promise<'complete' | 'cancelled' | 'timeout'>;
-  delay(ms: number): Promise<void>;
-  queryAll?(): Promise<void>;
-  getPrinterInfo?(): PrinterInfo;
-  onDisconnect?: (() => void) | null;
-  onPrinterInfo?: ((field: string, value: unknown, all: PrinterInfo) => void) | null;
+	readonly kind?: TransportKind;
+	connect(options?: { showAllDevices?: boolean }): Promise<boolean>;
+	disconnect(): Promise<void>;
+	isConnected(): boolean;
+	getDeviceName(): string;
+	send(data: Uint8Array): Promise<void>;
+	waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
+	waitForPrintComplete?(timeoutMs?: number): Promise<"complete" | "cancelled" | "timeout">;
+	delay(ms: number): Promise<void>;
+	queryAll?(): Promise<void>;
+	getPrinterInfo?(): PrinterInfo;
+	onDisconnect?: (() => void) | null;
+	onPrinterInfo?: ((field: string, value: unknown, all: PrinterInfo) => void) | null;
 }
 
 export interface LabelPreset {
-  id: string;
-  label: string;
-  widthMm: number;
-  heightMm: number;
-  shape: 'rect' | 'round';
-  continuous: boolean;
-  autoWidth: boolean;
-  widthBytes?: number;
-  group?: string;
+	id: string;
+	label: string;
+	widthMm: number;
+	heightMm: number;
+	shape: "rect" | "round";
+	continuous: boolean;
+	autoWidth: boolean;
+	widthBytes?: number;
+	group?: string;
 }
 
 export interface PrinterDefinition {
-  id: string;
-  name: string;
-  group: string;
-  description: string;
-  protocol: PrinterProtocol;
-  dpi: number;
-  widthBytes: number | null;
-  maxPrintWidthMm: number;
-  alignment: PrinterAlignment;
-  densityLevels: number;
-  defaultDensity: number;
-  densityLabels?: string[];
-  rotated: boolean;
-  supportsContinuous: boolean;
-  supportsAutoWidth: boolean;
-  transports: TransportKind[];
-  tapeWidthsMm: number[] | null;
-  defaultTapeWidthMm: number | null;
-  namePatterns: string[];
-  presets: LabelPreset[];
-  defaultPresetId: string;
-  tspl?: {
-    gapMm?: number;
-    offsetMm?: number;
-    sendEnd?: boolean;
-  };
+	id: string;
+	name: string;
+	group: string;
+	description: string;
+	protocol: PrinterProtocol;
+	dpi: number;
+	widthBytes: number | null;
+	maxPrintWidthMm: number;
+	alignment: PrinterAlignment;
+	densityLevels: number;
+	defaultDensity: number;
+	densityLabels?: string[];
+	rotated: boolean;
+	supportsContinuous: boolean;
+	supportsAutoWidth: boolean;
+	transports: TransportKind[];
+	tapeWidthsMm: number[] | null;
+	defaultTapeWidthMm: number | null;
+	namePatterns: string[];
+	presets: LabelPreset[];
+	defaultPresetId: string;
+	tspl?: {
+		gapMm?: number;
+		offsetMm?: number;
+		sendEnd?: boolean;
+	};
 }
 
 export interface PrintJobOptions {
-  density: number; // 1..definition.densityLevels
-  feedAfterPrint: boolean;
-  leadMarginMm: number;
-  trailMarginMm: number;
-  continuous: boolean;
-  labelWidthMm?: number;
-  labelHeightMm?: number;
-  transportKind?: TransportKind;
-  onProgress?: (percent: number) => void;
+	density: number; // 1..definition.densityLevels
+	feedAfterPrint: boolean;
+	leadMarginMm: number;
+	trailMarginMm: number;
+	continuous: boolean;
+	labelWidthMm?: number;
+	labelHeightMm?: number;
+	transportKind?: TransportKind;
+	onProgress?: (percent: number) => void;
 }
 
 export interface PrinterDriver {
-  definition: PrinterDefinition;
-  print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void>;
-  printDensityTest?(
-    transport: PrinterTransport,
-    onProgress?: (percent: number) => void,
-    transportKind?: TransportKind
-  ): Promise<void>;
+	definition: PrinterDefinition;
+	print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void>;
+	printDensityTest?(
+		transport: PrinterTransport,
+		onProgress?: (percent: number) => void,
+		transportKind?: TransportKind,
+	): Promise<void>;
 }

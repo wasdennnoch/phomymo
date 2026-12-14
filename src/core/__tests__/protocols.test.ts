@@ -1,240 +1,229 @@
-import { describe, expect, it } from 'vitest';
-import {
-  detectPrinterByDeviceName,
-  getPrinterDriver,
-  listPrinterDefinitions,
-} from '../printers/registry';
-import {
-  D_SERIES_CMD,
-  ESCPOS_CMD,
-  M02_CMD,
-  M04_CMD,
-  M110_CMD,
-  PHOMEMO_CMD,
-} from '../printers/protocols';
-import type { PrinterTransport, RasterData } from '../printers/types';
+import { describe, expect, it } from "vitest";
+import { detectPrinterByDeviceName, getPrinterDriver, listPrinterDefinitions } from "../printers/registry";
+import { D_SERIES_CMD, ESCPOS_CMD, M02_CMD, M04_CMD, M110_CMD, PHOMEMO_CMD } from "../printers/protocols";
+import type { PrinterTransport, RasterData } from "../printers/types";
 
-function createMockTransport(kind: 'ble' | 'usb' = 'ble') {
-  const sent: Uint8Array[] = [];
-  const transport: PrinterTransport = {
-    kind,
-    connect: async () => true,
-    disconnect: async () => {},
-    isConnected: () => true,
-    getDeviceName: () => 'MockPrinter',
-    send: async (bytes) => {
-      sent.push(new Uint8Array(bytes));
-    },
-    waitForResponse: async () => null,
-    delay: async () => {},
-  };
-  return { transport, sent };
+function createMockTransport(kind: "ble" | "usb" = "ble") {
+	const sent: Uint8Array[] = [];
+	const transport: PrinterTransport = {
+		kind,
+		connect: async () => true,
+		disconnect: async () => {},
+		isConnected: () => true,
+		getDeviceName: () => "MockPrinter",
+		send: async bytes => {
+			sent.push(new Uint8Array(bytes));
+		},
+		waitForResponse: async () => null,
+		delay: async () => {},
+	};
+	return { transport, sent };
 }
 
 const sampleRaster: RasterData = {
-  data: new Uint8Array(4 * 8).fill(0xaa), // 32x8 px
-  widthBytes: 4,
-  heightLines: 8,
+	data: new Uint8Array(4 * 8).fill(0xaa), // 32x8 px
+	widthBytes: 4,
+	heightLines: 8,
 };
 
-describe('multi-printer catalog, detection, and protocols', () => {
-  it('registers all 16 consolidated built-in printer profiles with matching density labels and hardware-accurate presets', () => {
-    const defs = listPrinterDefinitions();
-    expect(defs.length).toBe(16);
+describe("multi-printer catalog, detection, and protocols", () => {
+	it("registers all 16 consolidated built-in printer profiles with matching density labels and hardware-accurate presets", () => {
+		const defs = listPrinterDefinitions();
+		expect(defs.length).toBe(16);
 
-    for (const def of defs) {
-      expect(def.densityLabels).toHaveLength(def.densityLevels);
-      expect(def.name.startsWith('Phomemo ')).toBe(false);
-    }
+		for (const def of defs) {
+			expect(def.densityLabels).toHaveLength(def.densityLevels);
+			expect(def.name.startsWith("Phomemo ")).toBe(false);
+		}
 
-    // Tape & D-series support infinite auto-width
-    expect(getPrinterDriver('p12').definition.supportsAutoWidth).toBe(true);
-    expect(getPrinterDriver('a30').definition.supportsAutoWidth).toBe(true);
-    expect(getPrinterDriver('d-series').definition.supportsAutoWidth).toBe(true);
-    expect(getPrinterDriver('d-series').definition.presets.some((p) => p.heightMm === 6)).toBe(true);
-    expect(getPrinterDriver('d50').definition.supportsAutoWidth).toBe(true);
-    expect(getPrinterDriver('d50').definition.maxPrintWidthMm).toBe(24);
-    expect(getPrinterDriver('p12').definition.presets.some((p) => p.autoWidth)).toBe(true);
+		// Tape & D-series support infinite auto-width
+		expect(getPrinterDriver("p12").definition.supportsAutoWidth).toBe(true);
+		expect(getPrinterDriver("a30").definition.supportsAutoWidth).toBe(true);
+		expect(getPrinterDriver("d-series").definition.supportsAutoWidth).toBe(true);
+		expect(getPrinterDriver("d-series").definition.presets.some(p => p.heightMm === 6)).toBe(true);
+		expect(getPrinterDriver("d50").definition.supportsAutoWidth).toBe(true);
+		expect(getPrinterDriver("d50").definition.maxPrintWidthMm).toBe(24);
+		expect(getPrinterDriver("p12").definition.presets.some(p => p.autoWidth)).toBe(true);
 
-    // M03 and M04S carry per-preset widthBytes instead of duplicate printer entries
-    const m03 = getPrinterDriver('m03').definition;
-    expect(m03.presets.find((p) => p.id === '53x50')?.widthBytes).toBe(54);
-    expect(m03.presets.find((p) => p.id === '72x50')?.widthBytes).toBe(72);
+		// M03 and M04S carry per-preset widthBytes instead of duplicate printer entries
+		const m03 = getPrinterDriver("m03").definition;
+		expect(m03.presets.find(p => p.id === "53x50")?.widthBytes).toBe(54);
+		expect(m03.presets.find(p => p.id === "72x50")?.widthBytes).toBe(72);
 
-    const m04s = getPrinterDriver('m04s').definition;
-    expect(m04s.presets.find((p) => p.id === '15x50')?.widthBytes).toBe(22);
-    expect(m04s.presets.find((p) => p.id === '53x50')?.widthBytes).toBe(75);
-    expect(m04s.presets.find((p) => p.id === '80x50')?.widthBytes).toBe(112);
-    expect(m04s.presets.find((p) => p.id === '110x60')?.widthBytes).toBe(154);
+		const m04s = getPrinterDriver("m04s").definition;
+		expect(m04s.presets.find(p => p.id === "15x50")?.widthBytes).toBe(22);
+		expect(m04s.presets.find(p => p.id === "53x50")?.widthBytes).toBe(75);
+		expect(m04s.presets.find(p => p.id === "80x50")?.widthBytes).toBe(112);
+		expect(m04s.presets.find(p => p.id === "110x60")?.widthBytes).toBe(154);
 
-    expect(getPrinterDriver('m02-pro').definition.presets.some((p) => p.widthMm === 15)).toBe(true);
-    expect(getPrinterDriver('m02-pro').definition.presets.some((p) => p.widthMm === 25)).toBe(true);
-    expect(getPrinterDriver('pm241').definition.presets.some((p) => p.id === '50x25')).toBe(true);
+		expect(getPrinterDriver("m02-pro").definition.presets.some(p => p.widthMm === 15)).toBe(true);
+		expect(getPrinterDriver("m02-pro").definition.presets.some(p => p.widthMm === 25)).toBe(true);
+		expect(getPrinterDriver("pm241").definition.presets.some(p => p.id === "50x25")).toBe(true);
 
-    // Fixed / die-cut / shipping printers must NOT offer infinite horizontal auto-width
-    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm221', 'm02', 'm03', 'm04s', 'pm241', 'd520']) {
-      const def = getPrinterDriver(id).definition;
-      expect(def.supportsAutoWidth).toBe(false);
-      expect(def.presets.some((p) => p.autoWidth)).toBe(false);
-    }
+		// Fixed / die-cut / shipping printers must NOT offer infinite horizontal auto-width
+		for (const id of ["m110", "m110s", "m200", "m220", "m221", "m02", "m03", "m04s", "pm241", "d520"]) {
+			const def = getPrinterDriver(id).definition;
+			expect(def.supportsAutoWidth).toBe(false);
+			expect(def.presets.some(p => p.autoWidth)).toBe(false);
+		}
 
-    // M-series label makers enforce >= 20mm minimum roll width and include continuous roll presets
-    for (const id of ['m110', 'm110s', 'm200', 'm220', 'm221']) {
-      const def = getPrinterDriver(id).definition;
-      expect(def.presets.every((p) => p.widthMm >= 20)).toBe(true);
-      expect(def.presets.some((p) => p.continuous)).toBe(true);
-    }
+		// M-series label makers enforce >= 20mm minimum roll width and include continuous roll presets
+		for (const id of ["m110", "m110s", "m200", "m220", "m221"]) {
+			const def = getPrinterDriver(id).definition;
+			expect(def.presets.every(p => p.widthMm >= 20)).toBe(true);
+			expect(def.presets.some(p => p.continuous)).toBe(true);
+		}
 
-    // Continuous pocket roll printers expose continuous rectangular roll presets (no die-cut round labels)
-    for (const id of ['m02', 'm02-pro', 'm03', 't02', 'm04s']) {
-      const def = getPrinterDriver(id).definition;
-      expect(def.presets.every((p) => p.continuous && p.shape === 'rect')).toBe(true);
-    }
-  });
+		// Continuous pocket roll printers expose continuous rectangular roll presets (no die-cut round labels)
+		for (const id of ["m02", "m02-pro", "m03", "t02", "m04s"]) {
+			const def = getPrinterDriver(id).definition;
+			expect(def.presets.every(p => p.continuous && p.shape === "rect")).toBe(true);
+		}
+	});
 
-  it('auto-detects printers by BLE/USB device name with longest-pattern specificity', () => {
-    expect(detectPrinterByDeviceName('P12 PRO-1111')?.definition.id).toBe('p12');
-    expect(detectPrinterByDeviceName('A30-2222')?.definition.id).toBe('a30');
-    expect(detectPrinterByDeviceName('D30-3333')?.definition.id).toBe('d-series');
-    expect(detectPrinterByDeviceName('D50-3334')?.definition.id).toBe('d50');
-    expect(detectPrinterByDeviceName('Q30S-4444')?.definition.id).toBe('d-series');
-    expect(detectPrinterByDeviceName('M02 PRO-5555')?.definition.id).toBe('m02-pro');
-    expect(detectPrinterByDeviceName('M02S-6666')?.definition.id).toBe('m02');
-    expect(detectPrinterByDeviceName('M04S-7777')?.definition.id).toBe('m04s');
-    expect(detectPrinterByDeviceName('M110S-8888')?.definition.id).toBe('m110s');
-    expect(detectPrinterByDeviceName('M110-9999')?.definition.id).toBe('m110');
-    expect(detectPrinterByDeviceName('M220-0001')?.definition.id).toBe('m220');
-    expect(detectPrinterByDeviceName('M250-0003')?.definition.id).toBe('m200');
-    expect(detectPrinterByDeviceName('M260-0002')?.definition.id).toBe('m221');
-    expect(detectPrinterByDeviceName('PM-241-BT')?.definition.id).toBe('pm241');
-    expect(detectPrinterByDeviceName('D520-BT')?.definition.id).toBe('d520');
-    expect(detectPrinterByDeviceName('UnknownPrinter')).toBeNull();
-  });
+	it("auto-detects printers by BLE/USB device name with longest-pattern specificity", () => {
+		expect(detectPrinterByDeviceName("P12 PRO-1111")?.definition.id).toBe("p12");
+		expect(detectPrinterByDeviceName("A30-2222")?.definition.id).toBe("a30");
+		expect(detectPrinterByDeviceName("D30-3333")?.definition.id).toBe("d-series");
+		expect(detectPrinterByDeviceName("D50-3334")?.definition.id).toBe("d50");
+		expect(detectPrinterByDeviceName("Q30S-4444")?.definition.id).toBe("d-series");
+		expect(detectPrinterByDeviceName("M02 PRO-5555")?.definition.id).toBe("m02-pro");
+		expect(detectPrinterByDeviceName("M02S-6666")?.definition.id).toBe("m02");
+		expect(detectPrinterByDeviceName("M04S-7777")?.definition.id).toBe("m04s");
+		expect(detectPrinterByDeviceName("M110S-8888")?.definition.id).toBe("m110s");
+		expect(detectPrinterByDeviceName("M110-9999")?.definition.id).toBe("m110");
+		expect(detectPrinterByDeviceName("M220-0001")?.definition.id).toBe("m220");
+		expect(detectPrinterByDeviceName("M250-0003")?.definition.id).toBe("m200");
+		expect(detectPrinterByDeviceName("M260-0002")?.definition.id).toBe("m221");
+		expect(detectPrinterByDeviceName("PM-241-BT")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("D520-BT")?.definition.id).toBe("d520");
+		expect(detectPrinterByDeviceName("UnknownPrinter")).toBeNull();
+	});
 
-  it('sends D-series rotated protocol with continuous media flag and cutter padding', async () => {
-    const { transport, sent } = createMockTransport('ble');
-    const driver = getPrinterDriver('d-series');
-    await driver.print(transport, sampleRaster, {
-      density: 6,
-      feedAfterPrint: true,
-      leadMarginMm: 0,
-      trailMarginMm: 2, // 16 dots + 56 cutter offset = 72 extra rows + 32 rotated = 104 rows
-      continuous: true,
-    });
+	it("sends D-series rotated protocol with continuous media flag and cutter padding", async () => {
+		const { transport, sent } = createMockTransport("ble");
+		const driver = getPrinterDriver("d-series");
+		await driver.print(transport, sampleRaster, {
+			density: 6,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 2, // 16 dots + 56 cutter offset = 72 extra rows + 32 rotated = 104 rows
+			continuous: true,
+		});
 
-    expect(Array.from(sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(3)));
-    expect(Array.from(sent[2])).toEqual(Array.from(D_SERIES_CMD.MEDIA_TYPE(true)));
-    // Header: ESC @ GS v 0 \0, widthBytes=1 (8px), rows=104 (0x68, 0x00)
-    expect(Array.from(sent[3])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 104, 0]);
-    expect(Array.from(sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
-  });
+		expect(Array.from(sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(3)));
+		expect(Array.from(sent[2])).toEqual(Array.from(D_SERIES_CMD.MEDIA_TYPE(true)));
+		// Header: ESC @ GS v 0 \0, widthBytes=1 (8px), rows=104 (0x68, 0x00)
+		expect(Array.from(sent[3])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 104, 0]);
+		expect(Array.from(sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
+	});
 
-  it('sends M110 phomemo-tools protocol with speed, density, media type, and footer', async () => {
-    const { transport, sent } = createMockTransport('ble');
-    await getPrinterDriver('m110').print(transport, sampleRaster, {
-      density: 4, // round(5 + 4*1.25) = 10
-      feedAfterPrint: true,
-      leadMarginMm: 0,
-      trailMarginMm: 4,
-      continuous: false,
-    });
+	it("sends M110 phomemo-tools protocol with speed, density, media type, and footer", async () => {
+		const { transport, sent } = createMockTransport("ble");
+		await getPrinterDriver("m110").print(transport, sampleRaster, {
+			density: 4, // round(5 + 4*1.25) = 10
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 4,
+			continuous: false,
+		});
 
-    expect(Array.from(sent[0])).toEqual(Array.from(M110_CMD.SPEED(5)));
-    expect(Array.from(sent[1])).toEqual(Array.from(M110_CMD.DENSITY(10)));
-    expect(Array.from(sent[2])).toEqual(Array.from(M110_CMD.MEDIA_TYPE(0x0a)));
-    expect(Array.from(sent.at(-1)!)).toEqual(Array.from(M110_CMD.FOOTER));
-  });
+		expect(Array.from(sent[0])).toEqual(Array.from(M110_CMD.SPEED(5)));
+		expect(Array.from(sent[1])).toEqual(Array.from(M110_CMD.DENSITY(10)));
+		expect(Array.from(sent[2])).toEqual(Array.from(M110_CMD.MEDIA_TYPE(0x0a)));
+		expect(Array.from(sent.at(-1)!)).toEqual(Array.from(M110_CMD.FOOTER));
+	});
 
-  it('sends M02 prefix, M04 300 DPI sequence, M-series ESC/POS, and TSPL inverted bitmap', async () => {
-    // M02
-    const m02 = createMockTransport('ble');
-    await getPrinterDriver('m02').print(m02.transport, sampleRaster, {
-      density: 5,
-      feedAfterPrint: true,
-      leadMarginMm: 0,
-      trailMarginMm: 1,
-      continuous: true,
-    });
-    expect(Array.from(m02.sent[0])).toEqual(Array.from(M02_CMD.PREFIX));
-    expect(Array.from(m02.sent[1])).toEqual(Array.from(ESCPOS_CMD.INIT));
-    expect(Array.from(m02.sent[2])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(9)));
+	it("sends M02 prefix, M04 300 DPI sequence, M-series ESC/POS, and TSPL inverted bitmap", async () => {
+		// M02
+		const m02 = createMockTransport("ble");
+		await getPrinterDriver("m02").print(m02.transport, sampleRaster, {
+			density: 5,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 1,
+			continuous: true,
+		});
+		expect(Array.from(m02.sent[0])).toEqual(Array.from(M02_CMD.PREFIX));
+		expect(Array.from(m02.sent[1])).toEqual(Array.from(ESCPOS_CMD.INIT));
+		expect(Array.from(m02.sent[2])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(9)));
 
-    // M04S
-    const m04 = createMockTransport('ble');
-    await getPrinterDriver('m04s').print(m04.transport, sampleRaster, {
-      density: 8,
-      feedAfterPrint: true,
-      leadMarginMm: 0,
-      trailMarginMm: 4,
-      continuous: true,
-    });
-    expect(Array.from(m04.sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(15)));
-    expect(Array.from(m04.sent[2])).toEqual(Array.from(M04_CMD.INIT));
-    expect(Array.from(m04.sent[3])).toEqual(Array.from(M04_CMD.COMPRESSION(0x00)));
-    expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
+		// M04S
+		const m04 = createMockTransport("ble");
+		await getPrinterDriver("m04s").print(m04.transport, sampleRaster, {
+			density: 8,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 4,
+			continuous: true,
+		});
+		expect(Array.from(m04.sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(15)));
+		expect(Array.from(m04.sent[2])).toEqual(Array.from(M04_CMD.INIT));
+		expect(Array.from(m04.sent[3])).toEqual(Array.from(M04_CMD.COMPRESSION(0x00)));
+		expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
 
-    // M-series (M220) sends confirmed ESC N 04 density alongside ESC 7 / GS |
-    const m220 = createMockTransport('ble');
-    await getPrinterDriver('m220').print(m220.transport, sampleRaster, {
-      density: 6,
-      feedAfterPrint: true,
-      leadMarginMm: 0,
-      trailMarginMm: 4,
-      continuous: false,
-    });
-    expect(Array.from(m220.sent[0])).toEqual(Array.from(ESCPOS_CMD.INIT));
-    expect(Array.from(m220.sent[1])).toEqual(Array.from(M110_CMD.DENSITY(13)));
-    expect(Array.from(m220.sent.at(-1)!)).toEqual(Array.from(ESCPOS_CMD.FEED(32)));
+		// M-series (M220) sends confirmed ESC N 04 density alongside ESC 7 / GS |
+		const m220 = createMockTransport("ble");
+		await getPrinterDriver("m220").print(m220.transport, sampleRaster, {
+			density: 6,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 4,
+			continuous: false,
+		});
+		expect(Array.from(m220.sent[0])).toEqual(Array.from(ESCPOS_CMD.INIT));
+		expect(Array.from(m220.sent[1])).toEqual(Array.from(M110_CMD.DENSITY(13)));
+		expect(Array.from(m220.sent.at(-1)!)).toEqual(Array.from(ESCPOS_CMD.FEED(32)));
 
-    // TSPL (PM-241)
-    const tspl = createMockTransport('usb');
-    await getPrinterDriver('pm241').print(tspl.transport, sampleRaster, {
-      density: 8,
-      feedAfterPrint: true,
-      leadMarginMm: 0,
-      trailMarginMm: 0,
-      continuous: false,
-      labelWidthMm: 102,
-      labelHeightMm: 152,
-    });
-    const text = new TextDecoder().decode(tspl.sent[0]);
-    expect(text).toBe('SIZE 102 mm, 152 mm\r\n');
-    // Bitmap payload is bitwise inverted (0xAA ^ 0xFF = 0x55)
-    expect(tspl.sent[8].every((b) => b === 0x55)).toBe(true);
-    expect(new TextDecoder().decode(tspl.sent.at(-1)!)).toBe('END\r\n');
-    expect(getPrinterDriver('pm241').printDensityTest).toBeUndefined();
+		// TSPL (PM-241)
+		const tspl = createMockTransport("usb");
+		await getPrinterDriver("pm241").print(tspl.transport, sampleRaster, {
+			density: 8,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 102,
+			labelHeightMm: 152,
+		});
+		const text = new TextDecoder().decode(tspl.sent[0]);
+		expect(text).toBe("SIZE 102 mm, 152 mm\r\n");
+		// Bitmap payload is bitwise inverted (0xAA ^ 0xFF = 0x55)
+		expect(tspl.sent[8].every(b => b === 0x55)).toBe(true);
+		expect(new TextDecoder().decode(tspl.sent.at(-1)!)).toBe("END\r\n");
+		expect(getPrinterDriver("pm241").printDensityTest).toBeUndefined();
 
-    // TSPL (D520): uses GAP 4.6mm, OFFSET 0mm, DIRECTION 0,0, and omits END
-    const d520 = createMockTransport('ble');
-    await getPrinterDriver('d520').print(d520.transport, sampleRaster, {
-      density: 6,
-      feedAfterPrint: true,
-      leadMarginMm: 0,
-      trailMarginMm: 0,
-      continuous: false,
-      labelWidthMm: 50,
-      labelHeightMm: 50,
-    });
-    const d520Text = d520.sent.map((p) => new TextDecoder().decode(p));
-    expect(d520Text).toContain('GAP 4.6 mm, 0 mm\r\n');
-    expect(d520Text).toContain('OFFSET 0 mm\r\n');
-    expect(d520Text).toContain('DIRECTION 0,0\r\n');
-    expect(d520Text).not.toContain('END\r\n');
-  });
+		// TSPL (D520): uses GAP 4.6mm, OFFSET 0mm, DIRECTION 0,0, and omits END
+		const d520 = createMockTransport("ble");
+		await getPrinterDriver("d520").print(d520.transport, sampleRaster, {
+			density: 6,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 50,
+			labelHeightMm: 50,
+		});
+		const d520Text = d520.sent.map(p => new TextDecoder().decode(p));
+		expect(d520Text).toContain("GAP 4.6 mm, 0 mm\r\n");
+		expect(d520Text).toContain("OFFSET 0 mm\r\n");
+		expect(d520Text).toContain("DIRECTION 0,0\r\n");
+		expect(d520Text).not.toContain("END\r\n");
+	});
 
-  it('sends protocol-native density test sequences for D-series, M110, and M04S', async () => {
-    const m110 = createMockTransport('ble');
-    await getPrinterDriver('m110').printDensityTest!(m110.transport);
-    expect(m110.sent.some((p) => p.length === 4 && p[0] === 0x1b && p[1] === 0x4e && p[2] === 0x04)).toBe(true);
-    expect(Array.from(m110.sent.at(-1)!)).toEqual(Array.from(M110_CMD.FOOTER));
+	it("sends protocol-native density test sequences for D-series, M110, and M04S", async () => {
+		const m110 = createMockTransport("ble");
+		await getPrinterDriver("m110").printDensityTest!(m110.transport);
+		expect(m110.sent.some(p => p.length === 4 && p[0] === 0x1b && p[1] === 0x4e && p[2] === 0x04)).toBe(true);
+		expect(Array.from(m110.sent.at(-1)!)).toEqual(Array.from(M110_CMD.FOOTER));
 
-    const dSeries = createMockTransport('ble');
-    await getPrinterDriver('d-series').printDensityTest!(dSeries.transport);
-    expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
+		const dSeries = createMockTransport("ble");
+		await getPrinterDriver("d-series").printDensityTest!(dSeries.transport);
+		expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
 
-    const m04 = createMockTransport('ble');
-    await getPrinterDriver('m04s').printDensityTest!(m04.transport);
-    expect(Array.from(m04.sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(2)));
-    expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
-  });
+		const m04 = createMockTransport("ble");
+		await getPrinterDriver("m04s").printDensityTest!(m04.transport);
+		expect(Array.from(m04.sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(2)));
+		expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
+	});
 });

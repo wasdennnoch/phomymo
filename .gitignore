@@ -2,6 +2,9 @@
 !.github/
 !.forgejo/
 !.dockerignore
+!.prettierrc.json
+!.prettierignore
+!.husky/
 *.md
 !README.md
 !docs/manual.md

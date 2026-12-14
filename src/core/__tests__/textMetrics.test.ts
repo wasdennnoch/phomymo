@@ -1,121 +1,117 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
-  calculateAutoScaleFontSize,
-  calculateAutoTextWidth,
-  computeTextVerticalStart,
-  measureTextBlock,
-  wrapText,
-} from '../rendering/textMetrics';
+	calculateAutoScaleFontSize,
+	calculateAutoTextWidth,
+	computeTextVerticalStart,
+	measureTextBlock,
+	wrapText,
+} from "../rendering/textMetrics";
 
 /**
  * Deterministic mock CanvasRenderingContext2D that models realistic font metrics
  * (cap height = 0.72 * fontSize, descender = 0.18 * fontSize, avg char width = 0.58 * fontSize).
  */
 function createMockCtx(): CanvasRenderingContext2D {
-  let font = 'normal normal 24px sans-serif';
-  const parseSize = () => {
-    const match = font.match(/(\d+(?:\.\d+)?)px/);
-    return match ? Number(match[1]) : 24;
-  };
+	let font = "normal normal 24px sans-serif";
+	const parseSize = () => {
+		const match = font.match(/(\d+(?:\.\d+)?)px/);
+		return match ? Number(match[1]) : 24;
+	};
 
-  return {
-    get font() {
-      return font;
-    },
-    set font(val: string) {
-      font = val;
-    },
-    textBaseline: 'alphabetic',
-    measureText(text: string) {
-      const size = parseSize();
-      const hasDescender = /[gjpqy]/.test(text);
-      return {
-        width: text.length * size * 0.58,
-        actualBoundingBoxAscent: size * 0.72,
-        actualBoundingBoxDescent: hasDescender ? size * 0.18 : 0,
-      } as TextMetrics;
-    },
-  } as unknown as CanvasRenderingContext2D;
+	return {
+		get font() {
+			return font;
+		},
+		set font(val: string) {
+			font = val;
+		},
+		textBaseline: "alphabetic",
+		measureText(text: string) {
+			const size = parseSize();
+			const hasDescender = /[gjpqy]/.test(text);
+			return {
+				width: text.length * size * 0.58,
+				actualBoundingBoxAscent: size * 0.72,
+				actualBoundingBoxDescent: hasDescender ? size * 0.18 : 0,
+			} as TextMetrics;
+		},
+	} as unknown as CanvasRenderingContext2D;
 }
 
-describe('textMetrics', () => {
-  it('wraps words to maxWidth unless noWrap is true', () => {
-    const ctx = createMockCtx();
-    ctx.font = 'normal normal 20px sans-serif';
-    expect(wrapText(ctx, 'HELLO WORLD TEST', 100, false)).toEqual(['HELLO', 'WORLD', 'TEST']);
-    expect(wrapText(ctx, 'HELLO WORLD TEST', 100, true)).toEqual(['HELLO WORLD TEST']);
-  });
+describe("textMetrics", () => {
+	it("wraps words to maxWidth unless noWrap is true", () => {
+		const ctx = createMockCtx();
+		ctx.font = "normal normal 20px sans-serif";
+		expect(wrapText(ctx, "HELLO WORLD TEST", 100, false)).toEqual(["HELLO", "WORLD", "TEST"]);
+		expect(wrapText(ctx, "HELLO WORLD TEST", 100, true)).toEqual(["HELLO WORLD TEST"]);
+	});
 
-  it('preserves leading and consecutive whitespace when wrapping text', () => {
-    const ctx = createMockCtx();
-    ctx.font = 'normal normal 20px sans-serif';
-    expect(wrapText(ctx, '  HELLO', 200, false)).toEqual(['  HELLO']);
-    expect(wrapText(ctx, '   A  B\n  C', 200, false)).toEqual(['   A  B', '  C']);
-    // Leading spaces remain attached even if the indented first word exceeds maxWidth
-    expect(wrapText(ctx, '  SUPERLONGWORD', 50, false)).toEqual(['  SUPERLONGWORD']);
-  });
+	it("preserves leading and consecutive whitespace when wrapping text", () => {
+		const ctx = createMockCtx();
+		ctx.font = "normal normal 20px sans-serif";
+		expect(wrapText(ctx, "  HELLO", 200, false)).toEqual(["  HELLO"]);
+		expect(wrapText(ctx, "   A  B\n  C", 200, false)).toEqual(["   A  B", "  C"]);
+		// Leading spaces remain attached even if the indented first word exceeds maxWidth
+		expect(wrapText(ctx, "  SUPERLONGWORD", 50, false)).toEqual(["  SUPERLONGWORD"]);
+	});
 
-  it('centers text symmetrically inside boxHeight using actual glyph ascent & descent', () => {
-    const ctx = createMockCtx();
-    const fontSize = 100;
-    ctx.font = `normal normal ${fontSize}px sans-serif`;
-    const metrics = measureTextBlock(ctx, ['HELLO'], fontSize);
+	it("centers text symmetrically inside boxHeight using actual glyph ascent & descent", () => {
+		const ctx = createMockCtx();
+		const fontSize = 100;
+		ctx.font = `normal normal ${fontSize}px sans-serif`;
+		const metrics = measureTextBlock(ctx, ["HELLO"], fontSize);
 
-    // Ink height = 72px (ascent=72, descent=0) in a 96px box -> 12px top margin, 12px bottom margin
-    const baselineY = computeTextVerticalStart('middle', 96, metrics);
-    const inkTop = baselineY - metrics.firstAscent;
-    const inkBottom = baselineY + metrics.lastDescent;
+		// Ink height = 72px (ascent=72, descent=0) in a 96px box -> 12px top margin, 12px bottom margin
+		const baselineY = computeTextVerticalStart("middle", 96, metrics);
+		const inkTop = baselineY - metrics.firstAscent;
+		const inkBottom = baselineY + metrics.lastDescent;
 
-    expect(inkTop).toBeCloseTo(12, 4);
-    expect(96 - inkBottom).toBeCloseTo(12, 4);
-    expect(inkTop).toBeCloseTo(96 - inkBottom, 4);
-  });
+		expect(inkTop).toBeCloseTo(12, 4);
+		expect(96 - inkBottom).toBeCloseTo(12, 4);
+		expect(inkTop).toBeCloseTo(96 - inkBottom, 4);
+	});
 
-  it('auto-scales uppercase text to fill the entire box height without dead vertical margin', () => {
-    const ctx = createMockCtx();
-    const boxHeight = 96;
-    const fontSize = calculateAutoScaleFontSize(
-      ctx,
-      {
-        text: 'HI',
-        fontFamily: 'sans-serif',
-        fontWeight: 'normal',
-        fontStyle: 'normal',
-        noWrap: false,
-      },
-      300,
-      boxHeight
-    );
+	it("auto-scales uppercase text to fill the entire box height without dead vertical margin", () => {
+		const ctx = createMockCtx();
+		const boxHeight = 96;
+		const fontSize = calculateAutoScaleFontSize(
+			ctx,
+			{
+				text: "HI",
+				fontFamily: "sans-serif",
+				fontWeight: "normal",
+				fontStyle: "normal",
+				noWrap: false,
+			},
+			300,
+			boxHeight,
+		);
 
-    // Since cap height = 0.72 * fontSize, fontSize must exceed boxHeight (~133px) to fill 96px
-    expect(fontSize).toBeGreaterThan(boxHeight);
-    ctx.font = `normal normal ${fontSize}px sans-serif`;
-    const metrics = measureTextBlock(ctx, ['HI'], fontSize);
-    expect(metrics.height).toBeLessThanOrEqual(boxHeight);
-    expect(metrics.height).toBeGreaterThan(boxHeight - 2);
-  });
+		// Since cap height = 0.72 * fontSize, fontSize must exceed boxHeight (~133px) to fill 96px
+		expect(fontSize).toBeGreaterThan(boxHeight);
+		ctx.font = `normal normal ${fontSize}px sans-serif`;
+		const metrics = measureTextBlock(ctx, ["HI"], fontSize);
+		expect(metrics.height).toBeLessThanOrEqual(boxHeight);
+		expect(metrics.height).toBeGreaterThan(boxHeight - 2);
+	});
 
-  it('auto-computes snug box width matching text content length', () => {
-    const ctx = createMockCtx();
-    const base = {
-      fontSize: 24,
-      fontFamily: 'sans-serif',
-      fontWeight: 'normal' as const,
-      fontStyle: 'normal' as const,
-      autoScale: true,
-    };
+	it("auto-computes snug box width matching text content length", () => {
+		const ctx = createMockCtx();
+		const base = {
+			fontSize: 24,
+			fontFamily: "sans-serif",
+			fontWeight: "normal" as const,
+			fontStyle: "normal" as const,
+			autoScale: true,
+		};
 
-    const shortW = calculateAutoTextWidth(ctx, { ...base, text: 'HI' }, 96);
-    const longW = calculateAutoTextWidth(ctx, { ...base, text: 'KITCHEN SPICES' }, 96);
-    expect(longW).toBeGreaterThan(shortW * 4);
+		const shortW = calculateAutoTextWidth(ctx, { ...base, text: "HI" }, 96);
+		const longW = calculateAutoTextWidth(ctx, { ...base, text: "KITCHEN SPICES" }, 96);
+		expect(longW).toBeGreaterThan(shortW * 4);
 
-    // Fixed font size mode measures directly at fontSize
-    const manualW = calculateAutoTextWidth(
-      ctx,
-      { ...base, autoScale: false, fontSize: 20, text: 'ABCD' },
-      96
-    );
-    expect(manualW).toBeGreaterThanOrEqual(48);
-    expect(manualW).toBeLessThan(shortW);
-  });
+		// Fixed font size mode measures directly at fontSize
+		const manualW = calculateAutoTextWidth(ctx, { ...base, autoScale: false, fontSize: 20, text: "ABCD" }, 96);
+		expect(manualW).toBeGreaterThanOrEqual(48);
+		expect(manualW).toBeLessThan(shortW);
+	});
 });
