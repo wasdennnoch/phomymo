@@ -74,23 +74,30 @@ pnpm preview
 
 ### Docker
 
-The included `Dockerfile` builds the app with `pnpm` and serves static assets via `nginx/nginx-unprivileged:1-alpine` on port 8080:
+Prebuilt multi-arch images (`linux/amd64` and `linux/arm64`) are published to GitHub Container Registry on `ghcr.io/wasdennnoch/phomymo`, or you can build locally from `Dockerfile`:
 
 ```bash
+docker run -p 8080:8080 ghcr.io/wasdennnoch/phomymo:latest
+
+# Or build locally
 docker build -t phomymo .
 docker run -p 8080:8080 phomymo
 ```
 
-Web Bluetooth and WebUSB require HTTPS when accessed from anything other than `localhost`, so put the container behind a TLS-terminating reverse proxy if hosting it on your LAN.
+The container serves static assets via `nginx/nginx-unprivileged:1-alpine` on port 8080. Web Bluetooth and WebUSB require HTTPS when accessed from anything other than `localhost`, so put the container behind a TLS-terminating reverse proxy if hosting it on your LAN.
 
-## Testing
+## Linting and Testing
 
-Unit and component tests run with Vitest (jsdom), and browser integration tests run with Playwright on both desktop and mobile viewports:
+Code quality checks use ESLint (TypeScript, React Hooks, React Refresh, jsx-a11y), Prettier (with Tailwind class sorting and Markdown formatting), markdownlint, and Knip for unused exports and dependencies. Running `pnpm install` registers a Husky pre-commit hook that checks staged files and runs `tsc --noEmit` before each commit.
+
+Unit and component tests run with Vitest (jsdom), and browser integration tests run with Playwright on desktop and mobile viewports:
 
 ```bash
 # Lint, formatting, and unused code checks
 pnpm lint
+pnpm lint:fix
 pnpm lint:md
+pnpm format
 pnpm format:check
 pnpm knip
 
@@ -103,7 +110,7 @@ pnpm test
 # Browser end-to-end tests (requires Chromium)
 pnpm test:e2e
 
-# Both suites
+# Both test suites
 pnpm test:all
 ```
 
