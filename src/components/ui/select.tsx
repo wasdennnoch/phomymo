@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -6,6 +7,7 @@ export interface SelectOption {
 	value: string;
 	label: string;
 	group?: string;
+	style?: CSSProperties;
 }
 
 export interface AppSelectProps {
@@ -27,7 +29,7 @@ function renderSelectItem(opt: SelectOption) {
 				"flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs text-neutral-800 outline-none select-none",
 				"data-[highlighted]:bg-neutral-100 data-[selected]:font-semibold",
 			)}>
-			<BaseSelect.ItemText>{opt.label}</BaseSelect.ItemText>
+			<BaseSelect.ItemText style={opt.style}>{opt.label}</BaseSelect.ItemText>
 			<BaseSelect.ItemIndicator>
 				<Check className="h-3.5 w-3.5 text-neutral-900" />
 			</BaseSelect.ItemIndicator>
@@ -50,7 +52,8 @@ function groupOptions(options: SelectOption[]): { group?: string; items: SelectO
 }
 
 export function AppSelect({ value, onValueChange, options, ariaLabel, className, placeholder, id }: AppSelectProps) {
-	const selectedLabel = options.find(o => o.value === value)?.label ?? placeholder ?? value;
+	const selectedOption = options.find(o => o.value === value);
+	const selectedLabel = selectedOption?.label ?? placeholder ?? value;
 	const hasGroups = options.some(o => Boolean(o.group));
 
 	return (
@@ -67,7 +70,9 @@ export function AppSelect({ value, onValueChange, options, ariaLabel, className,
 					"cursor-pointer hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-900/20 focus-visible:outline-none",
 					className,
 				)}>
-				<span className="truncate">{selectedLabel}</span>
+				<span className="truncate" style={selectedOption?.style}>
+					{selectedLabel}
+				</span>
 				<BaseSelect.Icon className="shrink-0 text-neutral-500">
 					<ChevronDown className="h-3.5 w-3.5" />
 				</BaseSelect.Icon>

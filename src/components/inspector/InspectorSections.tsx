@@ -26,6 +26,7 @@ import {
 	type TextElement,
 } from "@/core/schemas/label";
 import { renderBarcodeCanvas, renderQrCanvas } from "@/core/rendering/barcode";
+import { normalizeFontFamily } from "@/core/rendering/fonts";
 import { getEffectiveTextFontSize } from "@/core/rendering/textMetrics";
 import { Button } from "@/components/ui/button";
 import { Input, Label, NumericInput, Textarea } from "@/components/ui/input";
@@ -33,7 +34,11 @@ import { AppSelect } from "@/components/ui/select";
 import { AppSlider } from "@/components/ui/slider";
 import { AppSwitch } from "@/components/ui/switch";
 
-const FONT_OPTIONS = AVAILABLE_FONTS.map(f => ({ value: f.value, label: f.label }));
+const FONT_OPTIONS = AVAILABLE_FONTS.map(f => ({
+	value: f.value,
+	label: f.label,
+	style: { fontFamily: f.value },
+}));
 
 const VERTICAL_ALIGN_OPTIONS = [
 	{ value: "top", label: "Top" },
@@ -189,7 +194,7 @@ export function TextSection({ element, update }: { element: TextElement; update:
 				<Label>Font</Label>
 				<AppSelect
 					ariaLabel="Font family"
-					value={element.fontFamily}
+					value={normalizeFontFamily(element.fontFamily)}
 					options={FONT_OPTIONS}
 					onValueChange={val => update({ fontFamily: val })}
 				/>

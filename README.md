@@ -24,7 +24,7 @@ This is a fork of [transcriptionstream/phomymo](https://github.com/transcription
 - Installable offline PWA that keeps working without a network connection once loaded.
 - Ready-to-run unprivileged Docker image.
 - Continuous auto-width mode for tape printers, automatically fitting label length to your content.
-- Text boxes with auto-fit font sizing, automatic box width sizing, accurate vertical centering, preserved leading spaces, and inline editing directly on the canvas.
+- Text boxes with auto-fit font sizing, automatic box width sizing, accurate vertical centering, preserved leading spaces, inline editing directly on the canvas, and 7 bundled offline fonts (Inter, Merriweather, JetBrains Mono, Anton, Oswald, Nunito, Caveat).
 - Images with aspect-ratio lock, brightness and contrast adjustments, and dithering modes, plus 1D barcodes (Code 128, EAN-13, UPC-A, Code 39), QR codes, and shapes with solid or dithered fills.
 - Canvas editing with edge and center snapping while dragging or resizing, 45-degree rotation snapping, multi-select, undo/redo, layer ordering, and configurable placement for new elements.
 - Touchpad two-finger horizontal and vertical panning, trackpad pinch-to-zoom, mouse wheel zoom, touchscreen pinch-zoom and panning, and a docked mobile properties drawer that keeps the live label visible while editing.
@@ -146,4 +146,4 @@ If you already have a local Chromium binary installed, point Playwright at it wi
 
 ## License
 
-[MIT License](LICENSE).
+[MIT License](LICENSE). Bundled fonts are licensed under the SIL Open Font License 1.1; see [THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt).

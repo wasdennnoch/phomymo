@@ -11,6 +11,7 @@ import {
 	thresholdDither,
 } from "./dither";
 import { drawCodeCanvasInBox, renderBarcodeCanvas, renderQrCanvas } from "./barcode";
+import { ensureFontsForElements } from "./fonts";
 
 const imageCache = new Map<string, HTMLImageElement>();
 const imagePending = new Map<string, Promise<HTMLImageElement>>();
@@ -299,7 +300,7 @@ export async function rasterizeLabel(
 	shape: "rect" | "round" = "rect",
 	options?: RasterizeOptions,
 ): Promise<RasterData> {
-	const loadedImages = await preloadElementImages(elements);
+	const [loadedImages] = await Promise.all([preloadElementImages(elements), ensureFontsForElements(elements)]);
 	const dpiScale = dpiToCanvasScale(options?.dpi);
 	const canvas = renderElementsToCanvas(elements, widthPx, heightPx, shape, loadedImages, dpiScale);
 	const ctx = canvas.getContext("2d", { willReadFrequently: true });

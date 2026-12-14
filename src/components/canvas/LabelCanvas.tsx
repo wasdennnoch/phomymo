@@ -6,6 +6,7 @@ import { clampElementToBounds, detectMoveSnap, detectResizeSnap, type ResizeHand
 import { classifyWheelGesture } from "@/core/geometry/wheel";
 import { getPrinterDriver } from "@/core/printers/registry";
 import { renderDitherPreviewCanvas } from "@/core/rendering/rasterizer";
+import { useFontsLoadedVersion } from "@/hooks/useFontsLoaded";
 import { useDesignStore } from "@/stores/useDesignStore";
 import { clampZoom, useEditorStore } from "@/stores/useEditorStore";
 import { usePrinterStore } from "@/stores/usePrinterStore";
@@ -89,6 +90,8 @@ export function LabelCanvas() {
 	const labelSize = useDesignStore(s => s.labelSize);
 	const constrainToBounds = useDesignStore(s => s.constrainToBounds);
 	const updateElement = useDesignStore(s => s.updateElement);
+	const remeasureAutoWidthText = useDesignStore(s => s.remeasureAutoWidthText);
+	const fontsVersion = useFontsLoadedVersion();
 
 	const selectedIds = useEditorStore(s => s.selectedIds);
 	const zoom = useEditorStore(s => s.zoom);
@@ -691,10 +694,17 @@ export function LabelCanvas() {
 	const printerId = usePrinterStore(s => s.settings.printerId);
 	const activeDpi = getPrinterDriver(printerId).definition.dpi;
 
+	// Redraw Konva and re-measure auto-width text once bundled web fonts finish loading.
+	useEffect(() => {
+		if (fontsVersion === 0) return;
+		remeasureAutoWidthText();
+		stageRef.current?.batchDraw();
+	}, [fontsVersion, remeasureAutoWidthText]);
+
 	const ditherPreviewCanvas = useMemo(() => {
-		if (!ditherPreview) return null;
+		if (!ditherPreview || fontsVersion < 0) return null;
 		return renderDitherPreviewCanvas(elements, labelWidth, labelHeight, labelSize.shape, activeDpi);
-	}, [ditherPreview, elements, labelWidth, labelHeight, labelSize.shape, activeDpi]);
+	}, [ditherPreview, elements, labelWidth, labelHeight, labelSize.shape, activeDpi, fontsVersion]);
 
 	const editingTextElement = useMemo(
 		() =>

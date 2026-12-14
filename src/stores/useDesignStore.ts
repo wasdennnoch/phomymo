@@ -25,6 +25,7 @@ import {
 	getNextElementX,
 	type NewElementPlacement,
 } from "@/core/geometry/snapping";
+import { normalizeFontFamily } from "@/core/rendering/fonts";
 import { calculateAutoTextWidth, getTextMeasureContext } from "@/core/rendering/textMetrics";
 
 function createId(): string {
@@ -83,6 +84,7 @@ export interface DesignState {
 	setConstrainToBounds: (enabled: boolean) => void;
 	setNewElementPlacement: (placement: NewElementPlacement) => void;
 	loadDesign: (name: string, labelSize: LabelSize, elements: LabelElement[]) => void;
+	remeasureAutoWidthText: () => void;
 	clearDesign: () => void;
 	setDesignName: (name: string) => void;
 }
@@ -522,11 +524,26 @@ export const useDesignStore = create<DesignState>()(
 					setNewElementPlacement: newElementPlacement => set({ newElementPlacement }),
 
 					loadDesign: (name, labelSize, elements) => {
+						const normalized = elements.map(el =>
+							el.type === "text" ? { ...el, fontFamily: normalizeFontFamily(el.fontFamily) } : el,
+						);
 						set({
 							currentDesignName: name,
-							elements,
-							labelSize: syncAutoWidth(elements, labelSize),
+							elements: normalized,
+							labelSize: syncAutoWidth(normalized, labelSize),
 						});
+					},
+
+					remeasureAutoWidthText: () => {
+						const { elements, labelSize, constrainToBounds } = get();
+						const nextElements = elements.map(el => {
+							if (el.type !== "text" || !el.autoWidth) return el;
+							const resized = maybeSyncTextAutoWidth(el);
+							const clamped = maybeClampElement(resized, labelSize, constrainToBounds);
+							return clamped.width !== el.width || clamped.x !== el.x ? clamped : el;
+						});
+						if (nextElements.every((el, i) => el === elements[i])) return;
+						commitElements(nextElements);
 					},
 
 					clearDesign: () => {

@@ -18,11 +18,13 @@ export const ELEMENT_MIN_SIZES = {
 } as const;
 
 export const AVAILABLE_FONTS = [
-	{ value: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', label: "System Sans" },
-	{ value: "Arial, Helvetica, sans-serif", label: "Arial / Helvetica" },
-	{ value: 'Georgia, "Times New Roman", serif', label: "Serif (Georgia)" },
-	{ value: '"Courier New", ui-monospace, monospace', label: "Monospace" },
-	{ value: 'Impact, "Arial Black", sans-serif', label: "Impact" },
+	{ value: '"Inter", sans-serif', label: "Inter (Sans)" },
+	{ value: '"Merriweather", serif', label: "Merriweather (Serif)" },
+	{ value: '"JetBrains Mono", monospace', label: "JetBrains Mono" },
+	{ value: '"Anton", sans-serif', label: "Anton (Display)" },
+	{ value: '"Oswald", sans-serif', label: "Oswald (Condensed)" },
+	{ value: '"Nunito", sans-serif', label: "Nunito (Rounded)" },
+	{ value: '"Caveat", cursive', label: "Caveat (Handwriting)" },
 ] as const;
 
 const BaseElementFields = {

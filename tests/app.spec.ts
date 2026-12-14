@@ -23,6 +23,15 @@ test.describe("Phomymo React Desktop Integration", () => {
 		await expect(page.getByTestId("canvas-viewport")).toBeVisible();
 		await expect(page.getByTestId("label-dimensions-badge")).toContainText("40 × 12 mm · Auto");
 
+		// Bundled offline web fonts load cleanly without external network requests
+		const loadedFamilies = await page.evaluate(async () => {
+			await document.fonts.ready;
+			return Array.from(document.fonts)
+				.filter(f => f.status === "loaded")
+				.map(f => f.family.replace(/^["']|["']$/g, ""));
+		});
+		expect(loadedFamilies).toEqual(expect.arrayContaining(["Inter", "JetBrains Mono", "Anton", "Caveat"]));
+
 		// Clicking Add Text immediately opens the inline text editor with matching scaled font size
 		await page.getByTestId("add-text-btn").click();
 		const inlineEditor = page.getByTestId("inline-text-editor");

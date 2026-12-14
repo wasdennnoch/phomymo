@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { AVAILABLE_FONTS, type LabelElement } from "../schemas/label";
+import { ensureFontsForElements, normalizeFontFamily } from "../rendering/fonts";
 import {
 	calculateAutoScaleFontSize,
 	calculateAutoTextWidth,
@@ -113,5 +115,76 @@ describe("textMetrics", () => {
 		const manualW = calculateAutoTextWidth(ctx, { ...base, autoScale: false, fontSize: 20, text: "ABCD" }, 96);
 		expect(manualW).toBeGreaterThanOrEqual(48);
 		expect(manualW).toBeLessThan(shortW);
+	});
+
+	it("maps legacy system font stacks to bundled fonts and preserves bundled/custom font families", () => {
+		expect(AVAILABLE_FONTS).toHaveLength(7);
+		expect(normalizeFontFamily('system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif')).toBe(
+			'"Inter", sans-serif',
+		);
+		expect(normalizeFontFamily("Arial, Helvetica, sans-serif")).toBe('"Inter", sans-serif');
+		expect(normalizeFontFamily('Georgia, "Times New Roman", serif')).toBe('"Merriweather", serif');
+		expect(normalizeFontFamily('"Courier New", ui-monospace, monospace')).toBe('"JetBrains Mono", monospace');
+		expect(normalizeFontFamily('Impact, "Arial Black", sans-serif')).toBe('"Anton", sans-serif');
+		expect(normalizeFontFamily('"Caveat", cursive')).toBe('"Caveat", cursive');
+	});
+
+	it("loads unique font faces for text elements via FontFaceSet when available", async () => {
+		const load = vi.fn(async () => []);
+		const fakeFontSet = { load, ready: Promise.resolve() };
+		const prevFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+		Object.defineProperty(document, "fonts", { value: fakeFontSet, configurable: true });
+
+		try {
+			const elements: LabelElement[] = [
+				{
+					id: "t1",
+					type: "text",
+					x: 0,
+					y: 0,
+					width: 100,
+					height: 40,
+					rotation: 0,
+					text: "Hello",
+					fontSize: 24,
+					fontFamily: '"JetBrains Mono", monospace',
+					fontWeight: "bold",
+					fontStyle: "italic",
+					textDecoration: "none",
+					align: "left",
+					verticalAlign: "middle",
+					color: "black",
+					background: "transparent",
+					noWrap: false,
+					clipOverflow: false,
+					autoScale: true,
+					autoWidth: true,
+				},
+				{
+					id: "s1",
+					type: "shape",
+					shapeType: "rectangle",
+					x: 0,
+					y: 0,
+					width: 40,
+					height: 40,
+					rotation: 0,
+					fill: "none",
+					stroke: "black",
+					strokeWidth: 2,
+					cornerRadius: 4,
+				},
+			];
+
+			await ensureFontsForElements(elements);
+			expect(load).toHaveBeenCalledTimes(1);
+			expect(load).toHaveBeenCalledWith('italic 700 24px "JetBrains Mono", monospace');
+		} finally {
+			if (prevFonts) {
+				Object.defineProperty(document, "fonts", prevFonts);
+			} else {
+				delete (document as unknown as Record<string, unknown>).fonts;
+			}
+		}
 	});
 });

@@ -3,6 +3,7 @@ import { Download, ImageDown, Save } from "lucide-react";
 import { toast } from "sonner";
 import { PX_PER_MM } from "@/core/schemas/label";
 import { getPrinterDriver } from "@/core/printers/registry";
+import { ensureFontsForElements } from "@/core/rendering/fonts";
 import { dpiToCanvasScale, preloadElementImages, renderElementsToCanvas } from "@/core/rendering/rasterizer";
 import { useDesignStore } from "@/stores/useDesignStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
@@ -52,7 +53,7 @@ export function SaveDesignDialog({ open, onOpenChange }: SaveDesignDialogProps) 
 
 	const handleDownloadPng = async () => {
 		const trimmed = name.trim() || "label";
-		const loaded = await preloadElementImages(elements);
+		const [loaded] = await Promise.all([preloadElementImages(elements), ensureFontsForElements(elements)]);
 		const canvas = renderElementsToCanvas(
 			elements,
 			labelSize.widthMm * PX_PER_MM,
