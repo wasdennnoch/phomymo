@@ -149,4 +149,34 @@ describe('React UI components (jsdom)', () => {
     expect(screen.queryByLabelText(/gap before print/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/gap after print/i)).toBeInTheDocument();
   });
+
+  it('allows clearing, backspacing, and typing multi-digit custom label sizes without snapping back', async () => {
+    const user = userEvent.setup();
+    act(() => {
+      useDesignStore.getState().setCustomLabelSize(40, 12);
+    });
+
+    render(<SettingsPage />);
+    const widthInput = screen.getByLabelText(/custom width/i) as HTMLInputElement;
+    expect(widthInput.value).toBe('40');
+
+    // Clearing and typing a single digit below min (10) must NOT snap back to 40
+    await user.clear(widthInput);
+    expect(widthInput.value).toBe('');
+    await user.type(widthInput, '2');
+    expect(widthInput.value).toBe('2');
+    expect(useDesignStore.getState().labelSize.widthMm).toBe(40);
+
+    // Completing the number commits immediately
+    await user.type(widthInput, '5');
+    expect(widthInput.value).toBe('25');
+    expect(useDesignStore.getState().labelSize.widthMm).toBe(25);
+
+    // Blurring an out-of-range value clamps to min (10)
+    await user.clear(widthInput);
+    await user.type(widthInput, '5');
+    await user.tab();
+    expect(widthInput.value).toBe('10');
+    expect(useDesignStore.getState().labelSize.widthMm).toBe(10);
+  });
 });

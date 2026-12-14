@@ -6,7 +6,7 @@ import type { TransportKind } from '@/core/printers/types';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { usePrinterStore } from '@/stores/usePrinterStore';
 import { Button } from '@/components/ui/button';
-import { Input, Label } from '@/components/ui/input';
+import { Label, NumericInput } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/select';
 import { AppSlider } from '@/components/ui/slider';
 import { AppSwitch } from '@/components/ui/switch';
@@ -166,42 +166,26 @@ export function SettingsPage() {
             <div className="grid grid-cols-2 gap-3 rounded-lg bg-neutral-50 p-3">
               <div className="space-y-1">
                 <Label htmlFor="custom-width-mm">Custom Width (mm)</Label>
-                <Input
+                <NumericInput
                   id="custom-width-mm"
-                  type="number"
                   min={10}
                   max={customMaxWidthMm}
                   value={labelSize.widthMm}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (Number.isFinite(val) && val >= 10) {
-                      setCustomLabelSize(
-                        Math.min(val, customMaxWidthMm),
-                        labelSize.heightMm,
-                        activeDef.supportsContinuous
-                      );
-                    }
-                  }}
+                  onValueChange={(val) =>
+                    setCustomLabelSize(val, labelSize.heightMm, activeDef.supportsContinuous)
+                  }
                 />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="custom-height-mm">Custom Height (mm)</Label>
-                <Input
+                <NumericInput
                   id="custom-height-mm"
-                  type="number"
                   min={10}
                   max={customMaxHeightMm}
                   value={labelSize.heightMm}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (Number.isFinite(val) && val >= 10) {
-                      setCustomLabelSize(
-                        labelSize.widthMm,
-                        Math.min(val, customMaxHeightMm),
-                        activeDef.supportsContinuous
-                      );
-                    }
-                  }}
+                  onValueChange={(val) =>
+                    setCustomLabelSize(labelSize.widthMm, val, activeDef.supportsContinuous)
+                  }
                 />
               </div>
             </div>
@@ -268,19 +252,14 @@ export function SettingsPage() {
                   {supportsLeadMargin && (
                     <div className="space-y-1.5">
                       <Label htmlFor="settings-lead-margin">Gap before print (mm)</Label>
-                      <Input
+                      <NumericInput
                         id="settings-lead-margin"
-                        type="number"
                         min={0}
                         max={50}
                         step={1}
+                        decimals={1}
                         value={settings.leadMarginMm}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          if (Number.isFinite(val) && val >= 0) {
-                            updateSettings({ leadMarginMm: Math.min(50, Math.round(val * 10) / 10) });
-                          }
-                        }}
+                        onValueChange={(val) => updateSettings({ leadMarginMm: val })}
                       />
                       <div className="flex flex-wrap gap-1">
                         {MARGIN_PRESETS_MM.map((mm) => (
@@ -303,19 +282,14 @@ export function SettingsPage() {
 
                   <div className="space-y-1.5">
                     <Label htmlFor="settings-trail-margin">Gap after print (mm)</Label>
-                    <Input
+                    <NumericInput
                       id="settings-trail-margin"
-                      type="number"
                       min={0}
                       max={50}
                       step={1}
+                      decimals={1}
                       value={settings.trailMarginMm}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (Number.isFinite(val) && val >= 0) {
-                          updateSettings({ trailMarginMm: Math.min(50, Math.round(val * 10) / 10) });
-                        }
-                      }}
+                      onValueChange={(val) => updateSettings({ trailMarginMm: val })}
                     />
                     <div className="flex flex-wrap gap-1">
                       {MARGIN_PRESETS_MM.map((mm) => (
@@ -340,18 +314,12 @@ export function SettingsPage() {
 
             <div className="max-w-36 space-y-1">
               <Label htmlFor="settings-copies">Copies</Label>
-              <Input
+              <NumericInput
                 id="settings-copies"
-                type="number"
                 min={1}
                 max={99}
                 value={settings.copies}
-                onChange={(e) => {
-                  const val = Math.round(Number(e.target.value));
-                  if (Number.isFinite(val) && val >= 1) {
-                    updateSettings({ copies: Math.min(99, val) });
-                  }
-                }}
+                onValueChange={(val) => updateSettings({ copies: val })}
               />
             </div>
           </div>
