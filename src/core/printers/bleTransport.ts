@@ -48,6 +48,7 @@ interface WebBleDevice extends EventTarget {
   gatt?: WebBleGatt;
   watchAdvertisements?(options?: { signal?: AbortSignal }): Promise<void>;
   _hasDisconnectHandler?: boolean;
+  _skipNotifications?: boolean;
 }
 
 interface WebBluetoothApi {
@@ -167,6 +168,8 @@ export class BleTransport implements PrinterTransport {
 
     if (!this.device._hasDisconnectHandler) {
       this.device.addEventListener('gattserverdisconnected', () => {
+        // Ignore stale disconnect events fired after a reconnect has already succeeded.
+        if (this.device?.gatt?.connected) return;
         this.connected = false;
         this.writeChar = null;
         if (this.notifyChar && this.notificationHandler) {
@@ -206,13 +209,22 @@ export class BleTransport implements PrinterTransport {
     this.writeChar = await service.getCharacteristic(BLE_CONFIG.WRITE_CHAR_UUID);
     this.useWriteWithResponse = !this.writeChar.properties.writeWithoutResponse && this.writeChar.properties.write;
 
-    try {
-      this.notifyChar = await service.getCharacteristic(BLE_CONFIG.NOTIFY_CHAR_UUID);
-      await this.notifyChar.startNotifications();
-      this.notificationHandler = (event) => this.handleNotification(event);
-      this.notifyChar.addEventListener('characteristicvaluechanged', this.notificationHandler);
-    } catch {
-      // Notifications are optional on some printers
+    if (!this.device._skipNotifications) {
+      try {
+        this.notifyChar = await service.getCharacteristic(BLE_CONFIG.NOTIFY_CHAR_UUID);
+        await this.notifyChar.startNotifications();
+        this.notificationHandler = (event) => this.handleNotification(event);
+        this.notifyChar.addEventListener('characteristicvaluechanged', this.notificationHandler);
+      } catch {
+        this.notifyChar = null;
+        // On Windows, enabling notifications on unbonded printers (e.g. D30) can drop GATT.
+        // Reconnect once without notifications so printing still works.
+        await this.delay(300);
+        if (this.device.gatt && !this.device.gatt.connected) {
+          this.device._skipNotifications = true;
+          return this.connectGatt();
+        }
+      }
     }
 
     this.connected = true;
@@ -287,12 +299,58 @@ export class BleTransport implements PrinterTransport {
     });
   }
 
+  async waitForPrintComplete(timeoutMs = 30000): Promise<'complete' | 'cancelled' | 'timeout'> {
+    const notifyChar = this.notifyChar;
+    if (!notifyChar) {
+      await this.delay(timeoutMs);
+      return 'timeout';
+    }
+
+    return new Promise((resolve) => {
+      let buffer: number[] = [];
+      let done = false;
+
+      const finish = (result: 'complete' | 'cancelled' | 'timeout') => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        notifyChar.removeEventListener('characteristicvaluechanged', handler);
+        resolve(result);
+      };
+
+      const timer = setTimeout(() => finish('timeout'), timeoutMs);
+
+      const handler = (event: Event) => {
+        const target = event.target as WebBleCharacteristic | null;
+        if (!target?.value) return;
+        buffer.push(...new Uint8Array(target.value.buffer));
+
+        for (let i = 0; i + 2 < buffer.length; i++) {
+          if (buffer[i] === 0x1a && buffer[i + 1] === 0x0f && buffer[i + 2] === 0x0c) {
+            finish('complete');
+            return;
+          }
+          if (buffer[i] === 0x1a && buffer[i + 1] === 0x0b && buffer[i + 2] === 0xb8) {
+            finish('cancelled');
+            return;
+          }
+        }
+
+        if (buffer.length > 64) {
+          buffer = buffer.slice(-64);
+        }
+      };
+
+      notifyChar.addEventListener('characteristicvaluechanged', handler);
+    });
+  }
+
   delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   async queryAll(): Promise<void> {
-    if (!this.isConnected()) return;
+    if (!this.isConnected() || !this.notifyChar) return;
     for (const key of ['battery', 'paper', 'firmware', 'serial']) {
       try {
         await this.send(new Uint8Array(QUERY_COMMANDS[key]));

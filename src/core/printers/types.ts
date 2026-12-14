@@ -32,6 +32,7 @@ export interface PrinterTransport {
   getDeviceName(): string;
   send(data: Uint8Array): Promise<void>;
   waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
+  waitForPrintComplete?(timeoutMs?: number): Promise<'complete' | 'cancelled' | 'timeout'>;
   delay(ms: number): Promise<void>;
   queryAll?(): Promise<void>;
   getPrinterInfo?(): PrinterInfo;

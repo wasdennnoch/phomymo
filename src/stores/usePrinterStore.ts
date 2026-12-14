@@ -232,7 +232,10 @@ export const usePrinterStore = create<PrinterState>()(
       },
 
       printLabel: async (elements, labelSize) => {
-        const { settings, transportKind } = get();
+        const { settings, transportKind, printing } = get();
+        if (printing) {
+          throw new Error('A print job is already in progress');
+        }
         if (!activeTransport.isConnected()) {
           throw new Error('Printer is not connected');
         }
@@ -282,7 +285,10 @@ export const usePrinterStore = create<PrinterState>()(
       },
 
       printDensityTest: async () => {
-        const { settings } = get();
+        const { settings, printing } = get();
+        if (printing) {
+          throw new Error('A print job is already in progress');
+        }
         if (!activeTransport.isConnected()) {
           throw new Error('Printer is not connected');
         }

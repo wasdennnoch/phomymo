@@ -325,7 +325,16 @@ export function createM110Driver(definition: PrinterDefinition): PrinterDriver {
       await sendChunked(transport, raster.data, 128, 20, options.onProgress);
       await transport.delay(300);
       await transport.send(M110_CMD.FOOTER);
-      await transport.delay(300);
+
+      // Wait for page completion before returning so multi-copy/repeated jobs don't
+      // desynchronize M110's raster parser and trigger a blank feed loop.
+      const printTimeMs = Math.max(2500, Math.ceil((raster.heightLines / 150) * 1000) + 1500);
+      if (transport.waitForPrintComplete) {
+        await transport.waitForPrintComplete(printTimeMs);
+      } else {
+        await transport.delay(printTimeMs);
+      }
+      await transport.delay(500);
     },
     async printDensityTest(transport, onProgress) {
       const widthBytes = definition.widthBytes ?? 48;

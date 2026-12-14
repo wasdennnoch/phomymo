@@ -260,4 +260,41 @@ describe('usePrinterStore & UsbTransport', () => {
       });
     }
   });
+
+  it('waits for M110 print completion and blocks overlapping print jobs', async () => {
+    const waitForPrintComplete = vi.fn(async () => 'complete' as const);
+    const { transport } = createFakeTransport('M110-1234', 'ble');
+    transport.waitForPrintComplete = waitForPrintComplete;
+    setPrinterTransport(transport);
+    await usePrinterStore.getState().connect();
+
+    const fakeCtx = {
+      fillStyle: '#ffffff',
+      fillRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      scale: vi.fn(),
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4).fill(255),
+        width: w,
+        height: h,
+      }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      fakeCtx as unknown as CanvasRenderingContext2D
+    );
+
+    const size = useDesignStore.getState().labelSize;
+    await usePrinterStore.getState().printLabel([], size);
+    expect(waitForPrintComplete).toHaveBeenCalledTimes(1);
+
+    // Simulate active print lock
+    usePrinterStore.setState({ printing: true });
+    await expect(usePrinterStore.getState().printLabel([], size)).rejects.toThrow(
+      /already in progress/i
+    );
+    await expect(usePrinterStore.getState().printDensityTest()).rejects.toThrow(
+      /already in progress/i
+    );
+  });
 });
