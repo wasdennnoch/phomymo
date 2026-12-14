@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrinterTransport, TransportKind } from '@/core/printers/types';
 import { UsbTransport } from '@/core/printers/usbTransport';
 import { getPrinterDriver } from '@/core/printers/registry';
+import { mockCanvas2DContext } from '@/test/canvasMock';
 import { useDesignStore, getDefaultLabelSize } from '../useDesignStore';
 import {
   DEFAULT_PRINT_SETTINGS,
@@ -130,21 +131,7 @@ describe('usePrinterStore & UsbTransport', () => {
   });
 
   it('prints M110S labels aligned to 48-byte head width and TSPL labels at exact label width over USB', async () => {
-    const fakeCtx = {
-      fillStyle: '#ffffff',
-      fillRect: vi.fn(),
-      save: vi.fn(),
-      restore: vi.fn(),
-      scale: vi.fn(),
-      getImageData: (_x: number, _y: number, w: number, h: number) => ({
-        data: new Uint8ClampedArray(w * h * 4).fill(255),
-        width: w,
-        height: h,
-      }),
-    };
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      fakeCtx as unknown as CanvasRenderingContext2D
-    );
+    mockCanvas2DContext();
 
     // 1. M110S with a 30x20mm label should be padded/aligned to 48 bytes (head width)
     const m110Mock = createFakeTransport('M110S-1', 'ble');
@@ -268,21 +255,7 @@ describe('usePrinterStore & UsbTransport', () => {
     setPrinterTransport(transport);
     await usePrinterStore.getState().connect();
 
-    const fakeCtx = {
-      fillStyle: '#ffffff',
-      fillRect: vi.fn(),
-      save: vi.fn(),
-      restore: vi.fn(),
-      scale: vi.fn(),
-      getImageData: (_x: number, _y: number, w: number, h: number) => ({
-        data: new Uint8ClampedArray(w * h * 4).fill(255),
-        width: w,
-        height: h,
-      }),
-    };
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      fakeCtx as unknown as CanvasRenderingContext2D
-    );
+    mockCanvas2DContext();
 
     const size = useDesignStore.getState().labelSize;
     await usePrinterStore.getState().printLabel([], size);
@@ -299,21 +272,7 @@ describe('usePrinterStore & UsbTransport', () => {
   });
 
   it('uses per-preset widthBytes when printing multi-width M04S paper rolls', async () => {
-    const fakeCtx = {
-      fillStyle: '#ffffff',
-      fillRect: vi.fn(),
-      save: vi.fn(),
-      restore: vi.fn(),
-      scale: vi.fn(),
-      getImageData: (_x: number, _y: number, w: number, h: number) => ({
-        data: new Uint8ClampedArray(w * h * 4).fill(255),
-        width: w,
-        height: h,
-      }),
-    };
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      fakeCtx as unknown as CanvasRenderingContext2D
-    );
+    mockCanvas2DContext();
 
     const mock = createFakeTransport('M04S-1111', 'ble');
     setPrinterTransport(mock.transport);

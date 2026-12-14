@@ -1,10 +1,8 @@
 import { Bluetooth, FlaskConical, Printer, SlidersHorizontal, Usb } from 'lucide-react';
 import { toast } from 'sonner';
 import type { NewElementPlacement } from '@/core/geometry/snapping';
-import { listPrinterDefinitions, getPrinterDriver } from '@/core/printers/registry';
-import { BleTransport } from '@/core/printers/bleTransport';
-import { UsbTransport } from '@/core/printers/usbTransport';
-import type { TransportKind } from '@/core/printers/types';
+import { getPrinterDriver } from '@/core/printers/registry';
+import { usePrinterControls } from '@/hooks/usePrinterControls';
 import { useDesignStore } from '@/stores/useDesignStore';
 import { usePrinterStore } from '@/stores/usePrinterStore';
 import { Button } from '@/components/ui/button';
@@ -22,6 +20,46 @@ const PLACEMENT_OPTIONS: Array<{ value: NewElementPlacement; label: string }> = 
   { value: 'center', label: 'Center of label' },
 ];
 
+interface MarginFieldProps {
+  id: string;
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}
+
+function MarginField({ id, label, value, onChange }: MarginFieldProps) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <NumericInput
+        id={id}
+        min={0}
+        max={50}
+        step={1}
+        decimals={1}
+        value={value}
+        onValueChange={onChange}
+      />
+      <div className="flex flex-wrap gap-1">
+        {MARGIN_PRESETS_MM.map((mm) => (
+          <button
+            key={`${id}-${mm}`}
+            type="button"
+            onClick={() => onChange(mm)}
+            className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border ${
+              value === mm
+                ? 'border-neutral-900 bg-neutral-900 text-white'
+                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            {mm}mm
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const settings = usePrinterStore((s) => s.settings);
   const connected = usePrinterStore((s) => s.connected);
@@ -33,23 +71,33 @@ export function SettingsPage() {
   const detectedPrinterId = usePrinterStore((s) => s.detectedPrinterId);
   const printerInfo = usePrinterStore((s) => s.printerInfo);
   const updateSettings = usePrinterStore((s) => s.updateSettings);
-  const selectPrinter = usePrinterStore((s) => s.selectPrinter);
   const connect = usePrinterStore((s) => s.connect);
   const disconnect = usePrinterStore((s) => s.disconnect);
   const printDensityTest = usePrinterStore((s) => s.printDensityTest);
 
   const labelSize = useDesignStore((s) => s.labelSize);
-  const setLabelPreset = useDesignStore((s) => s.setLabelPreset);
   const setCustomLabelSize = useDesignStore((s) => s.setCustomLabelSize);
   const constrainToBounds = useDesignStore((s) => s.constrainToBounds);
   const setConstrainToBounds = useDesignStore((s) => s.setConstrainToBounds);
   const newElementPlacement = useDesignStore((s) => s.newElementPlacement);
   const setNewElementPlacement = useDesignStore((s) => s.setNewElementPlacement);
 
-  const definitions = listPrinterDefinitions();
-  const activeDriver = getPrinterDriver(settings.printerId);
-  const activeDef = activeDriver.definition;
-  const presets = activeDef.presets;
+  const {
+    activeDriver,
+    activeDef,
+    printerOptions,
+    currentSizeValue,
+    sizeOptions,
+    customMaxWidthMm,
+    customMaxHeightMm,
+    bleAvailable,
+    usbAvailable,
+    printerSupportsBle,
+    printerSupportsUsb,
+    handlePrinterChange,
+    handleSizeChange,
+    handleConnect,
+  } = usePrinterControls();
 
   const maxDensity = activeDef.densityLevels;
   const clampedDensity = Math.min(maxDensity, Math.max(1, settings.density));
@@ -57,61 +105,6 @@ export function SettingsPage() {
 
   const supportsLeadMargin = activeDef.protocol === 'p12' || activeDef.protocol === 'd-series';
   const supportsFeedControl = activeDef.protocol !== 'tspl' && activeDef.protocol !== 'm110';
-  const bleAvailable = BleTransport.isAvailable();
-  const usbAvailable = UsbTransport.isAvailable();
-  const printerSupportsBle = activeDef.transports.includes('ble');
-  const printerSupportsUsb = activeDef.transports.includes('usb');
-
-  const customMaxWidthMm = activeDef.rotated ? 500 : activeDef.maxPrintWidthMm;
-  const customMaxHeightMm = activeDef.rotated ? activeDef.maxPrintWidthMm : 200;
-
-  const currentSizeValue =
-    labelSize.mode === 'custom'
-      ? 'custom'
-      : presets.some((p) => p.id === labelSize.presetId)
-        ? (labelSize.presetId as string)
-        : presets[0].id;
-
-  const sizeOptions = [
-    ...presets.map((p) => ({ value: p.id, label: p.label, group: p.group })),
-    { value: 'custom', label: 'Custom size…', group: 'Custom' },
-  ];
-
-  const handleSizeChange = (value: string) => {
-    if (value === 'custom') {
-      setCustomLabelSize(
-        Math.min(labelSize.widthMm, customMaxWidthMm),
-        Math.min(labelSize.heightMm, customMaxHeightMm),
-        activeDef.supportsContinuous
-      );
-      return;
-    }
-    const preset = presets.find((p) => p.id === value);
-    if (preset) setLabelPreset(preset);
-  };
-
-  const handlePrinterChange = (printerId: string) => {
-    const nextDef = getPrinterDriver(printerId).definition;
-    selectPrinter(printerId, { syncLabelSize: 'always' });
-    toast.success(`Switched printer to ${nextDef.name}`);
-  };
-
-  const handleConnect = async (transport: TransportKind) => {
-    const prevPrinterId = usePrinterStore.getState().settings.printerId;
-    try {
-      const ok = await connect({ transport });
-      if (!ok) return;
-      const next = usePrinterStore.getState();
-      if (next.settings.printerId !== prevPrinterId) {
-        const nextName = getPrinterDriver(next.settings.printerId).definition.name;
-        toast.success(`Connected to ${next.deviceName} (switched to ${nextName})`);
-      } else {
-        toast.success(`Connected to ${next.deviceName}`);
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Connection failed');
-    }
-  };
 
   const handleDensityTest = async () => {
     try {
@@ -151,7 +144,7 @@ export function SettingsPage() {
                 id="settings-printer"
                 ariaLabel="Printer model"
                 value={settings.printerId}
-                options={definitions.map((d) => ({ value: d.id, label: d.name, group: d.group }))}
+                options={printerOptions}
                 onValueChange={handlePrinterChange}
               />
               <p className="text-[11px] text-neutral-500" data-testid="printer-spec-summary">
@@ -264,64 +257,19 @@ export function SettingsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {supportsLeadMargin && (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="settings-lead-margin">Gap before print (mm)</Label>
-                      <NumericInput
-                        id="settings-lead-margin"
-                        min={0}
-                        max={50}
-                        step={1}
-                        decimals={1}
-                        value={settings.leadMarginMm}
-                        onValueChange={(val) => updateSettings({ leadMarginMm: val })}
-                      />
-                      <div className="flex flex-wrap gap-1">
-                        {MARGIN_PRESETS_MM.map((mm) => (
-                          <button
-                            key={`lead-${mm}`}
-                            type="button"
-                            onClick={() => updateSettings({ leadMarginMm: mm })}
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border ${
-                              settings.leadMarginMm === mm
-                                ? 'border-neutral-900 bg-neutral-900 text-white'
-                                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100'
-                            }`}
-                          >
-                            {mm}mm
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="settings-trail-margin">Gap after print (mm)</Label>
-                    <NumericInput
-                      id="settings-trail-margin"
-                      min={0}
-                      max={50}
-                      step={1}
-                      decimals={1}
-                      value={settings.trailMarginMm}
-                      onValueChange={(val) => updateSettings({ trailMarginMm: val })}
+                    <MarginField
+                      id="settings-lead-margin"
+                      label="Gap before print (mm)"
+                      value={settings.leadMarginMm}
+                      onChange={(leadMarginMm) => updateSettings({ leadMarginMm })}
                     />
-                    <div className="flex flex-wrap gap-1">
-                      {MARGIN_PRESETS_MM.map((mm) => (
-                        <button
-                          key={`trail-${mm}`}
-                          type="button"
-                          onClick={() => updateSettings({ trailMarginMm: mm })}
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer border ${
-                            settings.trailMarginMm === mm
-                              ? 'border-neutral-900 bg-neutral-900 text-white'
-                              : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100'
-                          }`}
-                        >
-                          {mm}mm
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  )}
+                  <MarginField
+                    id="settings-trail-margin"
+                    label="Gap after print (mm)"
+                    value={settings.trailMarginMm}
+                    onChange={(trailMarginMm) => updateSettings({ trailMarginMm })}
+                  />
                 </div>
               </>
             )}

@@ -9,7 +9,6 @@ import {
   LabelSizeSchema,
   PX_PER_MM,
   type BarcodeElement,
-  type ImageElement,
   type LabelElement,
   type LabelSize,
   type QrElement,
@@ -214,393 +213,352 @@ function maybeClampElement(
   return { ...el, ...clamped } as LabelElement;
 }
 
+function applyElementPatch(
+  el: LabelElement,
+  patch: Partial<LabelElement>,
+  labelSize: LabelSize,
+  constrainToBounds: boolean
+): LabelElement {
+  const withAutoW = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
+  const merged = enforceAspectRatio(el, withAutoW, patch);
+  const hasGeomChange =
+    merged.x !== el.x ||
+    merged.y !== el.y ||
+    merged.width !== el.width ||
+    merged.height !== el.height;
+  return hasGeomChange ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
+}
+
 // Full label height on 12-15mm tape, capped at 16mm (128px) on taller die-cut/shipping labels.
 const MAX_DEFAULT_ELEMENT_HEIGHT_PX = 16 * PX_PER_MM;
 
 export const useDesignStore = create<DesignState>()(
   persist(
     temporal(
-      (set, get) => ({
-        elements: [],
-        labelSize: getDefaultLabelSize(),
-        currentDesignName: 'Untitled Label',
-        constrainToBounds: true,
-        newElementPlacement: 'auto',
-
-        addText: (overrides) => {
-          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
-          const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const labelWidthPx = labelSize.widthMm * PX_PER_MM;
-          const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
-          const fallbackWidth = labelSize.autoWidth ? 150 : Math.min(150, labelWidthPx);
-          const id = createId();
-
-          const baseEl: TextElement = {
-            id,
-            type: 'text',
-            x: 0,
-            y: 0,
-            width: fallbackWidth,
-            height: defaultHeight,
-            rotation: 0,
-            text: 'Text',
-            fontSize: 24,
-            fontFamily: AVAILABLE_FONTS[0].value,
-            fontWeight: 'normal',
-            fontStyle: 'normal',
-            textDecoration: 'none',
-            align: 'left',
-            verticalAlign: 'middle',
-            color: 'black',
-            background: 'transparent',
-            noWrap: false,
-            clipOverflow: false,
-            autoScale: true,
-            autoWidth: overrides?.width !== undefined ? false : true,
-            ...overrides,
-          };
-
-          const sized = overrides?.width !== undefined ? baseEl : maybeSyncTextAutoWidth(baseEl);
-          const pos = getNextElementPosition({
-            elements,
-            width: sized.width,
-            height: sized.height,
-            labelSize,
-            placement: newElementPlacement,
-          });
-          const positioned: LabelElement = {
-            ...sized,
-            x: overrides?.x ?? pos.x,
-            y: overrides?.y ?? pos.y,
-          };
-          const el = maybeClampElement(positioned, labelSize, constrainToBounds);
-
-          const nextElements = [...elements, el];
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-          return id;
-        },
-
-        addShape: (shapeType = 'rectangle', overrides) => {
-          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
-          const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const labelWidthPx = labelSize.widthMm * PX_PER_MM;
-          const isLine = shapeType === 'line';
-          const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
-          const height = overrides?.height ?? (isLine ? 16 : defaultHeight);
-          const width =
-            overrides?.width ??
-            (isLine
-              ? labelSize.autoWidth
-                ? 120
-                : Math.min(120, labelWidthPx)
-              : Math.min(defaultHeight, labelSize.autoWidth ? defaultHeight : labelWidthPx));
-          const pos = getNextElementPosition({
-            elements,
-            width,
-            height,
-            labelSize,
-            placement: newElementPlacement,
-          });
-          const id = createId();
-
-          const baseEl: ShapeElement = {
-            id,
-            type: 'shape',
-            shapeType,
-            x: pos.x,
-            y: pos.y,
-            width,
-            height,
-            rotation: 0,
-            fill: 'none',
-            stroke: 'black',
-            strokeWidth: 3,
-            cornerRadius: shapeType === 'rectangle' ? 8 : 0,
-            ...overrides,
-          };
-          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
-
-          const nextElements = [...elements, el];
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-          return id;
-        },
-
-        addBarcode: (overrides) => {
-          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
-          const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const labelWidthPx = labelSize.widthMm * PX_PER_MM;
-          const height = overrides?.height ?? Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
-          const width =
-            overrides?.width ??
-            (labelSize.autoWidth
-              ? 240
-              : Math.max(ELEMENT_MIN_SIZES.barcode.width, Math.min(240, labelWidthPx)));
-          const pos = getNextElementPosition({
-            elements,
-            width,
-            height,
-            labelSize,
-            placement: newElementPlacement,
-          });
-          const id = createId();
-
-          const baseEl: BarcodeElement = {
-            id,
-            type: 'barcode',
-            x: pos.x,
-            y: pos.y,
-            width,
-            height,
-            rotation: 0,
-            barcodeData: '12345678',
-            barcodeFormat: 'CODE128',
-            showText: true,
-            ...overrides,
-          };
-          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
-
-          const nextElements = [...elements, el];
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-          return id;
-        },
-
-        addQr: (overrides) => {
-          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
-          const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const labelWidthPx = labelSize.widthMm * PX_PER_MM;
-          const maxSide = labelSize.autoWidth
-            ? MAX_DEFAULT_ELEMENT_HEIGHT_PX
-            : Math.min(MAX_DEFAULT_ELEMENT_HEIGHT_PX, labelWidthPx);
-          const side = Math.max(ELEMENT_MIN_SIZES.qr.width, Math.min(labelHeightPx, maxSide));
-          const width = overrides?.width ?? side;
-          const height = overrides?.height ?? side;
-          const pos = getNextElementPosition({
-            elements,
-            width,
-            height,
-            labelSize,
-            placement: newElementPlacement,
-          });
-          const id = createId();
-
-          const baseEl: QrElement = {
-            id,
-            type: 'qr',
-            x: pos.x,
-            y: pos.y,
-            width,
-            height,
-            rotation: 0,
-            qrData: 'https://example.com',
-            errorCorrection: 'M',
-            ...overrides,
-          };
-          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
-
-          const nextElements = [...elements, el];
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-          return id;
-        },
-
-        addImage: (imageData, naturalWidth, naturalHeight) => {
-          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
-          const labelHeightPx = labelSize.heightMm * PX_PER_MM;
-          const ar = naturalWidth / Math.max(1, naturalHeight);
-          const height = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX, naturalHeight);
-          const width = Math.max(20, Math.round(height * ar));
-          const pos = getNextElementPosition({
-            elements,
-            width,
-            height,
-            labelSize,
-            placement: newElementPlacement,
-          });
-          const id = createId();
-
-          const baseEl: ImageElement = {
-            id,
-            type: 'image',
-            x: pos.x,
-            y: pos.y,
-            width,
-            height,
-            rotation: 0,
-            imageData,
-            naturalWidth,
-            naturalHeight,
-            lockAspectRatio: true,
-            dither: 'floyd-steinberg',
-            brightness: 0,
-            contrast: 0,
-          };
-          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
-
-          const nextElements = [...elements, el];
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-          return id;
-        },
-
-        updateElement: (id, patch) => {
-          const { elements, labelSize, constrainToBounds } = get();
-          let changed = false;
-          const nextElements = elements.map((el) => {
-            if (el.id !== id) return el;
-            changed = true;
-            const withAutoW = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
-            const merged = enforceAspectRatio(el, withAutoW, patch);
-            const hasGeomChange =
-              merged.x !== el.x ||
-              merged.y !== el.y ||
-              merged.width !== el.width ||
-              merged.height !== el.height;
-            return hasGeomChange ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
-          });
-          if (!changed) return;
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-        },
-
-        updateElements: (patches) => {
-          const { elements, labelSize, constrainToBounds } = get();
-          const nextElements = elements.map((el) => {
-            const patch = patches[el.id];
-            if (!patch) return el;
-            const withAutoW = maybeSyncTextAutoWidth({ ...el, ...patch } as LabelElement, patch);
-            const merged = enforceAspectRatio(el, withAutoW, patch);
-            const hasGeomChange =
-              merged.x !== el.x ||
-              merged.y !== el.y ||
-              merged.width !== el.width ||
-              merged.height !== el.height;
-            return hasGeomChange ? maybeClampElement(merged, labelSize, constrainToBounds) : merged;
-          });
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-        },
-
-        deleteElements: (ids) => {
-          if (ids.length === 0) return;
-          const idSet = new Set(ids);
-          const { elements, labelSize } = get();
-          const nextElements = elements.filter((el) => !idSet.has(el.id));
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-        },
-
-        duplicateElements: (ids) => {
-          if (ids.length === 0) return [];
-          const { elements, labelSize } = get();
-          const idSet = new Set(ids);
-          const clones: LabelElement[] = [];
-          const newIds: string[] = [];
-
-          let nextX = getNextElementX(elements);
-          for (const el of elements) {
-            if (!idSet.has(el.id)) continue;
-            const id = createId();
-            newIds.push(id);
-            clones.push({
-              ...el,
-              id,
-              x: nextX,
-            });
-            nextX += Math.round(el.width);
-          }
-
-          const nextElements = [...elements, ...clones];
-          set({
-            elements: nextElements,
-            labelSize: syncAutoWidth(nextElements, labelSize),
-          });
-          return newIds;
-        },
-
-        reorderElement: (id, direction) => {
-          const { elements } = get();
-          const index = elements.findIndex((el) => el.id === id);
-          if (index === -1) return;
-
-          const next = [...elements];
-          const [item] = next.splice(index, 1);
-
-          if (direction === 'forward') {
-            next.splice(Math.min(next.length, index + 1), 0, item);
-          } else if (direction === 'backward') {
-            next.splice(Math.max(0, index - 1), 0, item);
-          } else if (direction === 'front') {
-            next.push(item);
-          } else {
-            next.unshift(item);
-          }
-
-          set({ elements: next });
-        },
-
-        setLabelPreset: (preset) => {
-          const { elements } = get();
-          const base = presetToLabelSize(preset);
-          set({ labelSize: syncAutoWidth(elements, base) });
-        },
-
-        setCustomLabelSize: (widthMm, heightMm, continuous = false) => {
-          const clampedW = Math.max(LABEL_LIMITS.minWidthMm, Math.min(LABEL_LIMITS.maxWidthMm, Math.round(widthMm)));
-          const clampedH = Math.max(LABEL_LIMITS.minHeightMm, Math.min(LABEL_LIMITS.maxHeightMm, Math.round(heightMm)));
-          set({
-            labelSize: {
-              mode: 'custom',
-              widthMm: clampedW,
-              heightMm: clampedH,
-              shape: 'rect',
-              continuous,
-              autoWidth: false,
-            },
-          });
-        },
-
-        setConstrainToBounds: (constrainToBounds) => set({ constrainToBounds }),
-
-        setNewElementPlacement: (newElementPlacement) => set({ newElementPlacement }),
-
-        loadDesign: (name, labelSize, elements) => {
-          set({
-            currentDesignName: name,
-            elements,
-            labelSize: syncAutoWidth(elements, labelSize),
-          });
-        },
-
-        clearDesign: () => {
+      (set, get) => {
+        const commitElements = (nextElements: LabelElement[]) => {
           const { labelSize } = get();
           set({
-            elements: [],
-            currentDesignName: 'Untitled Label',
-            labelSize: syncAutoWidth([], labelSize),
+            elements: nextElements,
+            labelSize: syncAutoWidth(nextElements, labelSize),
           });
-        },
+        };
 
-        setDesignName: (name) => set({ currentDesignName: name }),
-      }),
+        const appendElement = (candidate: LabelElement): string => {
+          const { elements, labelSize, constrainToBounds } = get();
+          const el = maybeClampElement(candidate, labelSize, constrainToBounds);
+          commitElements([...elements, el]);
+          return el.id;
+        };
+
+        return {
+          elements: [],
+          labelSize: getDefaultLabelSize(),
+          currentDesignName: 'Untitled Label',
+          constrainToBounds: true,
+          newElementPlacement: 'auto',
+
+          addText: (overrides) => {
+            const { elements, labelSize, newElementPlacement } = get();
+            const labelHeightPx = labelSize.heightMm * PX_PER_MM;
+            const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+            const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
+            const fallbackWidth = labelSize.autoWidth ? 150 : Math.min(150, labelWidthPx);
+            const id = createId();
+
+            const baseEl: TextElement = {
+              id,
+              type: 'text',
+              x: 0,
+              y: 0,
+              width: fallbackWidth,
+              height: defaultHeight,
+              rotation: 0,
+              text: 'Text',
+              fontSize: 24,
+              fontFamily: AVAILABLE_FONTS[0].value,
+              fontWeight: 'normal',
+              fontStyle: 'normal',
+              textDecoration: 'none',
+              align: 'left',
+              verticalAlign: 'middle',
+              color: 'black',
+              background: 'transparent',
+              noWrap: false,
+              clipOverflow: false,
+              autoScale: true,
+              autoWidth: overrides?.width !== undefined ? false : true,
+              ...overrides,
+            };
+
+            const sized = overrides?.width !== undefined ? baseEl : maybeSyncTextAutoWidth(baseEl);
+            const pos = getNextElementPosition({
+              elements,
+              width: sized.width,
+              height: sized.height,
+              labelSize,
+              placement: newElementPlacement,
+            });
+            return appendElement({
+              ...sized,
+              x: overrides?.x ?? pos.x,
+              y: overrides?.y ?? pos.y,
+            });
+          },
+
+          addShape: (shapeType = 'rectangle', overrides) => {
+            const { elements, labelSize, newElementPlacement } = get();
+            const labelHeightPx = labelSize.heightMm * PX_PER_MM;
+            const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+            const isLine = shapeType === 'line';
+            const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
+            const height = overrides?.height ?? (isLine ? 16 : defaultHeight);
+            const width =
+              overrides?.width ??
+              (isLine
+                ? labelSize.autoWidth
+                  ? 120
+                  : Math.min(120, labelWidthPx)
+                : Math.min(defaultHeight, labelSize.autoWidth ? defaultHeight : labelWidthPx));
+            const pos = getNextElementPosition({
+              elements,
+              width,
+              height,
+              labelSize,
+              placement: newElementPlacement,
+            });
+
+            return appendElement({
+              id: createId(),
+              type: 'shape',
+              shapeType,
+              x: pos.x,
+              y: pos.y,
+              width,
+              height,
+              rotation: 0,
+              fill: 'none',
+              stroke: 'black',
+              strokeWidth: 3,
+              cornerRadius: shapeType === 'rectangle' ? 8 : 0,
+              ...overrides,
+            });
+          },
+
+          addBarcode: (overrides) => {
+            const { elements, labelSize, newElementPlacement } = get();
+            const labelHeightPx = labelSize.heightMm * PX_PER_MM;
+            const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+            const height = overrides?.height ?? Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
+            const width =
+              overrides?.width ??
+              (labelSize.autoWidth
+                ? 240
+                : Math.max(ELEMENT_MIN_SIZES.barcode.width, Math.min(240, labelWidthPx)));
+            const pos = getNextElementPosition({
+              elements,
+              width,
+              height,
+              labelSize,
+              placement: newElementPlacement,
+            });
+
+            return appendElement({
+              id: createId(),
+              type: 'barcode',
+              x: pos.x,
+              y: pos.y,
+              width,
+              height,
+              rotation: 0,
+              barcodeData: '12345678',
+              barcodeFormat: 'CODE128',
+              showText: true,
+              ...overrides,
+            });
+          },
+
+          addQr: (overrides) => {
+            const { elements, labelSize, newElementPlacement } = get();
+            const labelHeightPx = labelSize.heightMm * PX_PER_MM;
+            const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+            const maxSide = labelSize.autoWidth
+              ? MAX_DEFAULT_ELEMENT_HEIGHT_PX
+              : Math.min(MAX_DEFAULT_ELEMENT_HEIGHT_PX, labelWidthPx);
+            const side = Math.max(ELEMENT_MIN_SIZES.qr.width, Math.min(labelHeightPx, maxSide));
+            const width = overrides?.width ?? side;
+            const height = overrides?.height ?? side;
+            const pos = getNextElementPosition({
+              elements,
+              width,
+              height,
+              labelSize,
+              placement: newElementPlacement,
+            });
+
+            return appendElement({
+              id: createId(),
+              type: 'qr',
+              x: pos.x,
+              y: pos.y,
+              width,
+              height,
+              rotation: 0,
+              qrData: 'https://example.com',
+              errorCorrection: 'M',
+              ...overrides,
+            });
+          },
+
+          addImage: (imageData, naturalWidth, naturalHeight) => {
+            const { elements, labelSize, newElementPlacement } = get();
+            const labelHeightPx = labelSize.heightMm * PX_PER_MM;
+            const ar = naturalWidth / Math.max(1, naturalHeight);
+            const height = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX, naturalHeight);
+            const width = Math.max(20, Math.round(height * ar));
+            const pos = getNextElementPosition({
+              elements,
+              width,
+              height,
+              labelSize,
+              placement: newElementPlacement,
+            });
+
+            return appendElement({
+              id: createId(),
+              type: 'image',
+              x: pos.x,
+              y: pos.y,
+              width,
+              height,
+              rotation: 0,
+              imageData,
+              naturalWidth,
+              naturalHeight,
+              lockAspectRatio: true,
+              dither: 'floyd-steinberg',
+              brightness: 0,
+              contrast: 0,
+            });
+          },
+
+          updateElement: (id, patch) => {
+            const { elements, labelSize, constrainToBounds } = get();
+            let changed = false;
+            const nextElements = elements.map((el) => {
+              if (el.id !== id) return el;
+              changed = true;
+              return applyElementPatch(el, patch, labelSize, constrainToBounds);
+            });
+            if (!changed) return;
+            commitElements(nextElements);
+          },
+
+          updateElements: (patches) => {
+            const { elements, labelSize, constrainToBounds } = get();
+            const nextElements = elements.map((el) => {
+              const patch = patches[el.id];
+              return patch ? applyElementPatch(el, patch, labelSize, constrainToBounds) : el;
+            });
+            commitElements(nextElements);
+          },
+
+          deleteElements: (ids) => {
+            if (ids.length === 0) return;
+            const idSet = new Set(ids);
+            commitElements(get().elements.filter((el) => !idSet.has(el.id)));
+          },
+
+          duplicateElements: (ids) => {
+            if (ids.length === 0) return [];
+            const { elements } = get();
+            const idSet = new Set(ids);
+            const clones: LabelElement[] = [];
+            const newIds: string[] = [];
+
+            let nextX = getNextElementX(elements);
+            for (const el of elements) {
+              if (!idSet.has(el.id)) continue;
+              const id = createId();
+              newIds.push(id);
+              clones.push({
+                ...el,
+                id,
+                x: nextX,
+              });
+              nextX += Math.round(el.width);
+            }
+
+            commitElements([...elements, ...clones]);
+            return newIds;
+          },
+
+          reorderElement: (id, direction) => {
+            const { elements } = get();
+            const index = elements.findIndex((el) => el.id === id);
+            if (index === -1) return;
+
+            const next = [...elements];
+            const [item] = next.splice(index, 1);
+
+            if (direction === 'forward') {
+              next.splice(Math.min(next.length, index + 1), 0, item);
+            } else if (direction === 'backward') {
+              next.splice(Math.max(0, index - 1), 0, item);
+            } else if (direction === 'front') {
+              next.push(item);
+            } else {
+              next.unshift(item);
+            }
+
+            set({ elements: next });
+          },
+
+          setLabelPreset: (preset) => {
+            const { elements } = get();
+            const base = presetToLabelSize(preset);
+            set({ labelSize: syncAutoWidth(elements, base) });
+          },
+
+          setCustomLabelSize: (widthMm, heightMm, continuous = false) => {
+            const clampedW = Math.max(LABEL_LIMITS.minWidthMm, Math.min(LABEL_LIMITS.maxWidthMm, Math.round(widthMm)));
+            const clampedH = Math.max(LABEL_LIMITS.minHeightMm, Math.min(LABEL_LIMITS.maxHeightMm, Math.round(heightMm)));
+            set({
+              labelSize: {
+                mode: 'custom',
+                widthMm: clampedW,
+                heightMm: clampedH,
+                shape: 'rect',
+                continuous,
+                autoWidth: false,
+              },
+            });
+          },
+
+          setConstrainToBounds: (constrainToBounds) => set({ constrainToBounds }),
+
+          setNewElementPlacement: (newElementPlacement) => set({ newElementPlacement }),
+
+          loadDesign: (name, labelSize, elements) => {
+            set({
+              currentDesignName: name,
+              elements,
+              labelSize: syncAutoWidth(elements, labelSize),
+            });
+          },
+
+          clearDesign: () => {
+            const { labelSize } = get();
+            set({
+              elements: [],
+              currentDesignName: 'Untitled Label',
+              labelSize: syncAutoWidth([], labelSize),
+            });
+          },
+
+          setDesignName: (name) => set({ currentDesignName: name }),
+        };
+      },
       {
         limit: 50,
         partialize: (state) => ({

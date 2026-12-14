@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { mockCanvas2DContext } from '@/test/canvasMock';
 import {
   alignRasterToWidth,
   applyBrightnessContrast,
@@ -112,22 +113,7 @@ describe('dither and raster packing', () => {
     expect(dpiToCanvasScale(undefined)).toBe(1);
     expect(dpiToCanvasScale(300)).toBeCloseTo(300 / 203, 5);
 
-    const scaleSpy = vi.fn();
-    const fakeCtx = {
-      fillStyle: '#ffffff',
-      fillRect: vi.fn(),
-      save: vi.fn(),
-      restore: vi.fn(),
-      scale: scaleSpy,
-      getImageData: (_x: number, _y: number, w: number, h: number) => ({
-        data: new Uint8ClampedArray(w * h * 4).fill(255),
-        width: w,
-        height: h,
-      }),
-    };
-    const getContextSpy = vi
-      .spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockReturnValue(fakeCtx as unknown as CanvasRenderingContext2D);
+    const { ctx, restore } = mockCanvas2DContext();
 
     try {
       const raster = await rasterizeLabel([], 160, 80, 'rect', {
@@ -135,11 +121,11 @@ describe('dither and raster packing', () => {
         targetWidthBytes: 78,
         alignment: 'left',
       });
-      expect(scaleSpy).toHaveBeenCalledWith(300 / 203, 300 / 203);
+      expect(ctx.scale).toHaveBeenCalledWith(300 / 203, 300 / 203);
       expect(raster.widthBytes).toBe(78);
       expect(raster.heightLines).toBe(Math.round(80 * (300 / 203)));
     } finally {
-      getContextSpy.mockRestore();
+      restore();
     }
   });
 });
