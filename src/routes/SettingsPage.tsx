@@ -1,5 +1,6 @@
 import { Bluetooth, FlaskConical, Printer, SlidersHorizontal, Usb } from 'lucide-react';
 import { toast } from 'sonner';
+import type { NewElementPlacement } from '@/core/geometry/snapping';
 import { listPrinterDefinitions, getPrinterDriver } from '@/core/printers/registry';
 import { UsbTransport } from '@/core/printers/usbTransport';
 import type { TransportKind } from '@/core/printers/types';
@@ -12,6 +13,13 @@ import { AppSlider } from '@/components/ui/slider';
 import { AppSwitch } from '@/components/ui/switch';
 
 const MARGIN_PRESETS_MM = [0, 2, 4, 6, 10] as const;
+
+const PLACEMENT_OPTIONS: Array<{ value: NewElementPlacement; label: string }> = [
+  { value: 'auto', label: 'Auto (right on tape, below on tall labels)' },
+  { value: 'right', label: 'Right of rightmost element' },
+  { value: 'below', label: 'Below bottommost element' },
+  { value: 'center', label: 'Center of label' },
+];
 
 export function SettingsPage() {
   const settings = usePrinterStore((s) => s.settings);
@@ -34,6 +42,8 @@ export function SettingsPage() {
   const setCustomLabelSize = useDesignStore((s) => s.setCustomLabelSize);
   const constrainToBounds = useDesignStore((s) => s.constrainToBounds);
   const setConstrainToBounds = useDesignStore((s) => s.setConstrainToBounds);
+  const newElementPlacement = useDesignStore((s) => s.newElementPlacement);
+  const setNewElementPlacement = useDesignStore((s) => s.setNewElementPlacement);
 
   const definitions = listPrinterDefinitions();
   const activeDriver = getPrinterDriver(settings.printerId);
@@ -344,6 +354,20 @@ export function SettingsPage() {
               checked={constrainToBounds}
               onCheckedChange={setConstrainToBounds}
             />
+          </div>
+
+          <div className="border-t border-neutral-100 pt-3 space-y-1.5">
+            <Label htmlFor="settings-element-placement">New element placement</Label>
+            <AppSelect
+              id="settings-element-placement"
+              ariaLabel="New element placement"
+              value={newElementPlacement}
+              options={PLACEMENT_OPTIONS}
+              onValueChange={(val) => setNewElementPlacement(val as NewElementPlacement)}
+            />
+            <p className="text-[11px] text-neutral-500">
+              Controls where newly added text, shapes, barcodes, QR codes, and images are placed on the label.
+            </p>
           </div>
         </section>
 

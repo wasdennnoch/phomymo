@@ -10,6 +10,7 @@ describe('useDesignStore', () => {
       elements: [],
       labelSize: getDefaultLabelSize(),
       currentDesignName: 'Untitled Label',
+      newElementPlacement: 'auto',
     });
     useDesignStore.temporal.getState().clear();
   });
@@ -143,7 +144,7 @@ describe('useDesignStore', () => {
     expect(unlocked.height).toBe(50);
   });
 
-  it('caps default element height at 16mm (128px) and centers vertically on tall shipping labels', () => {
+  it('caps default element height at 16mm (128px) and stacks vertically in auto mode on tall labels', () => {
     useDesignStore.getState().setLabelPreset({
       id: '102x152',
       label: '102 × 152 mm (4×6")',
@@ -154,16 +155,32 @@ describe('useDesignStore', () => {
       autoWidth: false,
     });
 
-    const textId = useDesignStore.getState().addText();
+    const textId = useDesignStore.getState().addText({ width: 200 });
     const qrId = useDesignStore.getState().addQr();
     const elements = useDesignStore.getState().elements;
     const text = elements.find((e) => e.id === textId)!;
     const qr = elements.find((e) => e.id === qrId)!;
 
     expect(text.height).toBe(16 * PX_PER_MM);
-    expect(text.y).toBe(Math.round((152 * PX_PER_MM - 16 * PX_PER_MM) / 2));
+    expect(text.y).toBe(0);
+    expect(text.x).toBe(Math.round((102 * PX_PER_MM - 200) / 2));
+
     expect(qr.width).toBe(16 * PX_PER_MM);
     expect(qr.height).toBe(16 * PX_PER_MM);
-    expect(qr.y).toBe(Math.round((152 * PX_PER_MM - 16 * PX_PER_MM) / 2));
+    expect(qr.y).toBe(16 * PX_PER_MM);
+    expect(qr.x).toBe(Math.round((102 * PX_PER_MM - 16 * PX_PER_MM) / 2));
+
+    // Switching placement to 'center' places the next element centered on the label
+    useDesignStore.getState().setNewElementPlacement('center');
+    const centeredId = useDesignStore.getState().addQr();
+    const centered = useDesignStore.getState().elements.find((e) => e.id === centeredId)!;
+    expect(centered.x).toBe(Math.round((102 * PX_PER_MM - 16 * PX_PER_MM) / 2));
+    expect(centered.y).toBe(Math.round((152 * PX_PER_MM - 16 * PX_PER_MM) / 2));
+
+    // Explicit 'right' mode places next element to the right even on tall labels
+    useDesignStore.getState().setNewElementPlacement('right');
+    const rightId = useDesignStore.getState().addShape('rectangle');
+    const rightEl = useDesignStore.getState().elements.find((e) => e.id === rightId)!;
+    expect(rightEl.x).toBe(Math.round((102 * PX_PER_MM - 200) / 2) + 200);
   });
 });

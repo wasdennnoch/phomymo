@@ -1,4 +1,6 @@
-import { LABEL_LIMITS, PX_PER_MM, type LabelElement } from '@/core/schemas/label';
+import { LABEL_LIMITS, PX_PER_MM, type LabelElement, type LabelSize } from '@/core/schemas/label';
+
+export type NewElementPlacement = 'auto' | 'right' | 'below' | 'center';
 
 export const SNAP_THRESHOLD = 6;
 export const DEFAULT_CONTINUOUS_WIDTH_MM = 40;
@@ -99,6 +101,58 @@ export function getNextElementX(elements: LabelElement[]): number {
     }
   }
   return Math.max(0, Math.round(maxRight));
+}
+
+export function getNextElementY(elements: LabelElement[]): number {
+  if (elements.length === 0) return 0;
+  let maxBottom = 0;
+  for (const el of elements) {
+    const bottom = getElementBounds(el).bottom;
+    if (bottom > maxBottom) {
+      maxBottom = bottom;
+    }
+  }
+  return Math.max(0, Math.round(maxBottom));
+}
+
+export function resolveEffectivePlacement(
+  placement: NewElementPlacement,
+  labelSize: LabelSize
+): Exclude<NewElementPlacement, 'auto'> {
+  if (placement !== 'auto') return placement;
+  return labelSize.autoWidth || labelSize.heightMm <= 16 ? 'right' : 'below';
+}
+
+export function getNextElementPosition(params: {
+  elements: LabelElement[];
+  width: number;
+  height: number;
+  labelSize: LabelSize;
+  placement: NewElementPlacement;
+}): { x: number; y: number } {
+  const { elements, width, height, labelSize, placement } = params;
+  const labelWidthPx = labelSize.widthMm * PX_PER_MM;
+  const labelHeightPx = labelSize.heightMm * PX_PER_MM;
+  const effective = resolveEffectivePlacement(placement, labelSize);
+
+  if (effective === 'right') {
+    return {
+      x: getNextElementX(elements),
+      y: Math.max(0, Math.round((labelHeightPx - height) / 2)),
+    };
+  }
+
+  if (effective === 'below') {
+    return {
+      x: Math.max(0, Math.round((labelWidthPx - width) / 2)),
+      y: getNextElementY(elements),
+    };
+  }
+
+  return {
+    x: Math.max(0, Math.round((labelWidthPx - width) / 2)),
+    y: Math.max(0, Math.round((labelHeightPx - height) / 2)),
+  };
 }
 
 export function calculateAutoWidthMm(

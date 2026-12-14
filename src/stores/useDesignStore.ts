@@ -22,7 +22,9 @@ import type { LabelPreset } from '@/core/printers/types';
 import {
   calculateAutoWidthMm,
   clampElementToBounds,
+  getNextElementPosition,
   getNextElementX,
+  type NewElementPlacement,
 } from '@/core/geometry/snapping';
 import {
   calculateAutoTextWidth,
@@ -66,6 +68,7 @@ export interface DesignState {
   labelSize: LabelSize;
   currentDesignName: string;
   constrainToBounds: boolean;
+  newElementPlacement: NewElementPlacement;
 
   addText: (overrides?: Partial<Omit<TextElement, 'id' | 'type'>>) => string;
   addShape: (shapeType?: ShapeType, overrides?: Partial<Omit<ShapeElement, 'id' | 'type' | 'shapeType'>>) => string;
@@ -82,6 +85,7 @@ export interface DesignState {
   setLabelPreset: (preset: LabelPreset) => void;
   setCustomLabelSize: (widthMm: number, heightMm: number, continuous?: boolean) => void;
   setConstrainToBounds: (enabled: boolean) => void;
+  setNewElementPlacement: (placement: NewElementPlacement) => void;
   loadDesign: (name: string, labelSize: LabelSize, elements: LabelElement[]) => void;
   clearDesign: () => void;
   setDesignName: (name: string) => void;
@@ -221,9 +225,10 @@ export const useDesignStore = create<DesignState>()(
         labelSize: getDefaultLabelSize(),
         currentDesignName: 'Untitled Label',
         constrainToBounds: true,
+        newElementPlacement: 'auto',
 
         addText: (overrides) => {
-          const { elements, labelSize, constrainToBounds } = get();
+          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const labelWidthPx = labelSize.widthMm * PX_PER_MM;
           const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
@@ -233,8 +238,8 @@ export const useDesignStore = create<DesignState>()(
           const baseEl: TextElement = {
             id,
             type: 'text',
-            x: getNextElementX(elements),
-            y: Math.round((labelHeightPx - defaultHeight) / 2),
+            x: 0,
+            y: 0,
             width: fallbackWidth,
             height: defaultHeight,
             rotation: 0,
@@ -256,7 +261,19 @@ export const useDesignStore = create<DesignState>()(
           };
 
           const sized = overrides?.width !== undefined ? baseEl : maybeSyncTextAutoWidth(baseEl);
-          const el = maybeClampElement(sized, labelSize, constrainToBounds);
+          const pos = getNextElementPosition({
+            elements,
+            width: sized.width,
+            height: sized.height,
+            labelSize,
+            placement: newElementPlacement,
+          });
+          const positioned: LabelElement = {
+            ...sized,
+            x: overrides?.x ?? pos.x,
+            y: overrides?.y ?? pos.y,
+          };
+          const el = maybeClampElement(positioned, labelSize, constrainToBounds);
 
           const nextElements = [...elements, el];
           set({
@@ -267,25 +284,34 @@ export const useDesignStore = create<DesignState>()(
         },
 
         addShape: (shapeType = 'rectangle', overrides) => {
-          const { elements, labelSize, constrainToBounds } = get();
+          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const labelWidthPx = labelSize.widthMm * PX_PER_MM;
           const isLine = shapeType === 'line';
           const defaultHeight = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
-          const height = isLine ? 16 : defaultHeight;
-          const width = isLine
-            ? labelSize.autoWidth
-              ? 120
-              : Math.min(120, labelWidthPx)
-            : Math.min(defaultHeight, labelSize.autoWidth ? defaultHeight : labelWidthPx);
+          const height = overrides?.height ?? (isLine ? 16 : defaultHeight);
+          const width =
+            overrides?.width ??
+            (isLine
+              ? labelSize.autoWidth
+                ? 120
+                : Math.min(120, labelWidthPx)
+              : Math.min(defaultHeight, labelSize.autoWidth ? defaultHeight : labelWidthPx));
+          const pos = getNextElementPosition({
+            elements,
+            width,
+            height,
+            labelSize,
+            placement: newElementPlacement,
+          });
           const id = createId();
 
           const baseEl: ShapeElement = {
             id,
             type: 'shape',
             shapeType,
-            x: getNextElementX(elements),
-            y: Math.round((labelHeightPx - height) / 2),
+            x: pos.x,
+            y: pos.y,
             width,
             height,
             rotation: 0,
@@ -306,20 +332,29 @@ export const useDesignStore = create<DesignState>()(
         },
 
         addBarcode: (overrides) => {
-          const { elements, labelSize, constrainToBounds } = get();
+          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const labelWidthPx = labelSize.widthMm * PX_PER_MM;
-          const height = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
-          const width = labelSize.autoWidth
-            ? 240
-            : Math.max(ELEMENT_MIN_SIZES.barcode.width, Math.min(240, labelWidthPx));
+          const height = overrides?.height ?? Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX);
+          const width =
+            overrides?.width ??
+            (labelSize.autoWidth
+              ? 240
+              : Math.max(ELEMENT_MIN_SIZES.barcode.width, Math.min(240, labelWidthPx)));
+          const pos = getNextElementPosition({
+            elements,
+            width,
+            height,
+            labelSize,
+            placement: newElementPlacement,
+          });
           const id = createId();
 
           const baseEl: BarcodeElement = {
             id,
             type: 'barcode',
-            x: getNextElementX(elements),
-            y: Math.round((labelHeightPx - height) / 2),
+            x: pos.x,
+            y: pos.y,
             width,
             height,
             rotation: 0,
@@ -339,22 +374,31 @@ export const useDesignStore = create<DesignState>()(
         },
 
         addQr: (overrides) => {
-          const { elements, labelSize, constrainToBounds } = get();
+          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const labelWidthPx = labelSize.widthMm * PX_PER_MM;
           const maxSide = labelSize.autoWidth
             ? MAX_DEFAULT_ELEMENT_HEIGHT_PX
             : Math.min(MAX_DEFAULT_ELEMENT_HEIGHT_PX, labelWidthPx);
           const side = Math.max(ELEMENT_MIN_SIZES.qr.width, Math.min(labelHeightPx, maxSide));
+          const width = overrides?.width ?? side;
+          const height = overrides?.height ?? side;
+          const pos = getNextElementPosition({
+            elements,
+            width,
+            height,
+            labelSize,
+            placement: newElementPlacement,
+          });
           const id = createId();
 
           const baseEl: QrElement = {
             id,
             type: 'qr',
-            x: getNextElementX(elements),
-            y: Math.round((labelHeightPx - side) / 2),
-            width: side,
-            height: side,
+            x: pos.x,
+            y: pos.y,
+            width,
+            height,
             rotation: 0,
             qrData: 'https://example.com',
             errorCorrection: 'M',
@@ -371,18 +415,25 @@ export const useDesignStore = create<DesignState>()(
         },
 
         addImage: (imageData, naturalWidth, naturalHeight) => {
-          const { elements, labelSize } = get();
+          const { elements, labelSize, constrainToBounds, newElementPlacement } = get();
           const labelHeightPx = labelSize.heightMm * PX_PER_MM;
           const ar = naturalWidth / Math.max(1, naturalHeight);
-          const height = Math.min(labelHeightPx, naturalHeight);
+          const height = Math.min(labelHeightPx, MAX_DEFAULT_ELEMENT_HEIGHT_PX, naturalHeight);
           const width = Math.max(20, Math.round(height * ar));
+          const pos = getNextElementPosition({
+            elements,
+            width,
+            height,
+            labelSize,
+            placement: newElementPlacement,
+          });
           const id = createId();
 
-          const el: ImageElement = {
+          const baseEl: ImageElement = {
             id,
             type: 'image',
-            x: getNextElementX(elements),
-            y: Math.round((labelHeightPx - height) / 2),
+            x: pos.x,
+            y: pos.y,
             width,
             height,
             rotation: 0,
@@ -394,6 +445,7 @@ export const useDesignStore = create<DesignState>()(
             brightness: 0,
             contrast: 0,
           };
+          const el = maybeClampElement(baseEl, labelSize, constrainToBounds);
 
           const nextElements = [...elements, el];
           set({
@@ -528,6 +580,8 @@ export const useDesignStore = create<DesignState>()(
 
         setConstrainToBounds: (constrainToBounds) => set({ constrainToBounds }),
 
+        setNewElementPlacement: (newElementPlacement) => set({ newElementPlacement }),
+
         loadDesign: (name, labelSize, elements) => {
           set({
             currentDesignName: name,
@@ -560,18 +614,28 @@ export const useDesignStore = create<DesignState>()(
       partialize: (state) => ({
         labelSize: state.labelSize,
         constrainToBounds: state.constrainToBounds,
+        newElementPlacement: state.newElementPlacement,
       }),
       merge: (persisted, current) => {
-        const raw = persisted as { labelSize?: unknown; constrainToBounds?: unknown } | undefined;
+        const raw = persisted as
+          | { labelSize?: unknown; constrainToBounds?: unknown; newElementPlacement?: unknown }
+          | undefined;
         const parsed = v.safeParse(LabelSizeSchema, raw?.labelSize);
         const constrainToBounds =
           typeof raw?.constrainToBounds === 'boolean'
             ? raw.constrainToBounds
             : current.constrainToBounds;
-        if (!parsed.success) return { ...current, constrainToBounds };
+        const validPlacements: NewElementPlacement[] = ['auto', 'right', 'below', 'center'];
+        const newElementPlacement = validPlacements.includes(
+          raw?.newElementPlacement as NewElementPlacement
+        )
+          ? (raw?.newElementPlacement as NewElementPlacement)
+          : current.newElementPlacement;
+        if (!parsed.success) return { ...current, constrainToBounds, newElementPlacement };
         return {
           ...current,
           constrainToBounds,
+          newElementPlacement,
           labelSize: syncAutoWidth(current.elements, parsed.output),
         };
       },
