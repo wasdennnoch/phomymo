@@ -14,29 +14,26 @@ This is a fork of [transcriptionstream/phomymo](https://github.com/transcription
 </p>
 
 > [!NOTE]
-> This rewrite is entirely vibe-coded. While I (the human) know React, this was originally intended as a personal project
-> that I decided to open-source in case other people find it useful. It works well for me, but your mileage may vary.
+> This fork is entirely vibe-coded. While I (the human) know React and have let the LLM overlords do numerous UX refinements and bugfixes,
+> this was originally intended as a personal project that I decided to open-source in case other people find it useful.
+> It works well for me, but your mileage may vary.
 
-## Highlights Over Upstream
+## Features
 
 - Rewritten using modern web frameworks and standards, backed by automated unit and browser tests.
 - Installable offline PWA that keeps working without a network connection once loaded.
 - Ready-to-run unprivileged Docker image.
 - Continuous auto-width mode for tape printers, automatically fitting label length to your content.
-- Improved text editing with auto-fit font sizing, automatic box width sizing, accurate vertical centering, preserved leading spaces, and inline editing on the canvas.
-- Better mobile touch support with two-finger pinch-zoom, canvas panning, resize snapping, and a docked properties drawer that keeps the live label visible while editing.
-- Expanded printer support including Phomemo D50, M03 80 mm rolls, M04S 15 mm rolls, and improved print density handling across printer families.
+- Text boxes with auto-fit font sizing, automatic box width sizing, accurate vertical centering, preserved leading spaces, and inline editing directly on the canvas.
+- Images with aspect-ratio lock, brightness and contrast adjustments, and dithering modes, plus 1D barcodes (Code 128, EAN-13, UPC-A, Code 39), QR codes, and shapes with solid or dithered fills.
+- Canvas editing with edge and center snapping while dragging or resizing, 45-degree rotation snapping, multi-select, undo/redo, layer ordering, and configurable placement for new elements.
+- Touchpad two-finger horizontal and vertical panning, trackpad pinch-to-zoom, mouse wheel zoom, touchscreen pinch-zoom and panning, and a docked mobile properties drawer that keeps the live label visible while editing.
+- Live 1-bit thermal print preview, per-printer density scales and calibration tests, configurable lead and trail gaps in millimeters, copy count, auto-pair on Print, and live battery, paper, and firmware status over Bluetooth.
+- Saved designs library in browser storage with JSON export and import.
+- Expanded printer support including D50, M03 80 mm rolls, M04S 15 mm rolls, and improved print density handling across printer families.
 
-## Requirements
-
-Printing requires a Chromium-based browser (Chrome, Edge, Brave, Opera) over HTTPS or `localhost`. Firefox and Safari do not support Web Bluetooth or WebUSB. Android Chrome works with Bluetooth; iOS browsers are not supported.
-
-## Features
-
-- Elements: text with auto-fit sizing and inline editing, dithered images with aspect-ratio lock and brightness/contrast adjustments, 1D barcodes (Code 128, EAN-13, UPC-A, Code 39), QR codes, and shapes with solid or dithered fills.
-- Canvas editing: drag, resize with edge and center snapping, 45-degree rotation snapping, multi-select, undo/redo, layer ordering, zoom-to-pointer, panning, and configurable placement for new elements.
-- Printing: live 1-bit thermal preview, per-printer density scale and calibration tests, configurable lead and trail gaps in millimeters, copy count, auto-pair on Print, and live battery/paper/firmware status over Bluetooth.
-- Storage: save and load designs in browser storage, or export and import designs as JSON.
+> [!WARNING]
+> Printing requires a Chromium-based browser (Chrome, Edge, Brave, Opera) over HTTPS or `localhost`. Firefox and Safari do not support Web Bluetooth or WebUSB. Android Chrome works with Bluetooth; iOS browsers are not supported.
 
 ## Supported Printers
 
