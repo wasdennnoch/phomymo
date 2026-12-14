@@ -1,5 +1,10 @@
 import { PX_PER_MM } from '@/core/schemas/label';
-import { padRasterRows, rotateRaster90CW } from './p12Driver';
+import {
+  PHOMEMO_CMD,
+  padRasterRows,
+  rotateRaster90CW,
+  sendChunked,
+} from './protocolUtils';
 import type {
   PrinterDefinition,
   PrinterDriver,
@@ -7,11 +12,29 @@ import type {
   TransportKind,
 } from './types';
 
+export { PHOMEMO_CMD };
+
 const HEAT_TIMES = [40, 60, 80, 100, 120, 140, 160, 200] as const;
 
 export function densityToHeatTime(density: number): number {
   const idx = Math.max(0, Math.min(HEAT_TIMES.length - 1, Math.round(density) - 1));
   return HEAT_TIMES[idx];
+}
+
+function mapEscNDensity(density: number): number {
+  return Math.round(5 + density * 1.25);
+}
+
+function map15StepDensity(density: number): number {
+  return Math.max(1, Math.round((density / 8) * 15));
+}
+
+function mapDSeriesDensity(density: number): number {
+  return Math.min(4, Math.max(1, Math.ceil(density / 2)));
+}
+
+function mapM04Heat(density: number): number {
+  return Math.round(100 + ((density - 1) * 50) / 3);
 }
 
 export const ESCPOS_CMD = {
@@ -33,15 +56,7 @@ export const ESCPOS_CMD = {
 
 export const D_SERIES_CMD = {
   MEDIA_TYPE: (continuous: boolean) => new Uint8Array([0x1f, 0x11, continuous ? 0x0b : 0x0a]),
-  HEADER: (widthBytes: number, rows: number) =>
-    new Uint8Array([
-      0x1b, 0x40,
-      0x1d, 0x76, 0x30, 0x00,
-      widthBytes & 0xff,
-      (widthBytes >> 8) & 0xff,
-      rows & 0xff,
-      (rows >> 8) & 0xff,
-    ]),
+  HEADER: PHOMEMO_CMD.RASTER_INIT_HEADER,
   END: new Uint8Array([0x1b, 0x64, 0x00]),
 } as const;
 
@@ -50,7 +65,6 @@ export const M02_CMD = {
 } as const;
 
 export const M04_CMD = {
-  DENSITY: (level: number) => new Uint8Array([0x1f, 0x11, 0x02, level]),
   HEAT: (param: number) => new Uint8Array([0x1f, 0x11, 0x37, param]),
   INIT: new Uint8Array([0x1f, 0x11, 0x0b]),
   COMPRESSION: (mode: number) => new Uint8Array([0x1f, 0x11, 0x35, mode]),
@@ -79,24 +93,6 @@ export const TSPL_CMD = {
   PRINT: (copies = 1) => encoder.encode(`PRINT ${copies}\r\n`),
   END: () => encoder.encode('END\r\n'),
 } as const;
-
-async function sendChunked(
-  transport: PrinterTransport,
-  data: Uint8Array,
-  chunkSize: number,
-  delayMs: number,
-  onProgress?: (percent: number) => void
-): Promise<void> {
-  const total = data.length;
-  for (let i = 0; i < total; i += chunkSize) {
-    const chunk = data.slice(i, Math.min(i + chunkSize, total));
-    await transport.send(chunk);
-    await transport.delay(delayMs);
-    if (onProgress && total > 0) {
-      onProgress(Math.round(((i + chunk.length) / total) * 100));
-    }
-  }
-}
 
 async function printEscPosDensityTest(
   transport: PrinterTransport,
@@ -132,6 +128,20 @@ async function printEscPosDensityTest(
   onProgress?.(100);
 }
 
+async function sendDSeriesSetup(
+  transport: PrinterTransport,
+  density: number,
+  continuous: boolean
+): Promise<void> {
+  // Send both confirmed 1F 11 02 (clamped to safe 1..4 range) and ESC 7 heat timing.
+  await transport.send(PHOMEMO_CMD.DENSITY(mapDSeriesDensity(density)));
+  await transport.delay(30);
+  await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(density), 2));
+  await transport.delay(30);
+  await transport.send(D_SERIES_CMD.MEDIA_TYPE(continuous));
+  await transport.delay(30);
+}
+
 /** D-series (D30, D35, D50, Q30, Q30S): rotated 90° CW with continuous/die-cut media flag. */
 export function createDSeriesDriver(definition: PrinterDefinition): PrinterDriver {
   return {
@@ -148,14 +158,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
         printRaster = padRasterRows(rotated, leadRows, trailRows);
       }
 
-      // Send both confirmed 1F 11 02 (clamped to safe 1..4 range) and ESC 7 heat timing.
-      const dSeriesDensity = Math.min(4, Math.max(1, Math.ceil(options.density / 2)));
-      await transport.send(M04_CMD.DENSITY(dSeriesDensity));
-      await transport.delay(30);
-      await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(options.density), 2));
-      await transport.delay(30);
-      await transport.send(D_SERIES_CMD.MEDIA_TYPE(options.continuous));
-      await transport.delay(30);
+      await sendDSeriesSetup(transport, options.density, options.continuous);
       await transport.send(D_SERIES_CMD.HEADER(printRaster.widthBytes, printRaster.heightLines));
       await sendChunked(transport, printRaster.data, 128, 20, options.onProgress);
       await transport.delay(100);
@@ -173,13 +176,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
           heightLines: stripRows,
         };
         const padded = padRasterRows(bar, 0, density === 8 ? 56 : gapRows);
-        const dSeriesDensity = Math.min(4, Math.max(1, Math.ceil(density / 2)));
-        await transport.send(M04_CMD.DENSITY(dSeriesDensity));
-        await transport.delay(30);
-        await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(density), 2));
-        await transport.delay(30);
-        await transport.send(D_SERIES_CMD.MEDIA_TYPE(true));
-        await transport.delay(30);
+        await sendDSeriesSetup(transport, density, true);
         await transport.send(D_SERIES_CMD.HEADER(padded.widthBytes, padded.heightLines));
         await sendChunked(transport, padded.data, 128, 20);
         await transport.delay(80);
@@ -206,13 +203,11 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 
       if (isM200Family) {
         // M200/M220/M221/M250/M260 belong to the M110 ESC N density family (0x01..0x0F).
-        const escNDensity = Math.round(5 + options.density * 1.25);
-        await transport.send(M110_CMD.DENSITY(escNDensity));
+        await transport.send(M110_CMD.DENSITY(mapEscNDensity(options.density)));
         await transport.delay(30);
       } else {
         // M03/T02 belong to the M02 1F 11 02 density family (0x01..0x0F).
-        const miniDensity = Math.max(1, Math.round((options.density / 8) * 15));
-        await transport.send(M04_CMD.DENSITY(miniDensity));
+        await transport.send(PHOMEMO_CMD.DENSITY(map15StepDensity(options.density)));
         await transport.delay(30);
       }
 
@@ -246,12 +241,11 @@ export function createM02Driver(definition: PrinterDefinition): PrinterDriver {
   return {
     definition,
     async print(transport, raster, options) {
-      const m02Density = Math.max(1, Math.round((options.density / 8) * 15));
       await transport.send(M02_CMD.PREFIX);
       await transport.delay(50);
       await transport.send(ESCPOS_CMD.INIT);
       await transport.delay(100);
-      await transport.send(M04_CMD.DENSITY(m02Density));
+      await transport.send(PHOMEMO_CMD.DENSITY(map15StepDensity(options.density)));
       await transport.delay(30);
       await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(options.density), 2));
       await transport.delay(30);
@@ -269,22 +263,23 @@ export function createM02Driver(definition: PrinterDefinition): PrinterDriver {
   };
 }
 
+async function sendM04Setup(transport: PrinterTransport, density: number): Promise<void> {
+  await transport.send(PHOMEMO_CMD.DENSITY(map15StepDensity(density)));
+  await transport.delay(30);
+  await transport.send(M04_CMD.HEAT(mapM04Heat(density)));
+  await transport.delay(30);
+  await transport.send(M04_CMD.INIT);
+  await transport.delay(30);
+  await transport.send(M04_CMD.COMPRESSION(0x00));
+  await transport.delay(30);
+}
+
 /** M04 series (M04S 53/80/110mm, 300 DPI): proprietary 1F 11 init & raw raster. */
 export function createM04Driver(definition: PrinterDefinition): PrinterDriver {
   return {
     definition,
     async print(transport, raster, options) {
-      const m04Density = Math.round((options.density / 8) * 15);
-      const m04Heat = Math.round(100 + ((options.density - 1) * 50) / 3);
-
-      await transport.send(M04_CMD.DENSITY(m04Density));
-      await transport.delay(30);
-      await transport.send(M04_CMD.HEAT(m04Heat));
-      await transport.delay(30);
-      await transport.send(M04_CMD.INIT);
-      await transport.delay(30);
-      await transport.send(M04_CMD.COMPRESSION(0x00));
-      await transport.delay(30);
+      await sendM04Setup(transport, options.density);
       await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
       await sendChunked(transport, raster.data, 256, 20, options.onProgress);
 
@@ -306,16 +301,7 @@ export function createM04Driver(definition: PrinterDefinition): PrinterDriver {
       const gapData = new Uint8Array(widthBytes * 12);
       for (let density = 1; density <= 8; density++) {
         onProgress?.(Math.round(((density - 1) / 8) * 100));
-        const m04Density = Math.round((density / 8) * 15);
-        const m04Heat = Math.round(100 + ((density - 1) * 50) / 3);
-        await transport.send(M04_CMD.DENSITY(m04Density));
-        await transport.delay(30);
-        await transport.send(M04_CMD.HEAT(m04Heat));
-        await transport.delay(30);
-        await transport.send(M04_CMD.INIT);
-        await transport.delay(30);
-        await transport.send(M04_CMD.COMPRESSION(0x00));
-        await transport.delay(30);
+        await sendM04Setup(transport, density);
         const payload = density < 8 ? new Uint8Array([...stripData, ...gapData]) : stripData;
         await transport.send(
           ESCPOS_CMD.RASTER_HEADER(widthBytes, density < 8 ? stripHeight + 12 : stripHeight)
@@ -331,19 +317,25 @@ export function createM04Driver(definition: PrinterDefinition): PrinterDriver {
   };
 }
 
+async function sendM110Setup(
+  transport: PrinterTransport,
+  density: number,
+  continuous: boolean
+): Promise<void> {
+  await transport.send(M110_CMD.SPEED(5));
+  await transport.delay(30);
+  await transport.send(M110_CMD.DENSITY(mapEscNDensity(density)));
+  await transport.delay(30);
+  await transport.send(M110_CMD.MEDIA_TYPE(continuous ? 0x0b : 0x0a));
+  await transport.delay(30);
+}
+
 /** M110 / M110S / M120 (phomemo-tools protocol): ESC N speed/density + gap detection + footer. */
 export function createM110Driver(definition: PrinterDefinition): PrinterDriver {
   return {
     definition,
     async print(transport, raster, options) {
-      const m110Density = Math.round(5 + options.density * 1.25);
-
-      await transport.send(M110_CMD.SPEED(5));
-      await transport.delay(30);
-      await transport.send(M110_CMD.DENSITY(m110Density));
-      await transport.delay(30);
-      await transport.send(M110_CMD.MEDIA_TYPE(options.continuous ? 0x0b : 0x0a));
-      await transport.delay(30);
+      await sendM110Setup(transport, options.density, options.continuous);
       await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
       await sendChunked(transport, raster.data, 128, 20, options.onProgress);
       await transport.delay(300);
@@ -368,14 +360,8 @@ export function createM110Driver(definition: PrinterDefinition): PrinterDriver {
 
       for (let density = 1; density <= 8; density++) {
         onProgress?.(Math.round(((density - 1) / 8) * 100));
-        const m110Density = Math.round(5 + density * 1.25);
-        await transport.send(M110_CMD.SPEED(5));
-        await transport.delay(30);
-        await transport.send(M110_CMD.DENSITY(m110Density));
-        await transport.delay(30);
         // Use continuous media flag during multi-band stream so bands stay contiguous on one label.
-        await transport.send(M110_CMD.MEDIA_TYPE(0x0b));
-        await transport.delay(30);
+        await sendM110Setup(transport, density, true);
         const payload = density < 8 ? new Uint8Array([...barData, ...gapData]) : barData;
         await transport.send(
           ESCPOS_CMD.RASTER_HEADER(widthBytes, density < 8 ? stripHeight + gapHeight : stripHeight)
@@ -398,7 +384,7 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
     async print(transport, raster, options) {
       const widthMm = Math.round(options.labelWidthMm ?? raster.widthBytes);
       const heightMm = Math.round(options.labelHeightMm ?? raster.heightLines / PX_PER_MM);
-      const tsplDensity = Math.round((options.density / 8) * 15);
+      const tsplDensity = map15StepDensity(options.density);
       const gapMm = options.continuous ? 0 : (definition.tspl?.gapMm ?? 3);
       const offsetMm = definition.tspl?.offsetMm ?? -3;
       const sendEnd = definition.tspl?.sendEnd ?? true;

@@ -3,9 +3,8 @@ import {
   P12_CMD,
   p12DensityLevel,
   p12Driver,
-  padRasterRows,
-  rotateRaster90CW,
 } from '../printers/p12Driver';
+import { padRasterRows, rotateRaster90CW } from '../printers/protocolUtils';
 import { detectPrinterByDeviceName, getPrinterDriver } from '../printers/registry';
 import type { PrinterTransport, RasterData } from '../printers/types';
 
