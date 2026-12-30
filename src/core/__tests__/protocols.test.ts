@@ -32,10 +32,17 @@ describe("multi-printer catalog, detection, and protocols", () => {
 	it("registers all built-in printer profiles with matching density labels and hardware-accurate presets", () => {
 		const defs = listPrinterDefinitions();
 		expect(defs.length).toBe(65);
+		expect(new Set(defs.map(d => d.id)).size).toBe(defs.length);
 
 		for (const def of defs) {
 			expect(def.densityLabels).toHaveLength(def.densityLevels);
+			expect(def.defaultDensity).toBeGreaterThanOrEqual(1);
+			expect(def.defaultDensity).toBeLessThanOrEqual(def.densityLevels);
+			expect(def.presets.some(p => p.id === def.defaultPresetId)).toBe(true);
 			expect(def.name.startsWith("Phomemo ")).toBe(false);
+			for (const pattern of def.namePatterns) {
+				expect(detectPrinterByDeviceName(pattern)?.definition.id).toBe(def.id);
+			}
 		}
 
 		// Tape & D-series support infinite auto-width
