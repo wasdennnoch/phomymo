@@ -1,8 +1,11 @@
 import { Outlet } from "@tanstack/react-router";
 import { Toaster } from "sonner";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { usePrinterAlerts } from "@/hooks/usePrinterAlerts";
 
 export function RootLayout() {
+	usePrinterAlerts();
+
 	return (
 		<div className="flex h-dvh w-screen flex-col overflow-hidden bg-neutral-100 text-neutral-900">
 			<AppHeader />

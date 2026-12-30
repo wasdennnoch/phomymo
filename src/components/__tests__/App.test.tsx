@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
+import { usePrinterAlerts } from "@/hooks/usePrinterAlerts";
 import { useDesignStore, getDefaultLabelSize } from "@/stores/useDesignStore";
 import { useEditorStore } from "@/stores/useEditorStore";
 import { DEFAULT_PRINT_SETTINGS, usePrinterStore } from "@/stores/usePrinterStore";
@@ -331,5 +333,67 @@ describe("React UI components (jsdom)", () => {
 		expect(screen.getByText("42")).toBeInTheDocument();
 		expect(screen.getByText("00123")).toBeInTheDocument();
 		expect(screen.getByText(/consumable error detected/i)).toBeInTheDocument();
+	});
+
+	it("fires live toasts once per hardware fault transition and suppresses paper-out during sheet wait", () => {
+		const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => "id");
+		const warnSpy = vi.spyOn(toast, "warning").mockImplementation(() => "id");
+
+		function AlertHarness() {
+			usePrinterAlerts();
+			return null;
+		}
+
+		try {
+			render(<AlertHarness />);
+			const baseInfo = {
+				battery: 80,
+				paper: "ok" as const,
+				firmware: "1.0.0",
+				serial: "Q037",
+				cover: "closed" as const,
+				overheat: false,
+			};
+
+			// Transitioning into overheat & ribbon error while connected fires error toasts
+			act(() => {
+				usePrinterStore.setState({
+					connected: true,
+					printerInfo: { ...baseInfo, overheat: true, ribbonError: true },
+				});
+			});
+			expect(errorSpy).toHaveBeenCalledWith("Print head is overheated", { id: "Print head is overheated" });
+			expect(errorSpy).toHaveBeenCalledWith("Ribbon error detected", { id: "Ribbon error detected" });
+
+			// Unrelated status update must not re-fire existing faults
+			errorSpy.mockClear();
+			act(() => {
+				usePrinterStore.setState({
+					printerInfo: { ...baseInfo, overheat: true, ribbonError: true, battery: 75 },
+				});
+			});
+			expect(errorSpy).not.toHaveBeenCalled();
+
+			// Low battery fires a warning toast
+			act(() => {
+				usePrinterStore.setState({
+					printerInfo: { ...baseInfo, battery: 5 },
+				});
+			});
+			expect(warnSpy).toHaveBeenCalledWith("Printer battery low (5%)", { id: "printer-low-battery" });
+
+			// Paper-out while waitingForSheet is suppressed
+			errorSpy.mockClear();
+			act(() => {
+				usePrinterStore.setState({
+					waitingForSheet: { nextCopy: 2, totalCopies: 2 },
+					printerInfo: { ...baseInfo, paper: "out" },
+				});
+			});
+			expect(errorSpy).not.toHaveBeenCalled();
+		} finally {
+			errorSpy.mockRestore();
+			warnSpy.mockRestore();
+		}
 	});
 });

@@ -147,7 +147,8 @@ export function SettingsPage() {
 			await printDensityTest();
 			toast.success(`Density test complete: compare strips 1 (light) to ${maxDensity} (dark)`);
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Density test failed");
+			const message = err instanceof Error ? err.message : "Density test failed";
+			toast.error(message, { id: message });
 		}
 	};
 

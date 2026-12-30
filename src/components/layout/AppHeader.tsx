@@ -88,7 +88,8 @@ export function AppHeader() {
 			await printLabel(elements, useDesignStore.getState().labelSize);
 			toast.success("Label printed");
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Printing failed");
+			const message = err instanceof Error ? err.message : "Printing failed";
+			toast.error(message, { id: message });
 		}
 	};
 
