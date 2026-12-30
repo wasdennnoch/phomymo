@@ -34,6 +34,9 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 		definition,
 		handlesCopies: true,
 		async print(transport, raster, options) {
+			const isUsb = (options.transportKind ?? transport.kind) === "usb";
+			const chunkSize = isUsb ? 512 : 128;
+			const chunkDelay = isUsb ? 10 : 20;
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
 			const rotated = clampRasterWidth(rotateRaster90CW(raster), headBytes);
 
@@ -49,7 +52,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 					await transport.send(ESCPOS_CMD.INIT);
 					for (let copy = 0; copy < copies; copy++) {
 						await transport.send(ESCPOS_CMD.RASTER_HEADER(printRaster.widthBytes, printRaster.heightLines));
-						await sendChunked(transport, printRaster.data, 128, 20, pct => {
+						await sendChunked(transport, printRaster.data, chunkSize, chunkDelay, pct => {
 							options.onProgress?.(Math.round(((copy + pct / 100) / copies) * 100));
 						});
 					}
@@ -60,7 +63,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 				} else {
 					for (let copy = 0; copy < copies; copy++) {
 						await transport.send(PHOMEMO_CMD.RASTER_INIT_HEADER(printRaster.widthBytes, printRaster.heightLines));
-						await sendChunked(transport, printRaster.data, 128, 20, pct => {
+						await sendChunked(transport, printRaster.data, chunkSize, chunkDelay, pct => {
 							options.onProgress?.(Math.round(((copy + pct / 100) / copies) * 100));
 						});
 						if (options.feedAfterPrint) {
@@ -81,9 +84,12 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 				await transport.send(PHOMEMO_CMD.COPIES(copies));
 			}
 			await transport.send(ESCPOS_CMD.RASTER_HEADER(rotated.widthBytes, rotated.heightLines));
-			await sendChunked(transport, rotated.data, 128, 20, options.onProgress);
+			await sendChunked(transport, rotated.data, chunkSize, chunkDelay, options.onProgress);
 		},
-		async printDensityTest(transport, onProgress) {
+		async printDensityTest(transport, onProgress, transportKind) {
+			const isUsb = (transportKind ?? transport.kind) === "usb";
+			const chunkSize = isUsb ? 512 : 128;
+			const chunkDelay = isUsb ? 10 : 20;
 			const stripBytes = Math.min(definition.defaultTapeWidthMm ?? headBytes, headBytes);
 			const stripRows = Math.round(4 * dotsPerMm);
 			const gapRows = Math.round(2 * dotsPerMm);
@@ -100,7 +106,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 				const padded = padRasterRows(bar, 0, idx < totalLevels - 1 ? gapRows : 0);
 				await sendDSeriesSetup(transport, uiLevel, true);
 				await transport.send(PHOMEMO_CMD.RASTER_INIT_HEADER(padded.widthBytes, padded.heightLines));
-				await sendChunked(transport, padded.data, 128, 20);
+				await sendChunked(transport, padded.data, chunkSize, chunkDelay);
 				await transport.delay(80);
 			}
 			await transport.send(PHOMEMO_CMD.FEED_LINES(continuousFeedLines));

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrinterTransport, TransportKind } from "@/core/printers/types";
-import { UsbTransport } from "@/core/printers/usbTransport";
+import { USB_DEVICE_FILTERS, UsbTransport } from "@/core/printers/usbTransport";
 import { getPrinterDriver } from "@/core/printers/registry";
 import { mockCanvas2DContext } from "@/test/canvasMock";
 import { useDesignStore, getDefaultLabelSize } from "../useDesignStore";
@@ -156,7 +156,7 @@ describe("usePrinterStore & UsbTransport", () => {
 		const rasterHeader = m110Mock.sent.find(p => p.length === 8 && p[0] === 0x1d && p[1] === 0x76 && p[2] === 0x30);
 		expect(rasterHeader?.[4]).toBe(48);
 
-		// 2. PM-241 over USB with a 50x25mm label should send SIZE 50 mm,25 mm and Mode 3 BITMAP width=50 (not 108)
+		// 2. PM-241 over USB with a 50x25mm label should send SIZE 50 mm,25 mm and Mode 1 BITMAP width=50 (not 108)
 		const usbMock = createFakeTransport("PM-241-BT", "usb");
 		const querySpy = vi.fn(async () => {});
 		usbMock.transport.queryAll = querySpy;
@@ -177,7 +177,7 @@ describe("usePrinterStore & UsbTransport", () => {
 		});
 		const textCommands = usbMock.sent.map(p => new TextDecoder().decode(p));
 		expect(textCommands).toContain("SIZE 50 mm,25 mm\r\n");
-		expect(textCommands.some(cmd => /^BITMAP 0,0,50,200,3,\d+,$/.test(cmd))).toBe(true);
+		expect(textCommands).toContain("BITMAP 0,0,50,200,1,");
 	});
 
 	it("connects, chunks 512-byte bulk OUT transfers, and handles disconnect on UsbTransport", async () => {
@@ -254,6 +254,121 @@ describe("usePrinterStore & UsbTransport", () => {
 				writable: true,
 			});
 		}
+	});
+
+	it("probes generic USB printers via 1F 11 09 / SSSGETTYPE, uses 32-byte WCH chunks, and queries USB status", async () => {
+		expect(USB_DEVICE_FILTERS.length).toBe(23);
+		expect(new Set(USB_DEVICE_FILTERS.map(f => f.vendorId))).toEqual(new Set([0x0483, 0x2e3c, 0x4348, 0x18d1]));
+
+		const encoder = new TextEncoder();
+		const makeUsbDevice = (
+			vendorId: number,
+			productId: number,
+			productName: string,
+			onIn: (callIdx: number) => Uint8Array | null,
+		) => {
+			let inCalls = 0;
+			const transferOut = vi.fn().mockResolvedValue({ status: "ok" });
+			const transferIn = vi.fn(async () => {
+				const bytes = onIn(inCalls++);
+				if (!bytes) return { status: "ok", data: new DataView(new ArrayBuffer(0)) };
+				return { status: "ok", data: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
+			});
+			const device = {
+				vendorId,
+				productId,
+				productName,
+				opened: false,
+				configuration: {
+					configurationValue: 1,
+					interfaces: [
+						{
+							interfaceNumber: 1,
+							alternates: [
+								{
+									interfaceClass: 7,
+									interfaceSubclass: 1,
+									interfaceProtocol: 2,
+									endpoints: [
+										{ endpointNumber: 3, direction: "in" as const, type: "bulk" as const },
+										{ endpointNumber: 4, direction: "out" as const, type: "bulk" as const },
+									],
+								},
+							],
+						},
+					],
+				},
+				open: vi.fn(async () => {
+					device.opened = true;
+				}),
+				close: vi.fn(async () => {
+					device.opened = false;
+				}),
+				selectConfiguration: vi.fn(async () => {}),
+				claimInterface: vi.fn(async () => {}),
+				releaseInterface: vi.fn(async () => {}),
+				transferOut,
+				transferIn,
+			};
+			return { device, transferOut, transferIn };
+		};
+
+		const prevUsb = (navigator as unknown as { usb?: unknown }).usb;
+		const withFakeUsb = async (device: ReturnType<typeof makeUsbDevice>["device"], fn: () => Promise<void>) => {
+			const fakeUsb = Object.assign(new EventTarget(), {
+				requestDevice: vi.fn(async () => device),
+				getDevices: vi.fn(async () => [device]),
+			});
+			Object.defineProperty(navigator, "usb", { value: fakeUsb, configurable: true, writable: true });
+			try {
+				await fn();
+			} finally {
+				Object.defineProperty(navigator, "usb", { value: prevUsb, configurable: true, writable: true });
+			}
+		};
+
+		// 1. QY ESC/POS 0x0483:0x5740 with empty productName probes 1F 11 09 -> Q253... (M832) + binary status query
+		const serialFrame = new Uint8Array([0x1a, 0x08, ...encoder.encode("Q25312345678901")]);
+		const paperFrame = new Uint8Array([0x1a, 0x06, 0x89]);
+		const qy = makeUsbDevice(0x0483, 0x5740, "", idx => (idx === 0 ? serialFrame : idx === 1 ? paperFrame : null));
+		await withFakeUsb(qy.device, async () => {
+			const t = new UsbTransport();
+			await t.connect();
+			expect(t.getDeviceName()).toBe("Q25312345678901");
+			expect(t.getPrinterInfo().serial).toBe("Q25312345678901");
+			expect(t.getMaxChunkSize()).toBe(512);
+			await t.queryAll("binary");
+			expect(t.getPrinterInfo().paper).toBe("ok");
+			await t.disconnect();
+		});
+
+		// 2. WCH TSPL 0x4348:0x5740 with generic "Label Printer" probes SSSGETTYPE -> T300 and chunks at 32 bytes
+		const wch = makeUsbDevice(0x4348, 0x5740, "Label Printer", idx =>
+			idx === 0 ? encoder.encode("SSSGETTYPE:T300\r\n") : idx === 2 ? encoder.encode("SSSGETVERSION:2.1.0\r\n") : null,
+		);
+		await withFakeUsb(wch.device, async () => {
+			const t = new UsbTransport();
+			await t.connect();
+			expect(t.getDeviceName()).toBe("T300");
+			expect(t.getMaxChunkSize()).toBe(32);
+			wch.transferOut.mockClear();
+			await t.send(new Uint8Array(70));
+			expect(wch.transferOut).toHaveBeenCalledTimes(3); // 32 + 32 + 6
+			await t.queryAll("tspl");
+			expect(t.getPrinterInfo().firmware).toBe("2.1.0");
+			await t.disconnect();
+		});
+
+		// 3. Google gadget 0x18D1:0xD002 sends combined probe -> PM643
+		const gadget = makeUsbDevice(0x18d1, 0xd002, "", idx =>
+			idx === 0 ? encoder.encode("SSSGETTYPE:PM643\r\n") : null,
+		);
+		await withFakeUsb(gadget.device, async () => {
+			const t = new UsbTransport();
+			await t.connect();
+			expect(t.getDeviceName()).toBe("PM643");
+			await t.disconnect();
+		});
 	});
 
 	it("waits for M110 print completion and blocks overlapping print jobs", async () => {

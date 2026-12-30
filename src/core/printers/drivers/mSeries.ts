@@ -14,6 +14,8 @@ const M110_DENSITY_VALUES = [2, 6, 13] as const;
 const DEFAULT_M110_HEAD_BYTES = 48;
 const E600_PAGE_FOOTER = new Uint8Array([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x05, 0x00]);
 const E600_JOB_FOOTER = new Uint8Array([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x03, 0x00]);
+const USB_PAGE_FOOTER = new Uint8Array([0x1f, 0xf0, 0x05, 0x00]);
+const USB_JOB_FOOTER = new Uint8Array([0x1f, 0xf0, 0x03, 0x00]);
 
 interface MSeriesPageConfig {
 	copies: number;
@@ -42,22 +44,25 @@ async function sendMSeriesSetup(
 }
 
 async function sendE600Job(transport: PrinterTransport, raster: RasterData, config: MSeriesPageConfig): Promise<void> {
-	const payload = encodeEscPosMiniLzo(raster.data);
+	const useMiniLzo = !config.isUsb;
+	const payload = useMiniLzo ? encodeEscPosMiniLzo(raster.data) : raster.data;
 	const chunkSize = config.isUsb ? 512 : 128;
 	const chunkDelay = config.isUsb ? 10 : 20;
 
 	await transport.send(ESCPOS_CMD.INIT);
 	for (let copy = 0; copy < config.copies; copy++) {
-		await transport.send(PHOMEMO_CMD.COMPRESSION(true));
+		await transport.send(PHOMEMO_CMD.COMPRESSION(useMiniLzo));
 		await transport.delay(20);
 		await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
 		await sendChunked(transport, payload, chunkSize, chunkDelay, pct => {
 			config.onProgress?.(Math.round(((copy + pct / 100) / config.copies) * 100));
 		});
-		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
-		await transport.send(E600_PAGE_FOOTER);
+		if (useMiniLzo) {
+			await transport.send(PHOMEMO_CMD.COMPRESSION(false));
+		}
+		await transport.send(config.isUsb ? USB_PAGE_FOOTER : E600_PAGE_FOOTER);
 	}
-	await transport.send(E600_JOB_FOOTER);
+	await transport.send(config.isUsb ? USB_JOB_FOOTER : E600_JOB_FOOTER);
 }
 
 async function sendMSeriesPage(
@@ -85,13 +90,16 @@ async function sendMSeriesPage(
 		}
 	}
 
-	if (config.sendCompressionOffBeforeInit) {
+	// Official QY_Printer Linux & ChromeOS USB drivers send uncompressed raster with 1F F0 05/03 footers
+	const useMiniLzo = config.useMiniLzo && !config.isUsb;
+
+	if (config.sendCompressionOffBeforeInit || config.isUsb) {
 		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
 		await transport.delay(20);
 	}
 
 	await transport.send(ESCPOS_CMD.INIT);
-	if (config.useMiniLzo) {
+	if (useMiniLzo) {
 		await transport.send(PHOMEMO_CMD.COMPRESSION(true));
 		await transport.delay(20);
 	}
@@ -100,14 +108,18 @@ async function sendMSeriesPage(
 		await transport.delay(20);
 	}
 	await transport.send(ESCPOS_CMD.RASTER_HEADER(printRaster.widthBytes, printRaster.heightLines));
-	const payload = config.useMiniLzo ? encodeEscPosMiniLzo(printRaster.data) : printRaster.data;
+	const payload = useMiniLzo ? encodeEscPosMiniLzo(printRaster.data) : printRaster.data;
 	await sendChunked(transport, payload, config.isUsb ? 512 : 128, config.isUsb ? 10 : 20, config.onProgress);
 
-	if (config.useMiniLzo) {
+	if (useMiniLzo) {
 		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
 	}
 	if (config.continuous && config.continuousFeedLines !== undefined) {
 		await transport.send(PHOMEMO_CMD.FEED_LINES(config.continuousFeedLines));
+	}
+	if (config.isUsb) {
+		await transport.send(USB_PAGE_FOOTER);
+		await transport.send(USB_JOB_FOOTER);
 	}
 }
 

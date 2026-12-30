@@ -65,10 +65,11 @@ function createP12DensityStripRaster(level: number): RasterData {
 async function sendTapeRaster(
 	transport: PrinterTransport,
 	raster: RasterData,
+	isUsb: boolean,
 	onProgress?: (percent: number) => void,
 ): Promise<void> {
 	await transport.send(PHOMEMO_CMD.RASTER_INIT_HEADER(raster.widthBytes, raster.heightLines));
-	await sendChunked(transport, raster.data, 128, 20, onProgress);
+	await sendChunked(transport, raster.data, isUsb ? 512 : 128, isUsb ? 10 : 20, onProgress);
 }
 
 /** Continuous rotated-tape printers (P12, LT12, F12, D1600, LM1600, M950/960, P1000/3100/3200, D480/680BT, P780BT). */
@@ -91,6 +92,7 @@ export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 		handlesCopies,
 
 		async print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void> {
+			const isUsb = (options.transportKind ?? transport.kind) === "usb";
 			const copies = handlesCopies ? Math.max(1, Math.round(options.copies ?? 1)) : 1;
 			let rotated = rotateRaster90CW(raster);
 			if (flip180) {
@@ -107,7 +109,7 @@ export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 			await transport.delay(50);
 
 			for (let copy = 0; copy < copies; copy++) {
-				await sendTapeRaster(transport, padded, pct => {
+				await sendTapeRaster(transport, padded, isUsb, pct => {
 					options.onProgress?.(Math.round(((copy + pct / 100) / copies) * 100));
 				});
 
@@ -130,7 +132,12 @@ export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 			}
 		},
 
-		async printDensityTest(transport: PrinterTransport, onProgress?: (percent: number) => void): Promise<void> {
+		async printDensityTest(
+			transport: PrinterTransport,
+			onProgress?: (percent: number) => void,
+			transportKind?: "ble" | "usb",
+		): Promise<void> {
+			const isUsb = (transportKind ?? transport.kind) === "usb";
 			if (useP12CalibrationStrip) {
 				const totalLevels = densityValues.length;
 				for (let idx = 0; idx < totalLevels; idx++) {
@@ -142,7 +149,7 @@ export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 					const padMm = idx < totalLevels - 1 ? P12_STRIP_GAP_MM : cutPadMm;
 					const padded = padRasterRows(strip, 0, Math.round(padMm * dotsPerMm));
 
-					await sendTapeRaster(transport, padded, pct => {
+					await sendTapeRaster(transport, padded, isUsb, pct => {
 						onProgress?.(Math.round(((idx + pct / 100) / totalLevels) * 100));
 					});
 					await transport.delay(100);
@@ -174,7 +181,7 @@ export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 					heightLines: stripRows,
 				};
 				const padded = padRasterRows(bar, 0, idx < testLevels.length - 1 ? gapRows : endRows);
-				await sendTapeRaster(transport, padded);
+				await sendTapeRaster(transport, padded, isUsb);
 				await transport.delay(80);
 			}
 			if (endFeedLines !== undefined) {

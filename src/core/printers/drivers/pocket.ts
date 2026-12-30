@@ -45,6 +45,7 @@ interface PocketPageConfig {
 	labelWidthMm?: number;
 	labelHeightMm?: number;
 	chunkSize: number;
+	chunkDelayMs: number;
 	onProgress?: (percent: number) => void;
 }
 
@@ -79,7 +80,7 @@ async function sendPocketPage(
 	await transport.delay(20);
 	await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
 	const payload = config.useMiniLzo ? encodeEscPosMiniLzo(raster.data) : raster.data;
-	await sendChunked(transport, payload, config.chunkSize, 20, config.onProgress);
+	await sendChunked(transport, payload, config.chunkSize, config.chunkDelayMs, config.onProgress);
 }
 
 async function sendPocketFeeds(transport: PrinterTransport, count: number): Promise<void> {
@@ -105,6 +106,9 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 		definition,
 		handlesCopies: true,
 		async print(transport, raster, options) {
+			const isUsb = (options.transportKind ?? transport.kind) === "usb";
+			const effectiveChunkSize = isUsb ? 512 : chunkSize;
+			const chunkDelayMs = isUsb ? 10 : 20;
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
 			const extraPadMm = !options.continuous ? sheetBottomPadMm : 0;
 			const trailRows = Math.round((options.trailMarginMm + extraPadMm) * dotsPerMm);
@@ -120,7 +124,8 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 					sendRollSheetMode,
 					labelWidthMm: options.labelWidthMm,
 					labelHeightMm: options.labelHeightMm,
-					chunkSize,
+					chunkSize: effectiveChunkSize,
+					chunkDelayMs,
 					onProgress: pct => {
 						options.onProgress?.(Math.round(((copy + pct / 100) / copies) * 100));
 					},
@@ -141,7 +146,10 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 				await sendPocketFeeds(transport, feedCount);
 			}
 		},
-		async printDensityTest(transport, onProgress) {
+		async printDensityTest(transport, onProgress, transportKind) {
+			const isUsb = (transportKind ?? transport.kind) === "usb";
+			const effectiveChunkSize = isUsb ? 512 : chunkSize;
+			const chunkDelayMs = isUsb ? 10 : 20;
 			const defaultPreset = definition.presets.find(p => p.id === definition.defaultPresetId);
 			const widthBytes = defaultPreset?.widthBytes ?? definition.widthBytes ?? 48;
 			const stripHeight = Math.round(3 * dotsPerMm);
@@ -166,7 +174,8 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 						useMiniLzo,
 						sendPaperSize: false,
 						sendRollSheetMode,
-						chunkSize,
+						chunkSize: effectiveChunkSize,
+						chunkDelayMs,
 					},
 				);
 				await transport.delay(80);

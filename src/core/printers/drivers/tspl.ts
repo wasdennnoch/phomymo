@@ -33,8 +33,14 @@ const TSPL_CMD = {
 	PRINT: (copies = 1) => encoder.encode(`PRINT 1,${Math.max(1, Math.round(copies))}\r\n`),
 } as const;
 
-function resolveTsplBitmapMode(definition: PrinterDefinition, transport: PrinterTransport): TsplBitmapMode {
+function resolveTsplBitmapMode(
+	definition: PrinterDefinition,
+	transport: PrinterTransport,
+	isUsb: boolean,
+): TsplBitmapMode {
 	const configured = definition.tspl?.bitmapMode ?? "auto";
+	// Official ChromeOS WebUSB & Linux CUPS drivers send uncompressed Mode 1 over USB
+	if (isUsb) return configured === 0 ? 0 : 1;
 	if (configured !== "auto") return configured;
 	return transport.getPrinterInfo?.().bitmapMode === 4 ? 4 : 3;
 }
@@ -55,7 +61,8 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 				? mapDensityFromTable(options.density, densityValues)
 				: mapLinearDensity(options.density, definition.densityLevels, 15);
 			const gapMm = options.continuous ? 0 : (definition.tspl?.gapMm ?? 3);
-			const bitmapMode = resolveTsplBitmapMode(definition, transport);
+			const isUsb = (options.transportKind ?? transport.kind) === "usb";
+			const bitmapMode = resolveTsplBitmapMode(definition, transport, isUsb);
 
 			// TSPL expects 0 = black, 1 = white (inverted relative to ESC/POS 1 = black)
 			const inverted = new Uint8Array(raster.data.length);
@@ -97,7 +104,6 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 				),
 			);
 
-			const isUsb = (options.transportKind ?? transport.kind) === "usb";
 			await sendChunked(transport, payload, isUsb ? 512 : 128, isUsb ? 10 : 20, options.onProgress);
 
 			await transport.send(TSPL_CMD.CRLF);
