@@ -20,7 +20,7 @@ This is a fork of [transcriptionstream/phomymo](https://github.com/transcription
 
 ## Features
 
-- Extensive printer support: 65 built-in printer profiles covering tape, D-series, M-series, industrial E-series, pocket roll, portable A4, shipping, and wide-format models (see below for full list).
+- Extensive printer support: 66 built-in printer profiles covering tape, D-series, M-series, industrial E-series, pocket roll, portable A4, shipping, and wide-format models (see below for full list).
 - Fully rewritten Web UI using modern web frameworks and standards, backed by automated unit and browser tests.
 - Installable offline PWA that keeps working without a network connection once loaded.
 - Ready-to-run unprivileged Docker image.
@@ -29,7 +29,7 @@ This is a fork of [transcriptionstream/phomymo](https://github.com/transcription
 - Images with aspect-ratio lock, brightness and contrast adjustments, and dithering modes, plus 1D barcodes (Code 128, EAN-13, UPC-A, Code 39), QR codes, and shapes with solid or dithered fills.
 - Canvas editing with edge and center snapping while dragging or resizing, 45-degree rotation snapping, multi-select, undo/redo, layer ordering, and configurable placement for new elements.
 - Touchpad two-finger horizontal and vertical panning, trackpad pinch-to-zoom, mouse wheel zoom, touchscreen pinch-zoom and panning, and a docked mobile properties drawer that keeps the live label visible while editing.
-- Live 1-bit thermal print preview, per-printer density scales and calibration tests, configurable lead and trail gaps in millimeters, copy count, auto-pair on Print, and live battery, paper, and firmware status over Bluetooth.
+- Live 1-bit thermal print preview, per-printer density scales and calibration tests, configurable lead and trail gaps in millimeters, copy count, auto-pair on Print, and live battery, paper, and firmware status over Bluetooth and USB.
 - Saved designs library in browser storage with JSON export and import.
 
 > [!WARNING]
@@ -39,19 +39,19 @@ This is a fork of [transcriptionstream/phomymo](https://github.com/transcription
 
 When auto-detection is enabled in Settings, the app selects the matching printer model from the Bluetooth or USB device name and switches to a compatible label preset if needed.
 
-| Family                    | Models                                                                                                                                                                                         | Transport |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Tape Printers             | D1600 / DM170, F12, LM1600 / LM2800, LT12, M950, M960, P12 / P12 Pro                                                                                                                           | BLE       |
-| Tape Printers (Laminated) | D480BT, D680BT, P24 / P580 / P780BT / P780BT Pro, P1000 / P3100 / P3100DJ, P3200                                                                                                               | BLE       |
-| Tape / D-Series           | A30, D10-D35 (incl. D30 / D30S Pro), D50 / P50, P15, Q30 / Q30S / Q31 / Q32, V30D                                                                                                              | BLE       |
-| M-Series                  | M20 Pro, M30 Pro, M100 / M150, M108TA / M110SA, M110 / M110S / M110C, M120 / M120C, M128, M200 / M200C, M220 / M220C, M221 / M250 / M260, M330 / M332, M420 / M421                             | BLE, USB  |
-| Industrial E-Series       | E50 / E50 Pro / E53 Pro, E600S / E8000, E9000                                                                                                                                                  | BLE, USB  |
-| Pocket & M04 Series       | M02 / M02S / M02X / M02 Pro, M03 / M03S / M03AS, M04S / M04AS / M04AS-H / TK41, Q02, T02, Y02C                                                                                                 | BLE       |
-| Portable A4 Printers      | A28 / B821 / M08F, G100 / H831 / Q302, M831-M836 / M832T / PR20, P831 / P832 / T831, S821 / S823, TP81-TP88 (tattoo)                                                                           | BLE       |
-| Shipping & Desktop        | 650 / 650 Pro / 660, 6XL / 6XL Pro / PM643, AM-242 / AM-243, B246D, CT200 / T200 / T410, CT310 / T300 / T310 / T800, CT610-BT, D420 / D422S / D520, ITPP129, PM-241 / PM-246S, QF238B / QF368B | BLE, USB  |
-| Wide-Format & Strip       | KT320 / KT600, M660                                                                                                                                                                            | BLE, USB  |
+| Family                    | Models                                                                                                                                                                                                                      | Transport                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Tape Printers             | D1600 / DM170, F12, LM1600 / LM2800, LT12, M950, M960, P12 / P12 Pro                                                                                                                                                        | BLE                                |
+| Tape Printers (Laminated) | D480BT, D680BT, P24 / P580 / P780BT / P780BT Pro, P1000 / P3100 / P3100DJ, P3200                                                                                                                                            | BLE (USB: D480BT, D680BT, P780BT)  |
+| Tape / D-Series           | A30, D10-D35 (incl. D30 / D30S Pro), D50 / P50, P15, Q30 / Q30S / Q31 / Q32, V30D                                                                                                                                           | BLE (USB: A30, D50, P15)           |
+| M-Series                  | M20 Pro, M30 Pro, M100 / M150, M108TA / M110SA, M110 / M110S / M110C, M120 / M120C, M128, M200 / M200C, M220 / M220C, M221 / M250 / M260, M330 / M332, M420 / M421                                                          | BLE, USB (BLE only: M30 Pro, M128) |
+| Industrial E-Series       | E50 / E50 Pro / E53 Pro, E600S / E8000, E9000                                                                                                                                                                               | BLE, USB                           |
+| Pocket & M04 Series       | M02 / M02S / M02X / M02 Pro, M03 / M03S / M03AS, M04S / M04AS / M04AS-H / TK41, Q02, T02, Y02C                                                                                                                              | BLE (USB: M04S / M04AS)            |
+| Portable A4 Printers      | A28 / B821 / M08F, G100 / H831 / Q302, M831-M836 / M832T / PR20, P831 / P832 / T831, S821 / S822 / S823, TP81-TP88 (tattoo)                                                                                                 | BLE, USB                           |
+| Shipping & Desktop        | 650 / 650 Pro / 660, 6XL / 6XL Pro / PM643, AM-242 / AM-243, B246D, CT200 / T200 / T410, CT310 / T300 / T310 / T800, CT610-BT, D420 / D422S / D520, D530 / D530 Pro / PM-344-WF, ITPP129, PM-241 / PM-246S, QF238B / QF368B | BLE, USB (BLE only: B246D)         |
+| Wide-Format & Strip       | KT320 / KT600, M660                                                                                                                                                                                                         | BLE, USB                           |
 
-Printer wire protocols, density tables, and head widths are reverse-engineered from the three official Android apps (Print Master, Phomemo, and Labelife). Only the P12 has been verified on physical hardware; all other profiles follow the wire formats from those apps.
+Printer wire protocols, density tables, USB VID/PID tables, and head widths are reverse-engineered from the official Android apps (Print Master, Phomemo, and Labelife) and official desktop, Linux, and ChromeOS USB drivers.
 
 ## Development and Build
 
@@ -135,7 +135,7 @@ If you already have a local Chromium binary installed, point Playwright at it wi
 
 - Original project: [transcriptionstream/phomymo](https://github.com/transcriptionstream/phomymo)
 - Protocol reverse-engineering and density commands:
-  - Official Android apps: Print Master, Phomemo, and Labelife (static analysis of wire protocols, MiniLZO framing, status notifications, and device catalogs)
+  - Official Android apps (Print Master, Phomemo, Labelife) and official Labelife/Phomemo desktop, Linux CUPS, and ChromeOS USB drivers (static analysis of BLE/USB wire protocols, MiniLZO framing, status notifications, and device catalogs)
   - [vivier/phomemo-tools](https://github.com/vivier/phomemo-tools) (CUPS driver, M110/M220/M02/M04S protocol and Issue #27 packet captures)
   - [soburi/phomemo_p12](https://github.com/soburi/phomemo_p12) (P12 initialization protocol)
   - [polskafan/phomemo_d30](https://github.com/polskafan/phomemo_d30) (D30 protocol research)
