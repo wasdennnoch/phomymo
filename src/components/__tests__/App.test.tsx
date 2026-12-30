@@ -396,4 +396,14 @@ describe("React UI components (jsdom)", () => {
 			warnSpy.mockRestore();
 		}
 	});
+
+	it("opens the Open-Source Licenses dialog from Settings with Phomymo and third-party licenses", async () => {
+		const user = userEvent.setup();
+		render(<SettingsPage />);
+
+		await user.click(screen.getByRole("button", { name: /open-source licenses/i }));
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(screen.getByText(/MIT License/i)).toBeInTheDocument();
+		expect(screen.getByText(/SIL OPEN FONT LICENSE/i)).toBeInTheDocument();
+	});
 });

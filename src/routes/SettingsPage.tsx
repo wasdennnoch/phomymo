@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Bluetooth, FileCheck2, FlaskConical, Printer, Scale, SlidersHorizontal, Target, Usb } from "lucide-react";
 import { toast } from "sonner";
 import type { NewElementPlacement } from "@/core/geometry/snapping";
@@ -6,6 +7,7 @@ import { getPrinterDriver } from "@/core/printers/registry";
 import { usePrinterControls } from "@/hooks/usePrinterControls";
 import { useDesignStore } from "@/stores/useDesignStore";
 import { usePrinterStore } from "@/stores/usePrinterStore";
+import { LicensesDialog } from "@/components/dialogs/LicensesDialog";
 import { Button } from "@/components/ui/button";
 import { Label, NumericInput } from "@/components/ui/input";
 import { AppSelect } from "@/components/ui/select";
@@ -90,6 +92,7 @@ function GitHubIcon({ className }: { className?: string }) {
 }
 
 export function SettingsPage() {
+	const [licensesOpen, setLicensesOpen] = useState(false);
 	const settings = usePrinterStore(s => s.settings);
 	const connected = usePrinterStore(s => s.connected);
 	const connecting = usePrinterStore(s => s.connecting);
@@ -791,16 +794,17 @@ export function SettingsPage() {
 					<span aria-hidden="true" className="text-neutral-400">
 						·
 					</span>
-					<a
-						href="/THIRD_PARTY_LICENSES.txt"
-						target="_blank"
-						rel="noreferrer"
-						className="inline-flex items-center gap-1.5 underline-offset-2 hover:text-neutral-900 hover:underline">
+					<button
+						type="button"
+						onClick={() => setLicensesOpen(true)}
+						className="inline-flex cursor-pointer items-center gap-1.5 underline-offset-2 hover:text-neutral-900 hover:underline">
 						<Scale className="h-3.5 w-3.5" aria-hidden="true" />
-						Third-Party Font Licenses
-					</a>
+						Open-Source Licenses
+					</button>
 				</footer>
 			</div>
+
+			<LicensesDialog open={licensesOpen} onOpenChange={setLicensesOpen} />
 		</div>
 	);
 }

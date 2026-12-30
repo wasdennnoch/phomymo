@@ -11,7 +11,7 @@ export default defineConfig({
 		tailwindcss(),
 		VitePWA({
 			registerType: "autoUpdate",
-			includeAssets: ["icon.svg", "THIRD_PARTY_LICENSES.txt"],
+			includeAssets: ["icon.svg"],
 			manifest: {
 				name: "Phomymo Label Designer",
 				short_name: "Phomymo",

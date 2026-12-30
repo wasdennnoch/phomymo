@@ -144,4 +144,4 @@ If you already have a local Chromium binary installed, point Playwright at it wi
 
 ## License
 
-[MIT License](LICENSE). Bundled fonts are licensed under the SIL Open Font License 1.1; see [THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt).
+[MIT License](LICENSE). Bundled fonts are licensed under the SIL Open Font License 1.1; see [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
