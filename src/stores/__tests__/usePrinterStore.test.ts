@@ -294,4 +294,30 @@ describe("usePrinterStore & UsbTransport", () => {
 		const rasterHeader = mock.sent.find(p => p.length === 8 && p[0] === 0x1d && p[1] === 0x76 && p[2] === 0x30);
 		expect(rasterHeader?.[4]).toBe(154);
 	});
+
+	it("delegates multi-copy jobs once when driver.handlesCopies is true", async () => {
+		mockCanvas2DContext();
+		const { transport } = createFakeTransport("P12-1234", "ble");
+		setPrinterTransport(transport);
+		await usePrinterStore.getState().connect();
+		usePrinterStore.getState().updateSettings({ copies: 3 });
+
+		const driver = getPrinterDriver("p12");
+		const printSpy = vi.spyOn(driver, "print").mockResolvedValue(undefined);
+		const size = useDesignStore.getState().labelSize;
+
+		await usePrinterStore.getState().printLabel([], size);
+		expect(printSpy).toHaveBeenCalledTimes(3);
+		expect(printSpy.mock.calls[0]?.[2].copies).toBe(1);
+
+		printSpy.mockClear();
+		driver.handlesCopies = true;
+		try {
+			await usePrinterStore.getState().printLabel([], size);
+			expect(printSpy).toHaveBeenCalledTimes(1);
+			expect(printSpy.mock.calls[0]?.[2].copies).toBe(3);
+		} finally {
+			driver.handlesCopies = false;
+		}
+	});
 });

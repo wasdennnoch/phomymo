@@ -233,23 +233,36 @@ export const usePrinterStore = create<PrinterState>()(
 						alignment: def.alignment,
 					});
 
-					for (let copy = 0; copy < settings.copies; copy++) {
+					const baseOptions = {
+						density: settings.density,
+						feedAfterPrint: settings.feedAfterPrint,
+						leadMarginMm: settings.leadMarginMm,
+						trailMarginMm: settings.trailMarginMm,
+						continuous: labelSize.continuous,
+						labelWidthMm: labelSize.widthMm,
+						labelHeightMm: labelSize.heightMm,
+						transportKind: activeTransport.kind ?? transportKind ?? "ble",
+					};
+
+					if (driver.handlesCopies) {
 						await driver.print(activeTransport, raster, {
-							density: settings.density,
-							feedAfterPrint: settings.feedAfterPrint,
-							leadMarginMm: settings.leadMarginMm,
-							trailMarginMm: settings.trailMarginMm,
-							continuous: labelSize.continuous,
-							labelWidthMm: labelSize.widthMm,
-							labelHeightMm: labelSize.heightMm,
-							transportKind: activeTransport.kind ?? transportKind ?? "ble",
-							onProgress: pct => {
-								const overall = Math.round(((copy + pct / 100) / settings.copies) * 100);
-								set({ printProgress: overall });
-							},
+							...baseOptions,
+							copies: settings.copies,
+							onProgress: pct => set({ printProgress: pct }),
 						});
-						if (copy + 1 < settings.copies) {
-							await activeTransport.delay(500);
+					} else {
+						for (let copy = 0; copy < settings.copies; copy++) {
+							await driver.print(activeTransport, raster, {
+								...baseOptions,
+								copies: 1,
+								onProgress: pct => {
+									const overall = Math.round(((copy + pct / 100) / settings.copies) * 100);
+									set({ printProgress: overall });
+								},
+							});
+							if (copy + 1 < settings.copies) {
+								await activeTransport.delay(500);
+							}
 						}
 					}
 

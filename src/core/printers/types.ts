@@ -79,6 +79,7 @@ export interface PrinterDefinition {
 
 export interface PrintJobOptions {
 	density: number; // 1..definition.densityLevels
+	copies?: number;
 	feedAfterPrint: boolean;
 	leadMarginMm: number;
 	trailMarginMm: number;
@@ -91,6 +92,7 @@ export interface PrintJobOptions {
 
 export interface PrinterDriver {
 	definition: PrinterDefinition;
+	handlesCopies?: boolean;
 	print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void>;
 	printDensityTest?(
 		transport: PrinterTransport,
