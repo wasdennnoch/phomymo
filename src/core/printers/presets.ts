@@ -328,6 +328,8 @@ const M_SERIES_RECT_SIZES: [number, number][] = [
 	[20, 30],
 	[20, 10],
 	[75, 50],
+	[100, 50],
+	[100, 100],
 ];
 
 const M_SERIES_ROUND_DIAMETERS = [20, 30, 40, 50] as const;
@@ -401,12 +403,79 @@ export const M03_PRESETS: LabelPreset[] = [
 	...buildRollPaperPresets(72, [50, 80, 120], { widthBytes: 72, group: "80mm Paper Roll (72mm print)" }),
 ];
 
+export const M03S_PRESETS: LabelPreset[] = [
+	...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 72, group: "53mm Paper Roll" }),
+	...buildRollPaperPresets(72, [50, 80, 120], { widthBytes: 108, group: "80mm Paper Roll (72mm print)" }),
+];
+
 export const M04S_PRESETS: LabelPreset[] = [
 	...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 75, group: "53mm Paper Roll" }),
 	...buildRollPaperPresets(80, [50, 80, 120], { widthBytes: 112, group: "80mm Paper Roll" }),
 	...buildRollPaperPresets(110, [60, 100, 150], { widthBytes: 154, group: "110mm Paper Roll" }),
 	...buildRollPaperPresets(15, [30, 50, 80], { widthBytes: 22, group: "15mm Paper Roll" }),
 ];
+
+export const M04_203_PRESETS: LabelPreset[] = [
+	...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 54, group: "53mm Paper Roll" }),
+	...buildRollPaperPresets(80, [50, 80, 120], { widthBytes: 72, group: "80mm Paper Roll" }),
+	...buildRollPaperPresets(110, [60, 100, 150], { widthBytes: 104, group: "110mm Paper Roll" }),
+];
+
+export function buildA4Presets(options?: { includeRolls?: boolean; dpi?: 203 | 300 }): LabelPreset[] {
+	const is300 = (options?.dpi ?? 203) === 300;
+	const sheets: LabelPreset[] = [
+		{
+			id: "a4",
+			label: "A4 (210 × 297 mm)",
+			widthMm: 210,
+			heightMm: 297,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+		{
+			id: "letter",
+			label: "US Letter (216 × 279 mm)",
+			widthMm: 216,
+			heightMm: 279,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+		{
+			id: "b5",
+			label: "B5 (176 × 250 mm)",
+			widthMm: 176,
+			heightMm: 250,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+		{
+			id: "a5",
+			label: "A5 (148 × 210 mm)",
+			widthMm: 148,
+			heightMm: 210,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+	];
+
+	if (!options?.includeRolls) return sheets;
+
+	return [
+		...sheets,
+		...buildRollPaperPresets(210, [100, 297], { widthBytes: is300 ? 319 : 216, group: "210mm Paper Roll" }),
+		...buildRollPaperPresets(110, [60, 100], { widthBytes: is300 ? 154 : 104, group: "110mm Paper Roll" }),
+		...buildRollPaperPresets(80, [50, 100], { widthBytes: is300 ? 112 : 72, group: "80mm Paper Roll" }),
+		...buildRollPaperPresets(53, [50, 80], { widthBytes: is300 ? 75 : 54, group: "53mm Paper Roll" }),
+	];
+}
 
 export const PM241_PRESETS: LabelPreset[] = [
 	{
@@ -532,5 +601,157 @@ export const D520_PRESETS: LabelPreset[] = [
 		continuous: false,
 		autoWidth: false,
 		group: "Address & Barcode",
+	},
+];
+
+export const SHIPPING_56_PRESETS: LabelPreset[] = [
+	{
+		id: "54x101",
+		label: '54 × 101 mm (2.1×4")',
+		widthMm: 54,
+		heightMm: 101,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Address & Shipping",
+	},
+	{
+		id: "54x70",
+		label: "54 × 70 mm",
+		widthMm: 54,
+		heightMm: 70,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Address & Shipping",
+	},
+	{
+		id: "50x25",
+		label: '50 × 25 mm (2×1")',
+		widthMm: 50,
+		heightMm: 25,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Address & Barcode",
+	},
+	{
+		id: "40x30",
+		label: "40 × 30 mm",
+		widthMm: 40,
+		heightMm: 30,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Address & Barcode",
+	},
+];
+
+export const SHIPPING_80_PRESETS: LabelPreset[] = [
+	{
+		id: "76x51",
+		label: '76 × 51 mm (3×2")',
+		widthMm: 76,
+		heightMm: 51,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Shipping & Receipt",
+	},
+	{
+		id: "76x100",
+		label: "76 × 100 mm",
+		widthMm: 76,
+		heightMm: 100,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Shipping & Receipt",
+	},
+	{
+		id: "57x32",
+		label: '57 × 32 mm (2.25×1.25")',
+		widthMm: 57,
+		heightMm: 32,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Address & Barcode",
+	},
+	{
+		id: "50x25",
+		label: '50 × 25 mm (2×1")',
+		widthMm: 50,
+		heightMm: 25,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Address & Barcode",
+	},
+];
+
+export const WIDE_FORMAT_252_PRESETS: LabelPreset[] = [
+	{
+		id: "210x297",
+		label: "A4 (210 × 297 mm)",
+		widthMm: 210,
+		heightMm: 297,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Wide Format",
+	},
+	{
+		id: "252x150",
+		label: "252 × 150 mm",
+		widthMm: 252,
+		heightMm: 150,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Wide Format",
+	},
+	{
+		id: "200x100",
+		label: "200 × 100 mm",
+		widthMm: 200,
+		heightMm: 100,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Wide Format",
+	},
+	{
+		id: "102x152",
+		label: '102 × 152 mm (4×6")',
+		widthMm: 102,
+		heightMm: 152,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Shipping Labels",
+	},
+];
+
+export const M660_PRESETS: LabelPreset[] = [
+	{
+		id: "10x50",
+		label: "10 × 50 mm",
+		widthMm: 10,
+		heightMm: 50,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Strip Labels",
+	},
+	{
+		id: "10x30",
+		label: "10 × 30 mm",
+		widthMm: 10,
+		heightMm: 30,
+		shape: "rect",
+		continuous: false,
+		autoWidth: false,
+		group: "Strip Labels",
 	},
 ];

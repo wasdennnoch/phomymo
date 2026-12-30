@@ -1,8 +1,29 @@
 import type { PrinterTransport, RasterData } from "./types";
 
+export const ESCPOS_CMD = {
+	INIT: new Uint8Array([0x1b, 0x40]),
+	RASTER_HEADER: (widthBytes: number, heightLines: number) =>
+		new Uint8Array([
+			0x1d,
+			0x76,
+			0x30,
+			0x00,
+			widthBytes & 0xff,
+			(widthBytes >> 8) & 0xff,
+			heightLines & 0xff,
+			(heightLines >> 8) & 0xff,
+		]),
+} as const;
+
 export const PHOMEMO_CMD = {
-	// 1F 11 02 nn (shared hardware density command across P12/A30/D-series/M02/M03/T02/M04)
+	// 1F 11 02 nn (shared hardware density command across QuinPrinter & Phomemo models)
 	DENSITY: (level: number) => new Uint8Array([0x1f, 0x11, 0x02, level]),
+	MEDIA_TYPE: (type: number) => new Uint8Array([0x1f, 0x11, type]),
+	COPIES: (copies: number) => new Uint8Array([0x1f, 0x11, 0x21, Math.max(1, Math.min(255, Math.round(copies)))]),
+	LEFT_OFFSET: (bytes: number) => new Uint8Array([0x1f, 0x11, 0x24, Math.max(0, Math.min(255, Math.round(bytes)))]),
+	COMPRESSION: (enabled: boolean) => new Uint8Array([0x1f, 0x11, 0x35, enabled ? 0x01 : 0x00]),
+	CUT: new Uint8Array([0x1f, 0x11, 0x3c]),
+	FEED_LINES: (lines: number) => new Uint8Array([0x1b, 0x64, Math.max(0, Math.min(255, Math.round(lines)))]),
 	// ESC @ + GS v 0 \0 + 16-bit LE widthBytes + 16-bit LE rows
 	RASTER_INIT_HEADER: (widthBytes: number, rows: number) =>
 		new Uint8Array([
@@ -18,6 +39,33 @@ export const PHOMEMO_CMD = {
 			(rows >> 8) & 0xff,
 		]),
 } as const;
+
+export const MEDIA_TYPE_GAP = 0x0a;
+export const MEDIA_TYPE_CONTINUOUS = 0x0b;
+
+export function mapDensityFromTable<T>(density: number, table: readonly T[]): T {
+	const idx = Math.min(table.length - 1, Math.max(0, Math.round(density) - 1));
+	return table[idx];
+}
+
+export function mapLinearDensity(density: number, uiMax: number, hwMax: number): number {
+	const clamped = Math.min(uiMax, Math.max(1, Math.round(density)));
+	return Math.max(1, Math.round((clamped / uiMax) * hwMax));
+}
+
+/**
+ * Center-crop raster rows horizontally if widthBytes exceeds the printer's physical head width.
+ */
+export function clampRasterWidth(raster: RasterData, maxWidthBytes: number): RasterData {
+	if (raster.widthBytes <= maxWidthBytes) return raster;
+	const srcOffset = Math.floor((raster.widthBytes - maxWidthBytes) / 2);
+	const out = new Uint8Array(maxWidthBytes * raster.heightLines);
+	for (let row = 0; row < raster.heightLines; row++) {
+		const srcStart = row * raster.widthBytes + srcOffset;
+		out.set(raster.data.subarray(srcStart, srcStart + maxWidthBytes), row * maxWidthBytes);
+	}
+	return { data: out, widthBytes: maxWidthBytes, heightLines: raster.heightLines };
+}
 
 /**
  * Rotate 1-bit packed raster data 90 degrees clockwise.
@@ -55,6 +103,64 @@ export function rotateRaster90CW(raster: RasterData): RasterData {
 }
 
 /**
+ * Rotate 1-bit packed raster data 90 degrees counter-clockwise (used for S821 A5 portrait sheets).
+ */
+export function rotateRaster90CCW(raster: RasterData): RasterData {
+	const { data, widthBytes, heightLines } = raster;
+	const srcWidthPx = widthBytes * 8;
+	const srcHeightPx = heightLines;
+
+	const dstWidthPx = srcHeightPx;
+	const dstHeightPx = srcWidthPx;
+	const dstWidthBytes = Math.ceil(dstWidthPx / 8);
+	const rotated = new Uint8Array(dstWidthBytes * dstHeightPx);
+
+	for (let srcY = 0; srcY < srcHeightPx; srcY++) {
+		for (let srcX = 0; srcX < srcWidthPx; srcX++) {
+			const srcByteIdx = srcY * widthBytes + (srcX >> 3);
+			const srcBitIdx = 7 - (srcX & 7);
+			if ((data[srcByteIdx] >> srcBitIdx) & 1) {
+				const dstX = srcY;
+				const dstY = srcWidthPx - 1 - srcX;
+				const dstByteIdx = dstY * dstWidthBytes + (dstX >> 3);
+				const dstBitIdx = 7 - (dstX & 7);
+				rotated[dstByteIdx] |= 1 << dstBitIdx;
+			}
+		}
+	}
+
+	return {
+		data: rotated,
+		widthBytes: dstWidthBytes,
+		heightLines: dstHeightPx,
+	};
+}
+
+function reverseByteBits(byte: number): number {
+	let b = byte;
+	b = ((b & 0xf0) >> 4) | ((b & 0x0f) << 4);
+	b = ((b & 0xcc) >> 2) | ((b & 0x33) << 2);
+	b = ((b & 0xaa) >> 1) | ((b & 0x55) << 1);
+	return b;
+}
+
+/**
+ * Rotate 1-bit packed raster data 180 degrees (used for inverted-mount tape printers like F12 and M950).
+ */
+export function rotateRaster180(raster: RasterData): RasterData {
+	const { data, widthBytes, heightLines } = raster;
+	const out = new Uint8Array(data.length);
+	for (let y = 0; y < heightLines; y++) {
+		const dstRow = (heightLines - 1 - y) * widthBytes;
+		const srcRow = y * widthBytes;
+		for (let bx = 0; bx < widthBytes; bx++) {
+			out[dstRow + (widthBytes - 1 - bx)] = reverseByteBits(data[srcRow + bx]);
+		}
+	}
+	return { data: out, widthBytes, heightLines };
+}
+
+/**
  * Prepend/append blank raster rows along the tape feed axis for exact mm leading/trailing gaps.
  */
 export function padRasterRows(raster: RasterData, leadRows: number, trailRows: number): RasterData {
@@ -80,9 +186,15 @@ export async function sendChunked(
 	delayMs: number,
 	onProgress?: (percent: number) => void,
 ): Promise<void> {
+	const transportMax = transport.getMaxChunkSize?.() ?? null;
+	const effectiveChunkSize = transportMax !== null && transportMax > 0 ? Math.min(chunkSize, transportMax) : chunkSize;
 	const total = data.length;
-	for (let i = 0; i < total; i += chunkSize) {
-		const chunk = data.slice(i, Math.min(i + chunkSize, total));
+	for (let i = 0; i < total; i += effectiveChunkSize) {
+		const abortReason = transport.getAbortError?.();
+		if (abortReason) {
+			throw new Error(abortReason);
+		}
+		const chunk = data.slice(i, Math.min(i + effectiveChunkSize, total));
 		await transport.send(chunk);
 		await transport.delay(delayMs);
 		if (onProgress && total > 0) {

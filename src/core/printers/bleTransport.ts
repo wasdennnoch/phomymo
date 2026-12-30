@@ -1,7 +1,79 @@
-import type { PrinterInfo, PrinterTransport } from "./types";
+import {
+	NOTIFY_FRAME_HEADER,
+	OPCODE_PACKETS_PER_TOKEN,
+	OPCODE_PRINT_CANCEL,
+	OPCODE_PRINT_COMPLETE,
+	TSPL_PREFIX,
+	getHardwareAbortReason,
+	hasPrintCancelledFrame,
+	parseBinaryNotifications,
+	parseTsplNotificationLine,
+	parseTsplPrintState,
+	type NotificationUpdate,
+} from "./bleNotifications";
+import type { PrinterInfo, PrinterTransport, QueryMode } from "./types";
+
+const BLE_NAME_PREFIXES = [
+	"P",
+	"A",
+	"D",
+	"M",
+	"Q",
+	"T",
+	"Phomemo",
+	"B-006F",
+	"B246",
+	"B821",
+	"CNL-",
+	"CS ",
+	"CT",
+	"E50",
+	"E600",
+	"E800",
+	"E900",
+	"F12",
+	"G100",
+	"GFLP",
+	"H83",
+	"INNOVA",
+	"ITPP",
+	"JK01",
+	"JP0",
+	"JY-",
+	"KP-",
+	"KT",
+	"L85",
+	"LK-",
+	"LM",
+	"LT12",
+	"LW650",
+	"Label Printer 242",
+	"Mr.in",
+	"Munbyn",
+	"NABOTE",
+	"OUO-",
+	"OZERX",
+	"R831",
+	"RUNE",
+	"S821",
+	"S823",
+	"SIGIL",
+	"SP20",
+	"U007",
+	"sandymaro",
+	"V30D",
+	"V3M",
+	"Wagtail",
+	"Y02",
+	"123inkt",
+	"650",
+	"660",
+	"6XL",
+] as const;
 
 const BLE_CONFIG = {
 	SERVICE_UUID: 0xff00,
+	FLOW_CONTROL_CHAR_UUID: 0xff01,
 	WRITE_CHAR_UUID: 0xff02,
 	NOTIFY_CHAR_UUID: 0xff03,
 	ALT_SERVICE_UUIDS: [
@@ -15,13 +87,37 @@ const BLE_CONFIG = {
 	INITIAL_RETRY_DELAY_MS: 300,
 };
 
-const QUERY_COMMANDS: Record<string, number[]> = {
-	battery: [0x1f, 0x11, 0x08],
-	firmware: [0x1f, 0x11, 0x07],
-	serial: [0x1f, 0x11, 0x09],
+const QUERY_COMMANDS: Record<string, readonly number[]> = {
+	capabilities: [0x1f, 0x11, 0x38],
 	paper: [0x1f, 0x11, 0x11],
 	cover: [0x1f, 0x11, 0x12],
+	serial: [0x1f, 0x11, 0x09],
+	temperature: [0x1f, 0x11, 0x13],
+	battery: [0x1f, 0x11, 0x08],
+	firmware: [0x1f, 0x11, 0x07],
 };
+
+const CONNECT_QUERY_ORDER = ["capabilities", "paper", "cover", "serial", "temperature", "battery", "firmware"] as const;
+
+const TSPL_QUERY_COMMANDS = [
+	"SSSGETBMAPMODE\r\n",
+	"SSSGETVERSION\r\n",
+	"SSSGETCAP\r\n",
+	"SSSGETSN\r\n",
+	"SSSGETPAPER\r\n",
+] as const;
+
+const FLOW_OPCODE_CREDITS = 0x01;
+const FLOW_OPCODE_MAX_PACKET = 0x02;
+const FLOW_CREDIT_WAIT_TIMEOUT_MS = 5000;
+const DEFAULT_SINGLE_TOKEN_PACKETS = 5;
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function dataViewToBytes(view: DataView): Uint8Array {
+	return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+}
 
 // Minimal Web Bluetooth typings so we don't depend on ambient global types
 interface WebBleCharacteristic extends EventTarget {
@@ -61,7 +157,7 @@ function getBluetooth(): WebBluetoothApi | null {
 }
 
 function createEmptyInfo(): PrinterInfo {
-	return { battery: null, paper: null, firmware: null, serial: null, cover: null };
+	return { battery: null, paper: null, firmware: null, serial: null, cover: null, overheat: null };
 }
 
 export class BleTransport implements PrinterTransport {
@@ -70,10 +166,20 @@ export class BleTransport implements PrinterTransport {
 	private device: WebBleDevice | null = null;
 	private writeChar: WebBleCharacteristic | null = null;
 	private notifyChar: WebBleCharacteristic | null = null;
+	private flowControlChar: WebBleCharacteristic | null = null;
 	private notificationHandler: ((e: Event) => void) | null = null;
+	private flowControlHandler: ((e: Event) => void) | null = null;
 	private connected = false;
 	private useWriteWithResponse = false;
 	private printerInfo: PrinterInfo = createEmptyInfo();
+	private maxPacketBytes: number | null = null;
+	private flowControlEnabled = false;
+	private creditTokens = 0;
+	private packetsPerToken = 1;
+	private packetsSentInToken = 0;
+	private creditWaiters: (() => void)[] = [];
+	private textNotifyBuffer = "";
+	private abortError: string | null = null;
 
 	onDisconnect: (() => void) | null = null;
 	onPrinterInfo: ((field: string, value: unknown, all: PrinterInfo) => void) | null = null;
@@ -105,15 +211,7 @@ export class BleTransport implements PrinterTransport {
 			} else {
 				try {
 					this.device = await bluetooth.requestDevice({
-						filters: [
-							{ namePrefix: "P" },
-							{ namePrefix: "A" },
-							{ namePrefix: "D" },
-							{ namePrefix: "M" },
-							{ namePrefix: "Q" },
-							{ namePrefix: "T" },
-							{ namePrefix: "Phomemo" },
-						],
+						filters: BLE_NAME_PREFIXES.map(namePrefix => ({ namePrefix })),
 						optionalServices,
 					});
 				} catch {
@@ -176,8 +274,16 @@ export class BleTransport implements PrinterTransport {
 				if (this.notifyChar && this.notificationHandler) {
 					this.notifyChar.removeEventListener("characteristicvaluechanged", this.notificationHandler);
 				}
+				if (this.flowControlChar && this.flowControlHandler) {
+					this.flowControlChar.removeEventListener("characteristicvaluechanged", this.flowControlHandler);
+				}
 				this.notifyChar = null;
 				this.notificationHandler = null;
+				this.flowControlChar = null;
+				this.flowControlHandler = null;
+				this.resetFlowControl();
+				this.textNotifyBuffer = "";
+				this.abortError = null;
 				this.printerInfo = createEmptyInfo();
 				this.onDisconnect?.();
 			});
@@ -187,6 +293,10 @@ export class BleTransport implements PrinterTransport {
 		this.connected = false;
 		this.writeChar = null;
 		this.notifyChar = null;
+		this.flowControlChar = null;
+		this.resetFlowControl();
+		this.textNotifyBuffer = "";
+		this.abortError = null;
 
 		const server = await this.device.gatt.connect();
 		await this.delay(100);
@@ -226,6 +336,20 @@ export class BleTransport implements PrinterTransport {
 					return this.connectGatt();
 				}
 			}
+
+			// Optional 0xFF01 flow-control channel (Labelife/newer Phomemo models).
+			// Isolated from 0xFF03 so printers without 0xFF01 keep status notifications intact.
+			if (this.device.gatt.connected) {
+				try {
+					this.flowControlChar = await service.getCharacteristic(BLE_CONFIG.FLOW_CONTROL_CHAR_UUID);
+					await this.flowControlChar.startNotifications();
+					this.flowControlHandler = event => this.handleFlowControlNotification(event);
+					this.flowControlChar.addEventListener("characteristicvaluechanged", this.flowControlHandler);
+				} catch {
+					this.flowControlChar = null;
+					this.flowControlHandler = null;
+				}
+			}
 		}
 
 		this.connected = true;
@@ -242,6 +366,16 @@ export class BleTransport implements PrinterTransport {
 				// Ignore cleanup errors
 			}
 		}
+		if (this.flowControlChar) {
+			try {
+				if (this.flowControlHandler) {
+					this.flowControlChar.removeEventListener("characteristicvaluechanged", this.flowControlHandler);
+				}
+				await this.flowControlChar.stopNotifications();
+			} catch {
+				// Ignore cleanup errors
+			}
+		}
 		if (this.device?.gatt?.connected) {
 			this.device.gatt.disconnect();
 		}
@@ -250,6 +384,11 @@ export class BleTransport implements PrinterTransport {
 		this.writeChar = null;
 		this.notifyChar = null;
 		this.notificationHandler = null;
+		this.flowControlChar = null;
+		this.flowControlHandler = null;
+		this.resetFlowControl();
+		this.textNotifyBuffer = "";
+		this.abortError = null;
 		this.printerInfo = createEmptyInfo();
 	}
 
@@ -261,12 +400,39 @@ export class BleTransport implements PrinterTransport {
 		return this.device?.name ?? "Unknown";
 	}
 
+	getMaxChunkSize(): number | null {
+		return this.maxPacketBytes;
+	}
+
+	getAbortError(): string | null {
+		return this.abortError;
+	}
+
+	clearAbortError(): void {
+		this.abortError = null;
+	}
+
 	async send(data: Uint8Array): Promise<void> {
 		if (!this.isConnected() || !this.writeChar) {
 			throw new Error("Printer is not connected");
 		}
+		const maxLen = this.maxPacketBytes;
+		if (maxLen !== null && maxLen > 0 && data.length > maxLen) {
+			for (let offset = 0; offset < data.length; offset += maxLen) {
+				await this.writeSinglePacket(data.slice(offset, Math.min(offset + maxLen, data.length)));
+			}
+			return;
+		}
+		await this.writeSinglePacket(data);
+	}
+
+	private async writeSinglePacket(packet: Uint8Array): Promise<void> {
+		if (!this.isConnected() || !this.writeChar) {
+			throw new Error("Printer is not connected");
+		}
+		await this.acquireFlowCredit();
 		// Copy slice into a standalone ArrayBuffer so byteOffset never leaks extra bytes
-		const buffer = new Uint8Array(data).buffer;
+		const buffer = new Uint8Array(packet).buffer;
 		if (this.useWriteWithResponse) {
 			await this.writeChar.writeValue(buffer);
 		} else {
@@ -277,6 +443,71 @@ export class BleTransport implements PrinterTransport {
 				await this.writeChar.writeValue(buffer);
 			}
 		}
+	}
+
+	private resetFlowControl(): void {
+		this.maxPacketBytes = null;
+		this.flowControlEnabled = false;
+		this.creditTokens = 0;
+		this.packetsPerToken = 1;
+		this.packetsSentInToken = 0;
+		this.wakeCreditWaiters();
+	}
+
+	private wakeCreditWaiters(): void {
+		const waiters = this.creditWaiters.splice(0);
+		for (const wake of waiters) wake();
+	}
+
+	private async acquireFlowCredit(): Promise<void> {
+		if (!this.flowControlEnabled) return;
+		if (this.creditTokens <= 0) {
+			await new Promise<void>(resolve => {
+				const finish = () => {
+					clearTimeout(timer);
+					resolve();
+				};
+				const timer = setTimeout(finish, FLOW_CREDIT_WAIT_TIMEOUT_MS);
+				this.creditWaiters.push(finish);
+			});
+		}
+		this.packetsSentInToken++;
+		if (this.packetsSentInToken >= this.packetsPerToken) {
+			this.packetsSentInToken = 0;
+			this.creditTokens = Math.max(0, this.creditTokens - 1);
+		}
+	}
+
+	private consumeFlowControlBytes(data: Uint8Array): Uint8Array {
+		let remaining = data;
+		while (remaining.length >= 2) {
+			const opcode = remaining[0];
+			if (opcode === FLOW_OPCODE_CREDITS) {
+				this.flowControlEnabled = true;
+				this.creditTokens += remaining[1];
+				if (this.creditTokens > 0) this.wakeCreditWaiters();
+				remaining = remaining.slice(2);
+				continue;
+			}
+			if (opcode === FLOW_OPCODE_MAX_PACKET) {
+				if (remaining[1] > 0) {
+					this.maxPacketBytes = remaining[1];
+				}
+				// Labelife screen/Wi-Fi printers prepend a 3-byte 0x02 header before text;
+				// standalone 0x02 packets are 2 bytes.
+				const headerLen = remaining.length >= 3 && remaining[2] < 0x20 ? 3 : 2;
+				remaining = remaining.slice(headerLen);
+				continue;
+			}
+			break;
+		}
+		return remaining;
+	}
+
+	private handleFlowControlNotification(event: Event): void {
+		const target = event.target as WebBleCharacteristic | null;
+		if (!target?.value) return;
+		this.consumeFlowControlBytes(dataViewToBytes(target.value));
 	}
 
 	async waitForResponse(timeoutMs = 500): Promise<DataView | null> {
@@ -324,16 +555,27 @@ export class BleTransport implements PrinterTransport {
 			const handler = (event: Event) => {
 				const target = event.target as WebBleCharacteristic | null;
 				if (!target?.value) return;
-				buffer.push(...new Uint8Array(target.value.buffer));
+				const chunk = dataViewToBytes(target.value);
+				buffer.push(...chunk);
 
 				for (let i = 0; i + 2 < buffer.length; i++) {
-					if (buffer[i] === 0x1a && buffer[i + 1] === 0x0f && buffer[i + 2] === 0x0c) {
+					if (buffer[i] === NOTIFY_FRAME_HEADER && buffer[i + 1] === OPCODE_PRINT_COMPLETE && buffer[i + 2] === 0x0c) {
 						finish("complete");
 						return;
 					}
-					if (buffer[i] === 0x1a && buffer[i + 1] === 0x0b && buffer[i + 2] === 0xb8) {
+					if (buffer[i] === NOTIFY_FRAME_HEADER && buffer[i + 1] === OPCODE_PRINT_CANCEL && buffer[i + 2] === 0xb8) {
 						finish("cancelled");
 						return;
+					}
+				}
+
+				const text = textDecoder.decode(chunk);
+				if (text.includes(TSPL_PREFIX)) {
+					for (const line of text.split(/\r?\n/)) {
+						if (parseTsplPrintState(line) === "complete") {
+							finish("complete");
+							return;
+						}
 					}
 				}
 
@@ -350,9 +592,20 @@ export class BleTransport implements PrinterTransport {
 		return new Promise(resolve => setTimeout(resolve, ms));
 	}
 
-	async queryAll(): Promise<void> {
+	async queryAll(mode: QueryMode = "binary"): Promise<void> {
 		if (!this.isConnected() || !this.notifyChar) return;
-		for (const key of ["battery", "paper", "firmware", "serial"]) {
+		if (mode === "tspl") {
+			for (const cmd of TSPL_QUERY_COMMANDS) {
+				try {
+					await this.send(textEncoder.encode(cmd));
+					await this.delay(100);
+				} catch {
+					// Ignore unsupported queries
+				}
+			}
+			return;
+		}
+		for (const key of CONNECT_QUERY_ORDER) {
 			try {
 				await this.send(new Uint8Array(QUERY_COMMANDS[key]));
 				await this.delay(100);
@@ -384,49 +637,60 @@ export class BleTransport implements PrinterTransport {
 	private handleNotification(event: Event): void {
 		const target = event.target as WebBleCharacteristic | null;
 		if (!target?.value) return;
-		const data = new Uint8Array(target.value.buffer);
-		if (data.length < 3 || data[0] !== 0x1a) return;
+		const raw = dataViewToBytes(target.value);
+		const data = this.consumeFlowControlBytes(raw);
+		if (data.length === 0) return;
 
-		const type = data[1];
-		let field: string;
-		let value: unknown;
-
-		switch (type) {
-			case 0x04: {
-				const b = data[2];
-				value = b === 0xa4 ? 0 : b === 0xa3 ? 3 : b === 0xa2 ? 5 : b === 0xa1 ? 10 : b;
-				this.printerInfo.battery = value as number;
-				field = "battery";
-				break;
+		if (data[0] === NOTIFY_FRAME_HEADER) {
+			this.updatePacketsPerToken(data);
+			if (hasPrintCancelledFrame(data)) {
+				this.abortError = "Print cancelled by printer";
 			}
-			case 0x05: {
-				value = data[2] === 0x98 ? "open" : data[2] === 0x99 ? "closed" : "unknown";
-				this.printerInfo.cover = value as PrinterInfo["cover"];
-				field = "cover";
-				break;
+			const updates = parseBinaryNotifications(data);
+			const abortReason = getHardwareAbortReason(updates);
+			if (abortReason) {
+				this.abortError = abortReason;
 			}
-			case 0x06: {
-				value = data[2] === 0x88 ? "out" : "ok";
-				this.printerInfo.paper = value as PrinterInfo["paper"];
-				field = "paper";
-				break;
+			for (const update of updates) {
+				this.applyInfoUpdate(update);
 			}
-			case 0x07: {
-				value = Array.from(data.slice(2)).join(".");
-				this.printerInfo.firmware = value as string;
-				field = "firmware";
-				break;
-			}
-			case 0x08: {
-				value = String.fromCharCode(...data.slice(2));
-				this.printerInfo.serial = value as string;
-				field = "serial";
-				break;
-			}
-			default:
-				return;
+			return;
 		}
 
+		this.handleTextNotification(data);
+	}
+
+	private updatePacketsPerToken(data: Uint8Array): void {
+		for (let i = 0; i + 2 < data.length; i++) {
+			if (data[i] === NOTIFY_FRAME_HEADER && data[i + 1] === OPCODE_PACKETS_PER_TOKEN) {
+				const rawCount = data[i + 2];
+				this.packetsPerToken = rawCount === 1 ? DEFAULT_SINGLE_TOKEN_PACKETS : Math.max(1, rawCount);
+			}
+		}
+	}
+
+	private handleTextNotification(data: Uint8Array): void {
+		const chunk = textDecoder.decode(data);
+		if (!chunk.startsWith(TSPL_PREFIX) && !this.textNotifyBuffer) return;
+
+		const combined = this.textNotifyBuffer + chunk;
+		const lines = combined.split("\r\n");
+		this.textNotifyBuffer = combined.endsWith("\r\n") ? "" : (lines.pop() ?? "");
+
+		for (const line of lines) {
+			const update = parseTsplNotificationLine(line);
+			if (update) {
+				const abortReason = getHardwareAbortReason([update]);
+				if (abortReason) {
+					this.abortError = abortReason;
+				}
+				this.applyInfoUpdate(update);
+			}
+		}
+	}
+
+	private applyInfoUpdate({ field, value }: NotificationUpdate): void {
+		(this.printerInfo as unknown as Record<string, unknown>)[field] = value;
 		this.onPrinterInfo?.(field, value, this.getPrinterInfo());
 	}
 }

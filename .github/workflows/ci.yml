@@ -4,13 +4,13 @@ on:
   push:
     branches:
       - main
-      - react-refactor
+      - protocol-fixes
     tags:
       - "v*"
   pull_request:
     branches:
       - main
-      - react-refactor
+      - protocol-fixes
   workflow_dispatch:
 
 permissions:

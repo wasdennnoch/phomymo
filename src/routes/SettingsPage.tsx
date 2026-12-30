@@ -102,8 +102,8 @@ export function SettingsPage() {
 	const clampedDensity = Math.min(maxDensity, Math.max(1, settings.density));
 	const densityLabel = activeDef.densityLabels?.[clampedDensity - 1];
 
-	const supportsLeadMargin = activeDef.protocol === "p12" || activeDef.protocol === "d-series";
-	const supportsFeedControl = activeDef.protocol !== "tspl" && activeDef.protocol !== "m110";
+	const supportsLeadMargin = activeDef.supportsLeadMargin;
+	const supportsFeedControl = activeDef.supportsFeedControl;
 
 	const handleDensityTest = async () => {
 		try {
@@ -354,7 +354,7 @@ export function SettingsPage() {
 							<div>
 								<div className="text-neutral-400">Battery</div>
 								<div className="font-medium text-neutral-900">
-									{printerInfo.battery !== null ? `${printerInfo.battery}%` : "-"}
+									{printerInfo.battery === null ? "-" : printerInfo.battery < 0 ? "Low" : `${printerInfo.battery}%`}
 								</div>
 							</div>
 							<div>
@@ -371,6 +371,10 @@ export function SettingsPage() {
 								<div className="text-neutral-400">Serial</div>
 								<div className="font-medium text-neutral-900">{printerInfo.serial ?? "-"}</div>
 							</div>
+							{printerInfo.cover === "open" && <div className="col-span-2 font-medium text-red-600">Cover is open</div>}
+							{printerInfo.overheat === true && (
+								<div className="col-span-2 font-medium text-red-600">Print head overheated</div>
+							)}
 						</div>
 					)}
 

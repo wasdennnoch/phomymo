@@ -38,7 +38,7 @@ describe("Valibot label schemas", () => {
 		).toThrow();
 	});
 
-	it("validates print density range 1..8 and mm margin defaults", () => {
+	it("validates print density range 1..15 and A4 label heights", () => {
 		const parsed = v.safeParse(PrintSettingsSchema, { printerId: "p12", density: 6, copies: 1 });
 		expect(parsed.success).toBe(true);
 		if (parsed.success) {
@@ -46,8 +46,27 @@ describe("Valibot label schemas", () => {
 			expect(parsed.output.leadMarginMm).toBe(0);
 			expect(parsed.output.trailMarginMm).toBe(0);
 		}
-		expect(v.safeParse(PrintSettingsSchema, { printerId: "p12", density: 9, copies: 1 }).success).toBe(false);
+		expect(v.safeParse(PrintSettingsSchema, { printerId: "pm241", density: 15, copies: 1 }).success).toBe(true);
+		expect(v.safeParse(PrintSettingsSchema, { printerId: "p12", density: 16, copies: 1 }).success).toBe(false);
 		expect(v.safeParse(PrintSettingsSchema, { printerId: "p12", density: 0, copies: 1 }).success).toBe(false);
+		expect(
+			v.safeParse(LabelSizeSchema, {
+				mode: "preset",
+				widthMm: 210,
+				heightMm: 297,
+				continuous: false,
+				autoWidth: false,
+			}).success,
+		).toBe(true);
+		expect(
+			v.safeParse(LabelSizeSchema, {
+				mode: "custom",
+				widthMm: 210,
+				heightMm: 450,
+				continuous: false,
+				autoWidth: false,
+			}).success,
+		).toBe(false);
 	});
 
 	it("validates exported design JSON payload", () => {

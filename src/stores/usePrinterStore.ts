@@ -11,7 +11,7 @@ import {
 import { BleTransport } from "@/core/printers/bleTransport";
 import { UsbTransport } from "@/core/printers/usbTransport";
 import { detectPrinterByDeviceName, getDefaultPrinter, getPrinterDriver } from "@/core/printers/registry";
-import type { PrinterDefinition, PrinterInfo, PrinterTransport, TransportKind } from "@/core/printers/types";
+import type { PrinterDefinition, PrinterInfo, PrinterTransport, QueryMode, TransportKind } from "@/core/printers/types";
 import { rasterizeLabel } from "@/core/rendering/rasterizer";
 import { useDesignStore } from "./useDesignStore";
 
@@ -19,6 +19,10 @@ const bleTransport = new BleTransport();
 const usbTransport = new UsbTransport();
 let customTransport: PrinterTransport | null = null;
 let activeTransport: PrinterTransport = bleTransport;
+
+function getQueryMode(printerId: string): QueryMode {
+	return getPrinterDriver(printerId).definition.queryMode ?? "binary";
+}
 
 export function setPrinterTransport(transport: PrinterTransport | null) {
 	customTransport = transport;
@@ -82,6 +86,7 @@ const EMPTY_INFO: PrinterInfo = {
 	firmware: null,
 	serial: null,
 	cover: null,
+	overheat: null,
 };
 
 export const usePrinterStore = create<PrinterState>()(
@@ -176,7 +181,7 @@ export const usePrinterStore = create<PrinterState>()(
 							get().selectPrinter(detected.definition.id, { syncLabelSize: "if-incompatible" });
 						}
 
-						void activeTransport.queryAll?.();
+						void activeTransport.queryAll?.(getQueryMode(get().settings.printerId));
 					} else {
 						set({ connecting: false });
 					}
@@ -201,7 +206,7 @@ export const usePrinterStore = create<PrinterState>()(
 
 			refreshPrinterInfo: async () => {
 				if (!activeTransport.isConnected()) return;
-				await activeTransport.queryAll?.();
+				await activeTransport.queryAll?.(getQueryMode(get().settings.printerId));
 			},
 
 			printLabel: async (elements, labelSize) => {
@@ -215,6 +220,7 @@ export const usePrinterStore = create<PrinterState>()(
 
 				const driver = getPrinterDriver(settings.printerId);
 				const def = driver.definition;
+				activeTransport.clearAbortError?.();
 				set({ printing: true, printProgress: 0, lastError: null });
 
 				try {
@@ -224,7 +230,7 @@ export const usePrinterStore = create<PrinterState>()(
 						? def.presets.find(preset => preset.id === labelSize.presetId)
 						: undefined;
 					const effectiveWidthBytes = activePreset?.widthBytes ?? def.widthBytes;
-					const shouldAlignWidth = !def.rotated && def.protocol !== "tspl" && effectiveWidthBytes !== null;
+					const shouldAlignWidth = def.alignRasterToHead && effectiveWidthBytes !== null;
 
 					const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape, {
 						dpi: def.dpi,
@@ -232,23 +238,37 @@ export const usePrinterStore = create<PrinterState>()(
 						alignment: def.alignment,
 					});
 
-					for (let copy = 0; copy < settings.copies; copy++) {
+					const baseOptions = {
+						density: settings.density,
+						feedAfterPrint: settings.feedAfterPrint,
+						leadMarginMm: settings.leadMarginMm,
+						trailMarginMm: settings.trailMarginMm,
+						continuous: labelSize.continuous,
+						labelWidthMm: labelSize.widthMm,
+						labelHeightMm: labelSize.heightMm,
+						labelShape: labelSize.shape,
+						transportKind: activeTransport.kind ?? transportKind ?? "ble",
+					};
+
+					if (driver.handlesCopies) {
 						await driver.print(activeTransport, raster, {
-							density: settings.density,
-							feedAfterPrint: settings.feedAfterPrint,
-							leadMarginMm: settings.leadMarginMm,
-							trailMarginMm: settings.trailMarginMm,
-							continuous: labelSize.continuous,
-							labelWidthMm: labelSize.widthMm,
-							labelHeightMm: labelSize.heightMm,
-							transportKind: activeTransport.kind ?? transportKind ?? "ble",
-							onProgress: pct => {
-								const overall = Math.round(((copy + pct / 100) / settings.copies) * 100);
-								set({ printProgress: overall });
-							},
+							...baseOptions,
+							copies: settings.copies,
+							onProgress: pct => set({ printProgress: pct }),
 						});
-						if (copy + 1 < settings.copies) {
-							await activeTransport.delay(500);
+					} else {
+						for (let copy = 0; copy < settings.copies; copy++) {
+							await driver.print(activeTransport, raster, {
+								...baseOptions,
+								copies: 1,
+								onProgress: pct => {
+									const overall = Math.round(((copy + pct / 100) / settings.copies) * 100);
+									set({ printProgress: overall });
+								},
+							});
+							if (copy + 1 < settings.copies) {
+								await activeTransport.delay(500);
+							}
 						}
 					}
 
@@ -274,6 +294,7 @@ export const usePrinterStore = create<PrinterState>()(
 					throw new Error(`Density test is not supported for ${driver.definition.name}`);
 				}
 
+				activeTransport.clearAbortError?.();
 				set({ printing: true, printProgress: 0, lastError: null });
 				try {
 					await driver.printDensityTest(activeTransport, pct => {

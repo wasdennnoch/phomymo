@@ -1,5 +1,4 @@
 import type { PrinterDefinition, PrinterDriver } from "./types";
-import { p12Driver } from "./p12Driver";
 import { BUILTIN_PRINTER_DRIVERS } from "./catalog";
 
 const drivers = new Map<string, PrinterDriver>();
@@ -8,12 +7,19 @@ function registerPrinterDriver(driver: PrinterDriver): void {
 	drivers.set(driver.definition.id, driver);
 }
 
+for (const driver of BUILTIN_PRINTER_DRIVERS) {
+	registerPrinterDriver(driver);
+}
+
+const DEFAULT_PRINTER_ID = "p12";
+const defaultDriver = drivers.get(DEFAULT_PRINTER_ID) ?? BUILTIN_PRINTER_DRIVERS[0];
+
 export function getDefaultPrinter(): PrinterDriver {
-	return p12Driver;
+	return defaultDriver;
 }
 
 export function getPrinterDriver(id: string): PrinterDriver {
-	return drivers.get(id) ?? p12Driver;
+	return drivers.get(id) ?? defaultDriver;
 }
 
 function listPrinterDrivers(): PrinterDriver[] {
@@ -39,8 +45,4 @@ export function detectPrinterByDeviceName(deviceName: string): PrinterDriver | n
 		if (upper.startsWith(pattern)) return driver;
 	}
 	return null;
-}
-
-for (const driver of BUILTIN_PRINTER_DRIVERS) {
-	registerPrinterDriver(driver);
 }

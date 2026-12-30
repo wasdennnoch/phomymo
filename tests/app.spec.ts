@@ -313,7 +313,7 @@ test.describe("Phomymo React Desktop Integration", () => {
 		expect(errors).toEqual([]);
 	});
 
-	test("supports desktop wheel zoom, saving/loading designs, and 1-4 P12 density + mm margin settings", async ({
+	test("supports desktop wheel zoom, saving/loading designs, and 1-3 P12 density + mm margin settings", async ({
 		page,
 	}) => {
 		const errors = await attachErrorCollectors(page);
@@ -343,10 +343,10 @@ test.describe("Phomymo React Desktop Integration", () => {
 		await page.getByRole("button", { name: /open in editor/i }).click();
 		await expect(page.getByTestId("canvas-viewport")).toBeVisible();
 
-		// Verify Print Settings route & 1-4 P12 density + mm margins persistence
+		// Verify Print Settings route & 1-3 P12 density + mm margins persistence
 		await page.getByRole("link", { name: /settings/i }).click();
-		await expect(page.getByTestId("density-value")).toContainText("3 / 4");
-		await expect(page.getByTestId("density-value")).toContainText("Dark");
+		await expect(page.getByTestId("density-value")).toContainText("2 / 3");
+		await expect(page.getByTestId("density-value")).toContainText("Normal");
 		await expect(page.getByTestId("density-test-btn")).toBeVisible();
 
 		await page.locator("#settings-lead-margin").fill("2");
@@ -370,10 +370,10 @@ test.describe("Phomymo React Desktop Integration", () => {
 		await expect(page.locator("#header-printer-select")).toHaveCount(0);
 		await expect(page.locator("#header-label-size-select")).toHaveCount(0);
 
-		// Switch from P12 to M110 / M120 (fixed die-cut printer: no Continuous auto-width, 1-8 density)
+		// Switch from P12 to M110 (fixed die-cut printer: no Continuous auto-width, 1-3 density)
 		await page.locator("#settings-printer").click();
-		await page.getByRole("option", { name: "M110 / M120", exact: true }).click();
-		await expect(page.getByTestId("density-value")).toContainText("6 / 8");
+		await page.getByRole("option", { name: "M110", exact: true }).click();
+		await expect(page.getByTestId("density-value")).toContainText("2 / 3");
 
 		// Open label size dropdown for M110 -> must NOT offer Continuous auto-width, must offer 40x30 & round presets
 		await page.locator("#label-size-select").click();

@@ -1,7 +1,8 @@
-type PrinterProtocol = "p12" | "d-series" | "m-series" | "m02" | "m04" | "m110" | "tspl";
+type PrinterProtocol = "p12" | "d-series" | "m110" | "m02" | "tspl" | "labelife-escpos" | "m660";
 
 export type PrinterAlignment = "left" | "center" | "right";
 export type TransportKind = "ble" | "usb";
+export type QueryMode = "binary" | "tspl";
 
 export interface RasterData {
 	data: Uint8Array;
@@ -15,6 +16,12 @@ export interface PrinterInfo {
 	firmware: string | null;
 	serial: string | null;
 	cover: "open" | "closed" | "unknown" | null;
+	overheat: boolean | null;
+	ribbonError?: boolean | null;
+	charging?: boolean | null;
+	noPrintWhileCharging?: boolean | null;
+	supportsGrayscale?: boolean | null;
+	bitmapMode?: number | null;
 }
 
 export interface PrinterTransport {
@@ -24,10 +31,13 @@ export interface PrinterTransport {
 	isConnected(): boolean;
 	getDeviceName(): string;
 	send(data: Uint8Array): Promise<void>;
+	getMaxChunkSize?(): number | null;
+	getAbortError?(): string | null;
+	clearAbortError?(): void;
 	waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
 	waitForPrintComplete?(timeoutMs?: number): Promise<"complete" | "cancelled" | "timeout">;
 	delay(ms: number): Promise<void>;
-	queryAll?(): Promise<void>;
+	queryAll?(mode?: QueryMode): Promise<void>;
 	getPrinterInfo?(): PrinterInfo;
 	onDisconnect?: (() => void) | null;
 	onPrinterInfo?: ((field: string, value: unknown, all: PrinterInfo) => void) | null;
@@ -61,6 +71,10 @@ export interface PrinterDefinition {
 	rotated: boolean;
 	supportsContinuous: boolean;
 	supportsAutoWidth: boolean;
+	supportsLeadMargin: boolean;
+	supportsFeedControl: boolean;
+	alignRasterToHead: boolean;
+	queryMode?: QueryMode;
 	transports: TransportKind[];
 	tapeWidthsMm: number[] | null;
 	defaultTapeWidthMm: number | null;
@@ -69,25 +83,72 @@ export interface PrinterDefinition {
 	defaultPresetId: string;
 	tspl?: {
 		gapMm?: number;
-		offsetMm?: number;
-		sendEnd?: boolean;
+		bitmapMode?: "auto" | 0 | 1 | 3 | 4;
+		bitmapX?: number;
+		densityValues?: readonly number[];
+		printEndLine?: string;
+	};
+	labelifeEscPos?: {
+		headBytes: number;
+		useMiniLzo?: boolean;
+	};
+	tape?: {
+		cutPadMm?: number;
+		flip180?: boolean;
+		densityValues?: readonly number[];
+		perCopyFeedLines?: number;
+		endFeedLines?: number;
+		endFeedRepeats?: number;
+		cutBetweenCopies?: boolean;
+		useP12CalibrationStrip?: boolean;
+	};
+	dSeries?: {
+		headBytes: number;
+		continuousFeedLines: number;
+		continuousPadMm?: number;
+		feedOnceAtEnd?: boolean;
+		usbPageFooter?: boolean;
+	};
+	mSeries?: {
+		headBytes: number;
+		densityValues?: readonly number[];
+		useLeftOffset?: boolean;
+		useHardwareCopies?: boolean;
+		useMiniLzo?: boolean;
+		sendCompressionOffBeforeInit?: boolean;
+		continuousFeedLines?: number;
+		usbContinuousFeedLines?: number;
+		e600Footer?: boolean;
+	};
+	pocket?: {
+		feedCount: number;
+		useMiniLzo?: boolean;
+		sheetMediaType?: number;
+		sendPaperSize?: boolean;
+		sendRollSheetMode?: boolean;
+		sheetBottomPadMm?: number;
+		sheetHeightDots?: { a4: number; letter?: number };
+		rotateA5?: boolean;
 	};
 }
 
 export interface PrintJobOptions {
 	density: number; // 1..definition.densityLevels
+	copies?: number;
 	feedAfterPrint: boolean;
 	leadMarginMm: number;
 	trailMarginMm: number;
 	continuous: boolean;
 	labelWidthMm?: number;
 	labelHeightMm?: number;
+	labelShape?: "rect" | "round";
 	transportKind?: TransportKind;
 	onProgress?: (percent: number) => void;
 }
 
 export interface PrinterDriver {
 	definition: PrinterDefinition;
+	handlesCopies?: boolean;
 	print(transport: PrinterTransport, raster: RasterData, options: PrintJobOptions): Promise<void>;
 	printDensityTest?(
 		transport: PrinterTransport,
