@@ -83,4 +83,26 @@ describe("Valibot label schemas", () => {
 		const invalid = safeParseExportedDesign({ labelSize: {}, elements: "nope" });
 		expect(invalid.success).toBe(false);
 	});
+
+	it.each([
+		{ label: "base64 PNG", imageData: "data:image/png;base64,AAAA", valid: true },
+		{ label: "base64 JPEG", imageData: "data:image/jpeg;base64,/9j/4AAQ==", valid: true },
+		{ label: "base64 WebP", imageData: "data:image/webp;base64,UklGRg==", valid: true },
+		{ label: "base64 SVG", imageData: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", valid: true },
+		{ label: "HTTPS remote URL", imageData: "https://tracker.example/pixel.png", valid: false },
+		{ label: "HTTP remote URL", imageData: "http://tracker.example/pixel.png", valid: false },
+		{ label: "protocol-relative URL", imageData: "//tracker.example/pixel.png", valid: false },
+		{ label: "non-image data URI", imageData: "data:text/html;base64,AAAA", valid: false },
+		{ label: "non-base64 SVG data URI", imageData: "data:image/svg+xml,<svg></svg>", valid: false },
+		{ label: "empty base64 payload", imageData: "data:image/png;base64,", valid: false },
+		{ label: "blob URL", imageData: "blob:https://example.com/1234", valid: false },
+	])("validates imageData ($label -> $valid)", ({ imageData, valid }) => {
+		const res = safeParseExportedDesign({
+			labelSize: { mode: "custom", widthMm: 40, heightMm: 30, continuous: false, autoWidth: false },
+			elements: [
+				{ id: "1", type: "image", x: 0, y: 0, width: 80, height: 80, imageData, naturalWidth: 1, naturalHeight: 1 },
+			],
+		});
+		expect(res.success).toBe(valid);
+	});
 });

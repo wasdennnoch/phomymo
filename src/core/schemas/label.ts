@@ -70,10 +70,20 @@ const ShapeElementSchema = v.object({
 
 const DitherAlgorithmSchema = v.picklist(["threshold", "floyd-steinberg", "atkinson", "ordered"]);
 
+// Imported and persisted designs may only carry base64-encoded images so opening a shared
+// design file cannot contact third-party servers or violate strict CSP rules.
+const Base64ImageDataSchema = v.pipe(
+	v.string(),
+	v.regex(
+		/^data:image\/(?:png|jpe?g|webp|gif|bmp|avif|svg\+xml);base64,[a-z0-9+/]+={0,2}$/i,
+		"Only base64-encoded images are allowed",
+	),
+);
+
 const ImageElementSchema = v.object({
 	...BaseElementFields,
 	type: v.literal("image"),
-	imageData: v.string(),
+	imageData: Base64ImageDataSchema,
 	naturalWidth: v.pipe(v.number(), v.minValue(1)),
 	naturalHeight: v.pipe(v.number(), v.minValue(1)),
 	lockAspectRatio: v.optional(v.boolean(), true),
