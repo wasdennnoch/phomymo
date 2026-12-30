@@ -80,9 +80,11 @@ export async function sendChunked(
 	delayMs: number,
 	onProgress?: (percent: number) => void,
 ): Promise<void> {
+	const transportMax = transport.getMaxChunkSize?.() ?? null;
+	const effectiveChunkSize = transportMax !== null && transportMax > 0 ? Math.min(chunkSize, transportMax) : chunkSize;
 	const total = data.length;
-	for (let i = 0; i < total; i += chunkSize) {
-		const chunk = data.slice(i, Math.min(i + chunkSize, total));
+	for (let i = 0; i < total; i += effectiveChunkSize) {
+		const chunk = data.slice(i, Math.min(i + effectiveChunkSize, total));
 		await transport.send(chunk);
 		await transport.delay(delayMs);
 		if (onProgress && total > 0) {

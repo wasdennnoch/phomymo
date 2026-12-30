@@ -16,6 +16,7 @@ export interface PrinterInfo {
 	serial: string | null;
 	cover: "open" | "closed" | "unknown" | null;
 	overheat: boolean | null;
+	bitmapMode?: number | null;
 }
 
 export interface PrinterTransport {
@@ -25,6 +26,7 @@ export interface PrinterTransport {
 	isConnected(): boolean;
 	getDeviceName(): string;
 	send(data: Uint8Array): Promise<void>;
+	getMaxChunkSize?(): number | null;
 	waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
 	waitForPrintComplete?(timeoutMs?: number): Promise<"complete" | "cancelled" | "timeout">;
 	delay(ms: number): Promise<void>;

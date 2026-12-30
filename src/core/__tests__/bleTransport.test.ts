@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BleTransport, parseBinaryNotifications } from "../printers/bleTransport";
+import { BleTransport, parseBinaryNotifications, parseTsplNotificationLine } from "../printers/bleTransport";
+import { sendChunked } from "../printers/protocolUtils";
 
 interface FakeCharacteristic extends EventTarget {
 	value?: DataView;
@@ -216,5 +217,106 @@ describe("BleTransport notifications and queries", () => {
 			[0x1f, 0x11, 0x08],
 			[0x1f, 0x11, 0x07],
 		]);
+	});
+
+	it("connects cleanly and preserves 0xFF03 notifications when 0xFF01 is absent", async () => {
+		const { notifyChar } = installFakeBluetooth({ flowChar: null });
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+
+		await transport.connect();
+		expect(transport.isConnected()).toBe(true);
+		expect(transport.getMaxChunkSize()).toBeNull();
+
+		notifyChar.emit(new Uint8Array([0x1a, 0x05, 0x98]));
+		expect(transport.getPrinterInfo().cover).toBe("closed");
+	});
+
+	it("enforces dynamic max packet size from 0xFF01 in send() and sendChunked()", async () => {
+		const flowChar = createFakeCharacteristic({ write: false, writeWithoutResponse: false });
+		const { writeChar } = installFakeBluetooth({ flowChar });
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+
+		await transport.connect();
+		flowChar.emit(new Uint8Array([0x02, 20]));
+		expect(transport.getMaxChunkSize()).toBe(20);
+
+		await transport.send(new Uint8Array(50).fill(0xab));
+		const directLengths = writeChar.writeValueWithoutResponse.mock.calls.map(c => (c[0] as ArrayBuffer).byteLength);
+		expect(directLengths).toEqual([20, 20, 10]);
+
+		writeChar.writeValueWithoutResponse.mockClear();
+		await sendChunked(transport, new Uint8Array(45).fill(0xcd), 128, 0);
+		const chunkedLengths = writeChar.writeValueWithoutResponse.mock.calls.map(c => (c[0] as ArrayBuffer).byteLength);
+		expect(chunkedLengths).toEqual([20, 20, 5]);
+	});
+
+	it("gates BLE writes on 0xFF01 credit tokens and respects 0x1A 0x36 packets-per-token", async () => {
+		const flowChar = createFakeCharacteristic({ write: false, writeWithoutResponse: false });
+		const { writeChar, notifyChar } = installFakeBluetooth({ flowChar });
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+
+		await transport.connect();
+		// 1 token with packetsPerToken = 1 -> 5 packets allowed per token
+		notifyChar.emit(new Uint8Array([0x1a, 0x36, 0x01]));
+		flowChar.emit(new Uint8Array([0x01, 0x01]));
+
+		for (let i = 0; i < 5; i++) {
+			await transport.send(new Uint8Array([i]));
+		}
+		expect(writeChar.writeValueWithoutResponse).toHaveBeenCalledTimes(5);
+
+		// 6th packet blocks until another credit arrives
+		let sixthDone = false;
+		const sixthPromise = transport.send(new Uint8Array([5])).then(() => {
+			sixthDone = true;
+		});
+		await Promise.resolve();
+		expect(sixthDone).toBe(false);
+
+		flowChar.emit(new Uint8Array([0x01, 0x01]));
+		await sixthPromise;
+		expect(sixthDone).toBe(true);
+		expect(writeChar.writeValueWithoutResponse).toHaveBeenCalledTimes(6);
+	});
+
+	it("reassembles chunked TSPL SSS responses and strips leading flow-control prefixes", async () => {
+		const { notifyChar } = installFakeBluetooth({});
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+
+		await transport.connect();
+		const enc = new TextEncoder();
+		// Leading 0x01 0x02 credit prefix + partial SSS line
+		notifyChar.emit(new Uint8Array([0x01, 0x02, ...enc.encode("SSSGETBMAP")]));
+		notifyChar.emit(enc.encode("MODE:4\r\nSSSGETPAPER:NO\r\nSSSGETCAP:OPEN\r\n"));
+
+		expect(transport.getPrinterInfo()).toMatchObject({
+			bitmapMode: 4,
+			paper: "out",
+			cover: "open",
+		});
+	});
+});
+
+describe("parseTsplNotificationLine", () => {
+	it.each([
+		{ line: "SSSGETPAPER:YES", expected: { field: "paper", value: "ok" } },
+		{ line: "SSSGETPAPER:NO", expected: { field: "paper", value: "out" } },
+		{ line: "SSSGETCAP:OPEN", expected: { field: "cover", value: "open" } },
+		{ line: "SSSGETCAP:CLOSE", expected: { field: "cover", value: "closed" } },
+		{ line: "SSSGETTEMP:ALARM", expected: { field: "overheat", value: true } },
+		{ line: "SSSGETTEMP:OK", expected: { field: "overheat", value: false } },
+		{ line: "SSSGETSN:QR380A123456", expected: { field: "serial", value: "QR380A123456" } },
+		{ line: "SSSGETVERSION:2.3.4", expected: { field: "firmware", value: "2.3.4" } },
+		{ line: "SSSGETBMAPMODE:4", expected: { field: "bitmapMode", value: 4 } },
+		{ line: "SSSGETBMAPMODE 3", expected: { field: "bitmapMode", value: 3 } },
+		{ line: "SSSGETBMAPMODE:invalid", expected: null },
+		{ line: "AT+OK", expected: null },
+		{ line: "SSSUNKNOWN:1", expected: null },
+	])("parses $line", ({ line, expected }) => {
+		expect(parseTsplNotificationLine(line)).toEqual(expected);
 	});
 });
