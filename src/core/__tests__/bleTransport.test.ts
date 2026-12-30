@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BleTransport, parseBinaryNotifications, parseTsplNotificationLine } from "../printers/bleTransport";
+import { parseBinaryNotifications, parseTsplNotificationLine } from "../printers/bleNotifications";
+import { BleTransport } from "../printers/bleTransport";
 import { sendChunked } from "../printers/protocolUtils";
 
 interface FakeCharacteristic extends EventTarget {
