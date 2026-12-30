@@ -129,13 +129,15 @@ describe("React UI components (jsdom)", () => {
 		await user.click(autoDetectSwitch);
 		expect(usePrinterStore.getState().settings.autoDetectPrinter).toBe(false);
 
-		// Switch printer from P12 to M110 -> 1-3 density, 40x30 default label, no lead-margin input
+		// Switch printer from P12 to M110 -> 1-3 density, 40x30 default label, no lead-margin input, media sensor visible
+		expect(screen.queryByRole("combobox", { name: /media sensor/i })).not.toBeInTheDocument();
 		act(() => {
 			usePrinterStore.getState().selectPrinter("m110");
 		});
 
 		expect(screen.getByTestId("density-value")).toHaveTextContent("2 / 3");
 		expect(screen.queryByLabelText(/gap before print/i)).not.toBeInTheDocument();
+		expect(screen.getByRole("combobox", { name: /media sensor/i })).toBeInTheDocument();
 		expect(useDesignStore.getState().labelSize.autoWidth).toBe(false);
 		expect(useDesignStore.getState().labelSize.presetId).toBe("40x30");
 

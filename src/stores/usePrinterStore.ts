@@ -52,6 +52,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
 	leadMarginMm: 0,
 	trailMarginMm: 0,
 	autoDetectPrinter: true,
+	mediaTracking: "auto",
 };
 
 interface ConnectOptions {
@@ -118,11 +119,17 @@ export const usePrinterStore = create<PrinterState>()(
 						? nextDef.defaultDensity
 						: Math.min(nextDef.densityLevels, Math.max(1, settings.density));
 
+				const nextMediaTracking =
+					settings.mediaTracking !== "auto" && !nextDef.supportedMediaTypes?.includes(settings.mediaTracking)
+						? "auto"
+						: settings.mediaTracking;
+
 				set({
 					settings: {
 						...settings,
 						printerId: nextDef.id,
 						density: nextDensity,
+						mediaTracking: nextMediaTracking,
 					},
 				});
 
@@ -248,6 +255,7 @@ export const usePrinterStore = create<PrinterState>()(
 						leadMarginMm: settings.leadMarginMm,
 						trailMarginMm: settings.trailMarginMm,
 						continuous: labelSize.continuous,
+						mediaTracking: settings.mediaTracking,
 						labelWidthMm: labelSize.widthMm,
 						labelHeightMm: labelSize.heightMm,
 						labelShape: labelSize.shape,

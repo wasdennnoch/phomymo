@@ -372,6 +372,29 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(m110.sent.some(p => p[0] === 0x1b && p[1] === 0x4e)).toBe(false);
 		expect(m110.sent.some(p => p[0] === 0x1f && p[1] === 0xf0)).toBe(false);
 
+		// M110 explicit black-mark (0x26) and transparent (0x4E) media tracking overrides
+		const m110BlackMark = createMockTransport("ble");
+		await getPrinterDriver("m110").print(m110BlackMark.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			mediaTracking: "black-mark",
+		});
+		expect(Array.from(m110BlackMark.sent[1])).toEqual([0x1f, 0x11, 0x26]);
+
+		const m110Transparent = createMockTransport("ble");
+		await getPrinterDriver("m110").print(m110Transparent.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			mediaTracking: "transparent",
+		});
+		expect(Array.from(m110Transparent.sent[1])).toEqual([0x1f, 0x11, 0x4e]);
+
 		// M120: 1F 11 24 <48 - wB> when gap > 2, 1B 40, 1F 11 21 <copies>, GS v 0
 		const m120 = createMockTransport("ble");
 		await getPrinterDriver("m120").print(m120.transport, sampleRaster, {
@@ -734,6 +757,35 @@ describe("multi-printer catalog, detection, and protocols", () => {
 			labelShape: "round",
 		});
 		expect(pm241Round.sent.map(p => new TextDecoder().decode(p))).toContain("GAP 3.00 mm,1.31 mm\r\n");
+
+		// TSPL black-mark emits BLINE and continuous emits GAP 0.00 mm,0.00 mm
+		const pm241Bline = createMockTransport("usb");
+		await getPrinterDriver("pm241").print(pm241Bline.transport, sampleRaster, {
+			density: 6,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			mediaTracking: "black-mark",
+			labelWidthMm: 102,
+			labelHeightMm: 152,
+		});
+		expect(pm241Bline.sent.map(p => new TextDecoder().decode(p))).toContain("BLINE 3.00 mm,0.00 mm\r\n");
+
+		const pm241Cont = createMockTransport("usb");
+		await getPrinterDriver("pm241").print(pm241Cont.transport, sampleRaster, {
+			density: 6,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			mediaTracking: "continuous",
+			labelWidthMm: 102,
+			labelHeightMm: 152,
+		});
+		expect(pm241Cont.sent.map(p => new TextDecoder().decode(p))).toContain("GAP 0.00 mm,0.00 mm\r\n");
 
 		// QF368B over USB: prepends 1F 1B 1F FC preamble before TSPL commands
 		const qf368bUsb = createMockTransport("usb", "QF368B");

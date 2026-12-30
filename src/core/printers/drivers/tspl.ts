@@ -18,6 +18,8 @@ const TSPL_CMD = {
 	OFFSET: (mm: number) => encoder.encode(`OFFSET ${mm} mm\r\n`),
 	SIZE: (widthMm: number, heightMm: number) => encoder.encode(`SIZE ${widthMm} mm,${heightMm} mm\r\n`),
 	GAP: (gapMm: number, offsetMm = 0) => encoder.encode(`GAP ${gapMm.toFixed(2)} mm,${offsetMm.toFixed(2)} mm\r\n`),
+	BLINE: (markMm: number, offsetMm = 0) =>
+		encoder.encode(`BLINE ${markMm.toFixed(2)} mm,${offsetMm.toFixed(2)} mm\r\n`),
 	DIRECTION: (dir: number, mirror = 0) => encoder.encode(`DIRECTION ${dir},${mirror}\r\n`),
 	CLS: () => encoder.encode("CLS\r\n"),
 	BITMAP_HEADER: (
@@ -78,14 +80,16 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 			const tsplDensity = densityValues
 				? mapDensityFromTable(options.density, densityValues)
 				: mapLinearDensity(options.density, definition.densityLevels, 15);
-			const gapMm = options.continuous ? 0 : (definition.tspl?.gapMm ?? 3);
-			const gapOffsetMm = resolveRoundGapOffsetMm(
-				definition,
-				widthMm,
-				heightMm,
-				options.continuous,
-				options.labelShape,
-			);
+			const defaultGapMm = definition.tspl?.gapMm ?? 3;
+			const isBlackMark = options.mediaTracking === "black-mark";
+			const isContinuous =
+				options.mediaTracking === "continuous" ||
+				(options.mediaTracking !== "gap" && !isBlackMark && options.continuous);
+			const gapMm = isContinuous ? 0 : defaultGapMm;
+			const gapOffsetMm =
+				isContinuous || isBlackMark
+					? 0
+					: resolveRoundGapOffsetMm(definition, widthMm, heightMm, false, options.labelShape);
 			const isUsb = (options.transportKind ?? transport.kind) === "usb";
 			const bitmapMode = resolveTsplBitmapMode(definition, transport, isUsb);
 
@@ -117,7 +121,7 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 			await transport.delay(20);
 			await transport.send(TSPL_CMD.SIZE(widthMm, heightMm));
 			await transport.delay(20);
-			await transport.send(TSPL_CMD.GAP(gapMm, gapOffsetMm));
+			await transport.send(isBlackMark ? TSPL_CMD.BLINE(defaultGapMm, 0) : TSPL_CMD.GAP(gapMm, gapOffsetMm));
 			await transport.delay(20);
 			await transport.send(TSPL_CMD.DIRECTION(0, 0));
 			await transport.delay(20);

@@ -1,3 +1,4 @@
+import type { MediaTrackingMode } from "@/core/schemas/label";
 import { alignRasterToWidth } from "@/core/rendering/dither";
 import { encodeEscPosMiniLzo } from "../minilzo";
 import {
@@ -6,6 +7,7 @@ import {
 	MEDIA_TYPE_GAP,
 	PHOMEMO_CMD,
 	mapDensityFromTable,
+	resolveEscPosMediaByte,
 	sendChunked,
 } from "../protocolUtils";
 import type { PrinterDefinition, PrinterDriver, PrinterTransport, RasterData } from "../types";
@@ -44,10 +46,12 @@ async function sendMSeriesSetup(
 	density: number,
 	densityValues: readonly number[],
 	continuous: boolean,
+	mediaTracking?: MediaTrackingMode,
 ): Promise<void> {
 	await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(density, densityValues)));
 	await transport.delay(30);
-	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP));
+	const defaultMedia = continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP;
+	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(resolveEscPosMediaByte(mediaTracking, defaultMedia)));
 	await transport.delay(30);
 }
 
@@ -164,7 +168,7 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 			const isUsb = (options.transportKind ?? transport.kind) === "usb";
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
 
-			await sendMSeriesSetup(transport, options.density, densityValues, options.continuous);
+			await sendMSeriesSetup(transport, options.density, densityValues, options.continuous, options.mediaTracking);
 			await sendMSeriesPage(transport, raster, {
 				copies,
 				headBytes,

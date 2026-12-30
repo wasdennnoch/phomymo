@@ -1,3 +1,4 @@
+import type { MediaTrackingMode } from "@/core/schemas/label";
 import type { PrinterTransport, RasterData } from "./types";
 
 export const ESCPOS_CMD = {
@@ -42,6 +43,23 @@ export const PHOMEMO_CMD = {
 
 export const MEDIA_TYPE_GAP = 0x0a;
 export const MEDIA_TYPE_CONTINUOUS = 0x0b;
+const MEDIA_TYPE_BLACK_MARK = 0x26;
+const MEDIA_TYPE_TRANSPARENT = 0x4e;
+
+export function resolveEscPosMediaByte(mediaTracking: MediaTrackingMode | undefined, defaultByte: number): number {
+	switch (mediaTracking) {
+		case "gap":
+			return MEDIA_TYPE_GAP;
+		case "continuous":
+			return MEDIA_TYPE_CONTINUOUS;
+		case "black-mark":
+			return MEDIA_TYPE_BLACK_MARK;
+		case "transparent":
+			return MEDIA_TYPE_TRANSPARENT;
+		default:
+			return defaultByte;
+	}
+}
 
 export function mapDensityFromTable<T>(density: number, table: readonly T[]): T {
 	const idx = Math.min(table.length - 1, Math.max(0, Math.round(density) - 1));

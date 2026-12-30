@@ -117,6 +117,8 @@ export const LabelSizeSchema = v.object({
 	autoWidth: v.boolean(),
 });
 
+const MediaTrackingSchema = v.picklist(["auto", "gap", "black-mark", "continuous", "transparent"]);
+
 export const PrintSettingsSchema = v.object({
 	printerId: v.string(),
 	density: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(15)),
@@ -125,6 +127,7 @@ export const PrintSettingsSchema = v.object({
 	leadMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
 	trailMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
 	autoDetectPrinter: v.optional(v.boolean(), true),
+	mediaTracking: v.optional(MediaTrackingSchema, "auto"),
 });
 
 const SavedDesignSchema = v.object({
@@ -153,6 +156,7 @@ export type DitherFill = v.InferOutput<typeof DitherFillSchema>;
 export type DitherAlgorithm = v.InferOutput<typeof DitherAlgorithmSchema>;
 export type BarcodeFormat = v.InferOutput<typeof BarcodeFormatSchema>;
 export type LabelSize = v.InferOutput<typeof LabelSizeSchema>;
+export type MediaTrackingMode = v.InferOutput<typeof MediaTrackingSchema>;
 export type PrintSettings = v.InferOutput<typeof PrintSettingsSchema>;
 export type SavedDesign = v.InferOutput<typeof SavedDesignSchema>;
 export type ExportedDesign = v.InferOutput<typeof ExportedDesignSchema>;

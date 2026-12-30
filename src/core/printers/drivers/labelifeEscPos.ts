@@ -5,6 +5,7 @@ import {
 	MEDIA_TYPE_GAP,
 	PHOMEMO_CMD,
 	mapLinearDensity,
+	resolveEscPosMediaByte,
 	sendChunked,
 } from "../protocolUtils";
 import type { PrinterDefinition, PrinterDriver } from "../types";
@@ -25,7 +26,8 @@ export function createLabelifeEscPosDriver(definition: PrinterDefinition): Print
 
 			await transport.send(PHOMEMO_CMD.DENSITY(density));
 			await transport.delay(20);
-			await transport.send(PHOMEMO_CMD.MEDIA_TYPE(options.continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP));
+			const defaultMedia = options.continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP;
+			await transport.send(PHOMEMO_CMD.MEDIA_TYPE(resolveEscPosMediaByte(options.mediaTracking, defaultMedia)));
 			await transport.delay(20);
 
 			if (copies > 1) {

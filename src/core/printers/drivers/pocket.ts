@@ -1,3 +1,4 @@
+import type { MediaTrackingMode } from "@/core/schemas/label";
 import { encodeEscPosMiniLzo } from "../minilzo";
 import {
 	ESCPOS_CMD,
@@ -5,6 +6,7 @@ import {
 	PHOMEMO_CMD,
 	mapDensityFromTable,
 	padRasterRows,
+	resolveEscPosMediaByte,
 	rotateRaster90CCW,
 	sendChunked,
 } from "../protocolUtils";
@@ -50,6 +52,7 @@ function resolveTargetSheetDots(
 interface PocketPageConfig {
 	density: number;
 	continuous: boolean;
+	mediaTracking?: MediaTrackingMode;
 	sheetMediaType: number;
 	useMiniLzo: boolean;
 	sendPaperSize: boolean;
@@ -68,7 +71,8 @@ async function sendPocketPage(
 	config: PocketPageConfig,
 ): Promise<void> {
 	const [densityByte, heatByte] = mapDensityFromTable(config.density, POCKET_DENSITY_HEAT_PAIRS);
-	const mediaType = config.continuous ? MEDIA_TYPE_CONTINUOUS : config.sheetMediaType;
+	const defaultMedia = config.continuous ? MEDIA_TYPE_CONTINUOUS : config.sheetMediaType;
+	const mediaType = resolveEscPosMediaByte(config.mediaTracking, defaultMedia);
 
 	await transport.send(ESCPOS_CMD.INIT);
 	await transport.delay(20);
@@ -143,6 +147,7 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 				await sendPocketPage(transport, printRaster, {
 					density: options.density,
 					continuous: options.continuous,
+					mediaTracking: options.mediaTracking,
 					sheetMediaType,
 					useMiniLzo,
 					sendPaperSize,

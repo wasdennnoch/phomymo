@@ -1,3 +1,4 @@
+import type { MediaTrackingMode } from "@/core/schemas/label";
 import {
 	ESCPOS_CMD,
 	MEDIA_TYPE_CONTINUOUS,
@@ -6,6 +7,7 @@ import {
 	clampRasterWidth,
 	mapDensityFromTable,
 	padRasterRows,
+	resolveEscPosMediaByte,
 	rotateRaster90CW,
 	sendChunked,
 } from "../protocolUtils";
@@ -16,10 +18,16 @@ const DEFAULT_D_SERIES_HEAD_BYTES = 12;
 const DEFAULT_D_SERIES_FEED_LINES = 0x17;
 const USB_PAGE_FOOTER = new Uint8Array([0x1f, 0xf0, 0x05, 0x00]);
 
-async function sendDSeriesSetup(transport: PrinterTransport, density: number, continuous: boolean): Promise<void> {
+async function sendDSeriesSetup(
+	transport: PrinterTransport,
+	density: number,
+	continuous: boolean,
+	mediaTracking?: MediaTrackingMode,
+): Promise<void> {
 	await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(density, D_SERIES_DENSITY_VALUES)));
 	await transport.delay(30);
-	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP));
+	const defaultMedia = continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP;
+	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(resolveEscPosMediaByte(mediaTracking, defaultMedia)));
 	await transport.delay(30);
 }
 
@@ -42,7 +50,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
 			const rotated = clampRasterWidth(rotateRaster90CW(raster), headBytes);
 
-			await sendDSeriesSetup(transport, options.density, options.continuous);
+			await sendDSeriesSetup(transport, options.density, options.continuous, options.mediaTracking);
 
 			if (options.continuous) {
 				const leadRows = Math.round(options.leadMarginMm * dotsPerMm);

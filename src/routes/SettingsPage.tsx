@@ -1,6 +1,7 @@
 import { Bluetooth, FlaskConical, Printer, Scale, SlidersHorizontal, Usb } from "lucide-react";
 import { toast } from "sonner";
 import type { NewElementPlacement } from "@/core/geometry/snapping";
+import type { MediaTrackingMode } from "@/core/schemas/label";
 import { getPrinterDriver } from "@/core/printers/registry";
 import { usePrinterControls } from "@/hooks/usePrinterControls";
 import { useDesignStore } from "@/stores/useDesignStore";
@@ -12,6 +13,13 @@ import { AppSlider } from "@/components/ui/slider";
 import { AppSwitch } from "@/components/ui/switch";
 
 const MARGIN_PRESETS_MM = [0, 2, 4, 6, 10] as const;
+
+const MEDIA_TRACKING_LABELS: Record<Exclude<MediaTrackingMode, "auto">, string> = {
+	gap: "Gap / Die-Cut",
+	"black-mark": "Black Mark",
+	continuous: "Continuous Roll",
+	transparent: "Transparent",
+};
 
 const PLACEMENT_OPTIONS: { value: NewElementPlacement; label: string }[] = [
 	{ value: "auto", label: "Auto (right on tape, below on tall labels)" },
@@ -264,15 +272,36 @@ export function SettingsPage() {
 							</>
 						)}
 
-						<div className="max-w-36 space-y-1">
-							<Label htmlFor="settings-copies">Copies</Label>
-							<NumericInput
-								id="settings-copies"
-								min={1}
-								max={99}
-								value={settings.copies}
-								onValueChange={val => updateSettings({ copies: val })}
-							/>
+						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+							<div className="max-w-36 space-y-1">
+								<Label htmlFor="settings-copies">Copies</Label>
+								<NumericInput
+									id="settings-copies"
+									min={1}
+									max={99}
+									value={settings.copies}
+									onValueChange={val => updateSettings({ copies: val })}
+								/>
+							</div>
+
+							{activeDef.supportedMediaTypes && activeDef.supportedMediaTypes.length > 0 && (
+								<div className="space-y-1">
+									<Label htmlFor="settings-media-tracking">Media Sensor</Label>
+									<AppSelect
+										id="settings-media-tracking"
+										ariaLabel="Media sensor"
+										value={settings.mediaTracking}
+										options={[
+											{ value: "auto", label: "Auto (from label)" },
+											...activeDef.supportedMediaTypes.map(mode => ({
+												value: mode,
+												label: MEDIA_TRACKING_LABELS[mode],
+											})),
+										]}
+										onValueChange={val => updateSettings({ mediaTracking: val as MediaTrackingMode })}
+									/>
+								</div>
+							)}
 						</div>
 					</div>
 				</section>

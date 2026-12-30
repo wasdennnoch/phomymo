@@ -1,3 +1,5 @@
+import type { MediaTrackingMode } from "@/core/schemas/label";
+
 type PrinterProtocol = "p12" | "d-series" | "m110" | "m02" | "tspl" | "labelife-escpos" | "m660";
 
 export type PrinterAlignment = "left" | "center" | "right";
@@ -75,6 +77,7 @@ export interface PrinterDefinition {
 	supportsFeedControl: boolean;
 	alignRasterToHead: boolean;
 	queryMode?: QueryMode;
+	supportedMediaTypes?: readonly Exclude<MediaTrackingMode, "auto">[];
 	transports: TransportKind[];
 	tapeWidthsMm: number[] | null;
 	defaultTapeWidthMm: number | null;
@@ -139,6 +142,7 @@ export interface PrintJobOptions {
 	leadMarginMm: number;
 	trailMarginMm: number;
 	continuous: boolean;
+	mediaTracking?: MediaTrackingMode;
 	labelWidthMm?: number;
 	labelHeightMm?: number;
 	labelShape?: "rect" | "round";
