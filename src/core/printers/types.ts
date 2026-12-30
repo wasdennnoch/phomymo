@@ -97,9 +97,13 @@ export interface PrinterDefinition {
 	};
 	mSeries?: {
 		headBytes: number;
+		densityValues?: readonly number[];
 		useLeftOffset?: boolean;
 		useHardwareCopies?: boolean;
 		useMiniLzo?: boolean;
+		sendCompressionOffBeforeInit?: boolean;
+		continuousFeedLines?: number;
+		e600Footer?: boolean;
 	};
 	pocket?: {
 		feedCount: number;

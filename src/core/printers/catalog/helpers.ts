@@ -18,6 +18,14 @@ const DENSITY_4: DensityPreset = {
 	densityLabels: ["Light", "Normal", "Dark", "Extra Dark"],
 };
 
+export const DENSITY_5: DensityPreset = {
+	densityLevels: 5,
+	defaultDensity: 3,
+	densityLabels: ["Lightest", "Light", "Normal", "Dark", "Darkest"],
+};
+
+export const DENSITY_VALUES_1_TO_5 = [1, 2, 3, 4, 5] as const;
+
 const DENSITY_8: DensityPreset = {
 	densityLevels: 8,
 	defaultDensity: 6,

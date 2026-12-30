@@ -31,7 +31,7 @@ const sampleRaster: RasterData = {
 describe("multi-printer catalog, detection, and protocols", () => {
 	it("registers all built-in printer profiles with matching density labels and hardware-accurate presets", () => {
 		const defs = listPrinterDefinitions();
-		expect(defs.length).toBe(32);
+		expect(defs.length).toBe(42);
 
 		for (const def of defs) {
 			expect(def.densityLabels).toHaveLength(def.densityLevels);
@@ -122,15 +122,25 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("Mr.in-1234")?.definition.id).toBe("m02");
 		expect(detectPrinterByDeviceName("M04S-7777")?.definition.id).toBe("m04s");
 		expect(detectPrinterByDeviceName("M110S-8888")?.definition.id).toBe("m110s");
+		expect(detectPrinterByDeviceName("M110SA-8889")?.definition.id).toBe("m110sa");
+		expect(detectPrinterByDeviceName("M110C-8890")?.definition.id).toBe("m110c");
 		expect(detectPrinterByDeviceName("M110-9999")?.definition.id).toBe("m110");
 		expect(detectPrinterByDeviceName("M002A123456")?.definition.id).toBe("m110");
 		expect(detectPrinterByDeviceName("M120-9998")?.definition.id).toBe("m120");
+		expect(detectPrinterByDeviceName("M150-9997")?.definition.id).toBe("m100");
 		expect(detectPrinterByDeviceName("M200-0000")?.definition.id).toBe("m200");
+		expect(detectPrinterByDeviceName("M220C-0004")?.definition.id).toBe("m200c");
 		expect(detectPrinterByDeviceName("M220-0001")?.definition.id).toBe("m220");
 		expect(detectPrinterByDeviceName("M250-0003")?.definition.id).toBe("m221");
 		expect(detectPrinterByDeviceName("Q554A123456")?.definition.id).toBe("m221");
 		expect(detectPrinterByDeviceName("Q555A123456")?.definition.id).toBe("m221");
 		expect(detectPrinterByDeviceName("M260-0002")?.definition.id).toBe("m221");
+		expect(detectPrinterByDeviceName("M330-0005")?.definition.id).toBe("m330");
+		expect(detectPrinterByDeviceName("M420-0006")?.definition.id).toBe("m420");
+		expect(detectPrinterByDeviceName("E50PRO-0007")?.definition.id).toBe("e50-pro");
+		expect(detectPrinterByDeviceName("E50-0008")?.definition.id).toBe("e50");
+		expect(detectPrinterByDeviceName("E600S-0009")?.definition.id).toBe("e600s");
+		expect(detectPrinterByDeviceName("E9000-0010")?.definition.id).toBe("e9000");
 		expect(detectPrinterByDeviceName("PM-241-BT")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("QR380A-241-1234")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("PM-241Z-BT")?.definition.id).toBe("pm241");
@@ -322,6 +332,33 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(Array.from(m221.sent[5])).toEqual(Array.from(ESCPOS_CMD.RASTER_HEADER(4, 8)));
 		expect(Array.from(m221.sent[6])).toEqual(Array.from(encodeEscPosMiniLzo(sampleRaster.data)));
 		expect(Array.from(m221.sent.at(-1)!)).toEqual([0x1f, 0x11, 0x35, 0]);
+
+		// M420: sends 1F 11 35 00 before ESC @ and appends 1B 64 06 in continuous mode
+		const m420 = createMockTransport("ble");
+		await getPrinterDriver("m420").print(m420.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		expect(Array.from(m420.sent[2])).toEqual([0x1f, 0x11, 0x35, 0]);
+		expect(Array.from(m420.sent[3])).toEqual(Array.from(ESCPOS_CMD.INIT));
+		expect(Array.from(m420.sent.at(-1)!)).toEqual([0x1b, 0x64, 0x06]);
+
+		// E600S: per-copy MiniLZO + 00 00 00 1F F0 05 00 page footer + 00 00 00 1F F0 03 00 job footer
+		const e600 = createMockTransport("ble");
+		await getPrinterDriver("e600s").print(e600.transport, sampleRaster, {
+			density: 10,
+			copies: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(Array.from(e600.sent[0])).toEqual([0x1f, 0x11, 0x02, 10]);
+		expect(e600.sent.filter(p => p.length === 7 && p[5] === 0x05)).toHaveLength(2);
+		expect(Array.from(e600.sent.at(-1)!)).toEqual([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x03, 0x00]);
 	});
 
 	it("sends Phomemo 4.3.3 pocket protocols for M02, T02, M02S/Pro, M03, and MiniLZO M04S", async () => {

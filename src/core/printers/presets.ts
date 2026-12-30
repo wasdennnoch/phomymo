@@ -328,6 +328,8 @@ const M_SERIES_RECT_SIZES: [number, number][] = [
 	[20, 30],
 	[20, 10],
 	[75, 50],
+	[100, 50],
+	[100, 100],
 ];
 
 const M_SERIES_ROUND_DIAMETERS = [20, 30, 40, 50] as const;

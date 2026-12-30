@@ -12,6 +12,8 @@ import type { PrinterDefinition, PrinterDriver, PrinterTransport, RasterData } f
 
 const M110_DENSITY_VALUES = [2, 6, 13] as const;
 const DEFAULT_M110_HEAD_BYTES = 48;
+const E600_PAGE_FOOTER = new Uint8Array([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x05, 0x00]);
+const E600_JOB_FOOTER = new Uint8Array([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x03, 0x00]);
 
 interface MSeriesPageConfig {
 	copies: number;
@@ -19,15 +21,43 @@ interface MSeriesPageConfig {
 	useLeftOffset: boolean;
 	useHardwareCopies: boolean;
 	useMiniLzo: boolean;
+	sendCompressionOffBeforeInit: boolean;
+	continuousFeedLines?: number;
+	e600Footer: boolean;
+	continuous: boolean;
 	isUsb: boolean;
 	onProgress?: (percent: number) => void;
 }
 
-async function sendMSeriesSetup(transport: PrinterTransport, density: number, continuous: boolean): Promise<void> {
-	await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(density, M110_DENSITY_VALUES)));
+async function sendMSeriesSetup(
+	transport: PrinterTransport,
+	density: number,
+	densityValues: readonly number[],
+	continuous: boolean,
+): Promise<void> {
+	await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(density, densityValues)));
 	await transport.delay(30);
 	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP));
 	await transport.delay(30);
+}
+
+async function sendE600Job(transport: PrinterTransport, raster: RasterData, config: MSeriesPageConfig): Promise<void> {
+	const payload = encodeEscPosMiniLzo(raster.data);
+	const chunkSize = config.isUsb ? 512 : 128;
+	const chunkDelay = config.isUsb ? 10 : 20;
+
+	await transport.send(ESCPOS_CMD.INIT);
+	for (let copy = 0; copy < config.copies; copy++) {
+		await transport.send(PHOMEMO_CMD.COMPRESSION(true));
+		await transport.delay(20);
+		await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
+		await sendChunked(transport, payload, chunkSize, chunkDelay, pct => {
+			config.onProgress?.(Math.round(((copy + pct / 100) / config.copies) * 100));
+		});
+		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
+		await transport.send(E600_PAGE_FOOTER);
+	}
+	await transport.send(E600_JOB_FOOTER);
 }
 
 async function sendMSeriesPage(
@@ -35,6 +65,11 @@ async function sendMSeriesPage(
 	raster: RasterData,
 	config: MSeriesPageConfig,
 ): Promise<void> {
+	if (config.e600Footer) {
+		await sendE600Job(transport, raster, config);
+		return;
+	}
+
 	let printRaster = raster;
 	if (config.useLeftOffset) {
 		const gapBytes = config.headBytes - raster.widthBytes;
@@ -48,6 +83,11 @@ async function sendMSeriesPage(
 			await transport.send(PHOMEMO_CMD.LEFT_OFFSET(0));
 			await transport.delay(20);
 		}
+	}
+
+	if (config.sendCompressionOffBeforeInit) {
+		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
+		await transport.delay(20);
 	}
 
 	await transport.send(ESCPOS_CMD.INIT);
@@ -66,42 +106,53 @@ async function sendMSeriesPage(
 	if (config.useMiniLzo) {
 		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
 	}
+	if (config.continuous && config.continuousFeedLines !== undefined) {
+		await transport.send(PHOMEMO_CMD.FEED_LINES(config.continuousFeedLines));
+	}
 }
 
-/** Print Master QuinPrinter M-series (M110, M110S, M120, M200, M220, M221/M250/M260). */
+/** Print Master QuinPrinter commercial M-series & industrial E-series drivers. */
 export function createMSeriesDriver(definition: PrinterDefinition): PrinterDriver {
-	const headBytes = definition.mSeries?.headBytes ?? definition.widthBytes ?? DEFAULT_M110_HEAD_BYTES;
-	const useLeftOffset = definition.mSeries?.useLeftOffset ?? false;
-	const useHardwareCopies = definition.mSeries?.useHardwareCopies ?? false;
-	const useMiniLzo = definition.mSeries?.useMiniLzo ?? false;
+	const cfg = definition.mSeries;
+	const headBytes = cfg?.headBytes ?? definition.widthBytes ?? DEFAULT_M110_HEAD_BYTES;
+	const densityValues = cfg?.densityValues ?? M110_DENSITY_VALUES;
+	const useLeftOffset = cfg?.useLeftOffset ?? false;
+	const useHardwareCopies = cfg?.useHardwareCopies ?? false;
+	const useMiniLzo = cfg?.useMiniLzo ?? false;
+	const sendCompressionOffBeforeInit = cfg?.sendCompressionOffBeforeInit ?? false;
+	const continuousFeedLines = cfg?.continuousFeedLines;
+	const e600Footer = cfg?.e600Footer ?? false;
+	const handlesCopies = useHardwareCopies || e600Footer;
 
 	return {
 		definition,
-		handlesCopies: useHardwareCopies,
+		handlesCopies,
 		async print(transport, raster, options) {
 			const isUsb = (options.transportKind ?? transport.kind) === "usb";
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
 
-			await sendMSeriesSetup(transport, options.density, options.continuous);
+			await sendMSeriesSetup(transport, options.density, densityValues, options.continuous);
 			await sendMSeriesPage(transport, raster, {
 				copies,
 				headBytes,
 				useLeftOffset,
 				useHardwareCopies,
 				useMiniLzo,
+				sendCompressionOffBeforeInit,
+				continuousFeedLines,
+				e600Footer,
+				continuous: options.continuous,
 				isUsb,
 				onProgress: options.onProgress,
 			});
 
-			// Wait for page completion before returning so multi-copy/repeated jobs don't
-			// desynchronize the raster parser on M110-family firmware.
 			const printTimeMs = Math.max(2500, Math.ceil((raster.heightLines / 150) * 1000) + 1500);
 			if (transport.waitForPrintComplete) {
 				await transport.waitForPrintComplete(printTimeMs);
-			} else if (!useHardwareCopies) {
+			} else if (!handlesCopies) {
 				await transport.delay(printTimeMs);
 			}
-			if (!useHardwareCopies) {
+			if (!handlesCopies) {
 				await transport.delay(500);
 			}
 		},
@@ -111,13 +162,15 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 			const gapHeight = 8;
 			const barData = new Uint8Array(headBytes * stripHeight).fill(0xff);
 			const gapData = new Uint8Array(headBytes * gapHeight);
-			const totalLevels = M110_DENSITY_VALUES.length;
+			const uiLevels =
+				densityValues.length <= 4
+					? densityValues.map((_, idx) => idx + 1)
+					: [1, Math.ceil(densityValues.length / 2), densityValues.length];
 
-			for (let idx = 0; idx < totalLevels; idx++) {
-				const uiLevel = idx + 1;
-				onProgress?.(Math.round((idx / totalLevels) * 100));
-				await sendMSeriesSetup(transport, uiLevel, true);
-				const isLast = idx === totalLevels - 1;
+			for (let idx = 0; idx < uiLevels.length; idx++) {
+				onProgress?.(Math.round((idx / uiLevels.length) * 100));
+				await sendMSeriesSetup(transport, uiLevels[idx], densityValues, true);
+				const isLast = idx === uiLevels.length - 1;
 				const data = isLast ? barData : new Uint8Array([...barData, ...gapData]);
 				const heightLines = isLast ? stripHeight : stripHeight + gapHeight;
 				await sendMSeriesPage(
@@ -129,6 +182,10 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 						useLeftOffset,
 						useHardwareCopies,
 						useMiniLzo,
+						sendCompressionOffBeforeInit,
+						continuousFeedLines: isLast ? continuousFeedLines : undefined,
+						e600Footer,
+						continuous: true,
 						isUsb,
 					},
 				);
