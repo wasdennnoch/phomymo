@@ -10,12 +10,15 @@ type TsplBitmapMode = 0 | 1 | 3 | 4;
 const TSPL_ROUND_SENSOR_OFFSET_MM = 8;
 const QF368B_USB_PREAMBLE = new Uint8Array([0x1f, 0x1b, 0x1f, 0xfc]);
 
+export const TSPL_CALIBRATE_CMD = encoder.encode("INITIALPRINTER\r\n");
+export const TSPL_SELFTEST_CMD = encoder.encode("SELFTEST\r\n");
+
 const TSPL_CMD = {
 	CRLF: encoder.encode("\r\n"),
 	DENSITY: (level: number) => encoder.encode(`DENSITY ${level}\r\n`),
 	SPEED: (speed: number) => encoder.encode(`SPEED ${speed}\r\n`),
 	REFERENCE: (x = 0, y = 0) => encoder.encode(`REFERENCE ${x},${y}\r\n`),
-	OFFSET: (mm: number) => encoder.encode(`OFFSET ${mm} mm\r\n`),
+	OFFSET: (mm: number) => encoder.encode(`OFFSET ${Number(mm.toFixed(2))} mm\r\n`),
 	SIZE: (widthMm: number, heightMm: number) => encoder.encode(`SIZE ${widthMm} mm,${heightMm} mm\r\n`),
 	GAP: (gapMm: number, offsetMm = 0) => encoder.encode(`GAP ${gapMm.toFixed(2)} mm,${offsetMm.toFixed(2)} mm\r\n`),
 	BLINE: (markMm: number, offsetMm = 0) =>
@@ -111,13 +114,19 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 				await transport.delay(20);
 			}
 
+			const speed = options.printSpeed && options.printSpeed > 0 ? Math.round(options.printSpeed) : 4;
+			const dotsPerMm = definition.dpi / 25.4;
+			const refX = Math.round((options.offsetXMm ?? 0) * dotsPerMm);
+			const refY = Math.round((options.offsetYMm ?? 0) * dotsPerMm);
+			const feedOffsetMm = options.feedOffsetMm ?? 0;
+
 			await transport.send(TSPL_CMD.CRLF);
 			await transport.send(TSPL_CMD.DENSITY(tsplDensity));
 			await transport.delay(20);
-			await transport.send(TSPL_CMD.SPEED(4));
+			await transport.send(TSPL_CMD.SPEED(speed));
 			await transport.delay(20);
-			await transport.send(TSPL_CMD.REFERENCE(0, 0));
-			await transport.send(TSPL_CMD.OFFSET(0));
+			await transport.send(TSPL_CMD.REFERENCE(refX, refY));
+			await transport.send(TSPL_CMD.OFFSET(feedOffsetMm));
 			await transport.delay(20);
 			await transport.send(TSPL_CMD.SIZE(widthMm, heightMm));
 			await transport.delay(20);

@@ -235,4 +235,21 @@ describe("React UI components (jsdom)", () => {
 		expect(screen.getByText(/ribbon error detected/i)).toBeInTheDocument();
 		expect(screen.getByText(/unplug the charger before printing/i)).toBeInTheDocument();
 	});
+
+	it("shows print speed and calibration controls only on supported printers", () => {
+		usePrinterStore.getState().selectPrinter("p12");
+		const { rerender } = render(<SettingsPage />);
+		expect(screen.queryByRole("combobox", { name: "Print speed" })).not.toBeInTheDocument();
+		expect(screen.queryByTestId("calibrate-label-btn")).not.toBeInTheDocument();
+		expect(screen.queryByTestId("self-test-btn")).not.toBeInTheDocument();
+
+		act(() => {
+			usePrinterStore.getState().selectPrinter("pm241");
+		});
+		rerender(<SettingsPage />);
+		expect(screen.getByRole("combobox", { name: "Print speed" })).toBeInTheDocument();
+		expect(screen.getByLabelText(/feed offset/i)).toBeInTheDocument();
+		expect(screen.getByTestId("calibrate-label-btn")).toBeInTheDocument();
+		expect(screen.getByTestId("self-test-btn")).toBeInTheDocument();
+	});
 });

@@ -19,6 +19,8 @@ export const ESCPOS_CMD = {
 export const PHOMEMO_CMD = {
 	// 1F 11 02 nn (shared hardware density command across QuinPrinter & Phomemo models)
 	DENSITY: (level: number) => new Uint8Array([0x1f, 0x11, 0x02, level]),
+	SPEED_BLE: (speed: number) => new Uint8Array([0x1f, 0x11, 0x23, Math.max(1, Math.min(255, Math.round(speed)))]),
+	SPEED_USB: (speed: number) => new Uint8Array([0x1b, 0x4e, 0x0d, Math.max(1, Math.min(255, Math.round(speed)))]),
 	MEDIA_TYPE: (type: number) => new Uint8Array([0x1f, 0x11, type]),
 	COPIES: (copies: number) => new Uint8Array([0x1f, 0x11, 0x21, Math.max(1, Math.min(255, Math.round(copies)))]),
 	LEFT_OFFSET: (bytes: number) => new Uint8Array([0x1f, 0x11, 0x24, Math.max(0, Math.min(255, Math.round(bytes)))]),
@@ -175,6 +177,35 @@ export function rotateRaster180(raster: RasterData): RasterData {
 			out[dstRow + (widthBytes - 1 - bx)] = reverseByteBits(data[srcRow + bx]);
 		}
 	}
+	return { data: out, widthBytes, heightLines };
+}
+
+/**
+ * Shift 1-bit packed raster data by (dxPx, dyPx) pixels for print alignment calibration.
+ */
+export function shiftRaster(raster: RasterData, dxPx: number, dyPx: number): RasterData {
+	const dx = Math.round(dxPx);
+	const dy = Math.round(dyPx);
+	if (dx === 0 && dy === 0) return raster;
+
+	const { data, widthBytes, heightLines } = raster;
+	const widthPx = widthBytes * 8;
+	const out = new Uint8Array(data.length);
+
+	for (let srcY = 0; srcY < heightLines; srcY++) {
+		const dstY = srcY + dy;
+		if (dstY < 0 || dstY >= heightLines) continue;
+		const srcRow = srcY * widthBytes;
+		const dstRow = dstY * widthBytes;
+		for (let srcX = 0; srcX < widthPx; srcX++) {
+			const dstX = srcX + dx;
+			if (dstX < 0 || dstX >= widthPx) continue;
+			if ((data[srcRow + (srcX >> 3)] >> (7 - (srcX & 7))) & 1) {
+				out[dstRow + (dstX >> 3)] |= 1 << (7 - (dstX & 7));
+			}
+		}
+	}
+
 	return { data: out, widthBytes, heightLines };
 }
 

@@ -9,6 +9,8 @@ import {
 	type PrintSettings,
 } from "@/core/schemas/label";
 import { BleTransport } from "@/core/printers/bleTransport";
+import { TSPL_CALIBRATE_CMD, TSPL_SELFTEST_CMD } from "@/core/printers/drivers/tspl";
+import { shiftRaster } from "@/core/printers/protocolUtils";
 import { UsbTransport } from "@/core/printers/usbTransport";
 import { detectPrinterByDeviceName, getDefaultPrinter, getPrinterDriver } from "@/core/printers/registry";
 import type { PrinterDefinition, PrinterInfo, PrinterTransport, QueryMode, TransportKind } from "@/core/printers/types";
@@ -53,6 +55,10 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
 	trailMarginMm: 0,
 	autoDetectPrinter: true,
 	mediaTracking: "auto",
+	printSpeed: 0,
+	offsetXMm: 0,
+	offsetYMm: 0,
+	feedOffsetMm: 0,
 };
 
 interface ConnectOptions {
@@ -79,6 +85,8 @@ export interface PrinterState {
 	refreshPrinterInfo: () => Promise<void>;
 	printLabel: (elements: LabelElement[], labelSize: LabelSize) => Promise<void>;
 	printDensityTest: () => Promise<void>;
+	calibratePrinter: () => Promise<void>;
+	printSelfTest: () => Promise<void>;
 }
 
 const EMPTY_INFO: PrinterInfo = {
@@ -123,6 +131,7 @@ export const usePrinterStore = create<PrinterState>()(
 					settings.mediaTracking !== "auto" && !nextDef.supportedMediaTypes?.includes(settings.mediaTracking)
 						? "auto"
 						: settings.mediaTracking;
+				const nextPrintSpeed = nextDef.maxSpeed ? Math.min(nextDef.maxSpeed, settings.printSpeed) : 0;
 
 				set({
 					settings: {
@@ -130,6 +139,7 @@ export const usePrinterStore = create<PrinterState>()(
 						printerId: nextDef.id,
 						density: nextDensity,
 						mediaTracking: nextMediaTracking,
+						printSpeed: nextPrintSpeed,
 					},
 				});
 
@@ -243,11 +253,16 @@ export const usePrinterStore = create<PrinterState>()(
 					const effectiveWidthBytes = activePreset?.widthBytes ?? def.widthBytes;
 					const shouldAlignWidth = def.alignRasterToHead && effectiveWidthBytes !== null;
 
-					const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape, {
+					const rawRaster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape, {
 						dpi: def.dpi,
 						targetWidthBytes: shouldAlignWidth ? effectiveWidthBytes : undefined,
 						alignment: def.alignment,
 					});
+					const dotsPerMm = def.dpi / 25.4;
+					const raster =
+						def.protocol !== "tspl" && (settings.offsetXMm !== 0 || settings.offsetYMm !== 0)
+							? shiftRaster(rawRaster, settings.offsetXMm * dotsPerMm, settings.offsetYMm * dotsPerMm)
+							: rawRaster;
 
 					const baseOptions = {
 						density: settings.density,
@@ -256,6 +271,10 @@ export const usePrinterStore = create<PrinterState>()(
 						trailMarginMm: settings.trailMarginMm,
 						continuous: labelSize.continuous,
 						mediaTracking: settings.mediaTracking,
+						printSpeed: settings.printSpeed,
+						offsetXMm: settings.offsetXMm,
+						offsetYMm: settings.offsetYMm,
+						feedOffsetMm: settings.feedOffsetMm,
 						labelWidthMm: labelSize.widthMm,
 						labelHeightMm: labelSize.heightMm,
 						labelShape: labelSize.shape,
@@ -321,6 +340,28 @@ export const usePrinterStore = create<PrinterState>()(
 					set({ printing: false, lastError: message });
 					throw err;
 				}
+			},
+
+			calibratePrinter: async () => {
+				const { settings, printing } = get();
+				if (printing) throw new Error("A print job is already in progress");
+				if (!activeTransport.isConnected()) throw new Error("Printer is not connected");
+				const def = getPrinterDriver(settings.printerId).definition;
+				if (!def.supportsCalibration) {
+					throw new Error(`Label calibration is not supported for ${def.name}`);
+				}
+				await activeTransport.send(TSPL_CALIBRATE_CMD);
+			},
+
+			printSelfTest: async () => {
+				const { settings, printing } = get();
+				if (printing) throw new Error("A print job is already in progress");
+				if (!activeTransport.isConnected()) throw new Error("Printer is not connected");
+				const def = getPrinterDriver(settings.printerId).definition;
+				if (!def.supportsCalibration) {
+					throw new Error(`Self-test is not supported for ${def.name}`);
+				}
+				await activeTransport.send(TSPL_SELFTEST_CMD);
 			},
 		}),
 		{

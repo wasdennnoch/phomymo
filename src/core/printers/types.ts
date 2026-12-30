@@ -78,6 +78,8 @@ export interface PrinterDefinition {
 	alignRasterToHead: boolean;
 	queryMode?: QueryMode;
 	supportedMediaTypes?: readonly Exclude<MediaTrackingMode, "auto">[];
+	maxSpeed?: number;
+	supportsCalibration?: boolean;
 	transports: TransportKind[];
 	tapeWidthsMm: number[] | null;
 	defaultTapeWidthMm: number | null;
@@ -143,6 +145,10 @@ export interface PrintJobOptions {
 	trailMarginMm: number;
 	continuous: boolean;
 	mediaTracking?: MediaTrackingMode;
+	printSpeed?: number;
+	offsetXMm?: number;
+	offsetYMm?: number;
+	feedOffsetMm?: number;
 	labelWidthMm?: number;
 	labelHeightMm?: number;
 	labelShape?: "rect" | "round";

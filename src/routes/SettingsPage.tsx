@@ -1,4 +1,4 @@
-import { Bluetooth, FlaskConical, Printer, Scale, SlidersHorizontal, Usb } from "lucide-react";
+import { Bluetooth, FileCheck2, FlaskConical, Printer, Scale, SlidersHorizontal, Target, Usb } from "lucide-react";
 import { toast } from "sonner";
 import type { NewElementPlacement } from "@/core/geometry/snapping";
 import type { MediaTrackingMode } from "@/core/schemas/label";
@@ -81,6 +81,8 @@ export function SettingsPage() {
 	const connect = usePrinterStore(s => s.connect);
 	const disconnect = usePrinterStore(s => s.disconnect);
 	const printDensityTest = usePrinterStore(s => s.printDensityTest);
+	const calibratePrinter = usePrinterStore(s => s.calibratePrinter);
+	const printSelfTest = usePrinterStore(s => s.printSelfTest);
 
 	const labelSize = useDesignStore(s => s.labelSize);
 	const setCustomLabelSize = useDesignStore(s => s.setCustomLabelSize);
@@ -123,6 +125,32 @@ export function SettingsPage() {
 			toast.success(`Density test complete: compare strips 1 (light) to ${maxDensity} (dark)`);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Density test failed");
+		}
+	};
+
+	const handleCalibrate = async () => {
+		try {
+			if (!connected) {
+				const ok = await connect();
+				if (!ok) return;
+			}
+			await calibratePrinter();
+			toast.success("Label calibration command sent");
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Label calibration failed");
+		}
+	};
+
+	const handleSelfTest = async () => {
+		try {
+			if (!connected) {
+				const ok = await connect();
+				if (!ok) return;
+			}
+			await printSelfTest();
+			toast.success("Self-test page requested");
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Self-test failed");
 		}
 	};
 
@@ -300,6 +328,91 @@ export function SettingsPage() {
 										]}
 										onValueChange={val => updateSettings({ mediaTracking: val as MediaTrackingMode })}
 									/>
+								</div>
+							)}
+
+							{activeDef.maxSpeed && (
+								<div className="space-y-1">
+									<Label htmlFor="settings-print-speed">Print Speed</Label>
+									<AppSelect
+										id="settings-print-speed"
+										ariaLabel="Print speed"
+										value={String(settings.printSpeed)}
+										options={[
+											{ value: "0", label: "Printer default" },
+											...Array.from({ length: activeDef.maxSpeed }, (_, i) => {
+												const level = i + 1;
+												const suffix = level === 1 ? " (Slowest)" : level === activeDef.maxSpeed ? " (Fastest)" : "";
+												return { value: String(level), label: `Speed ${level}${suffix}` };
+											}),
+										]}
+										onValueChange={val => updateSettings({ printSpeed: Number(val) })}
+									/>
+								</div>
+							)}
+						</div>
+
+						<div className="space-y-2 border-t border-neutral-100 pt-3">
+							<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+								<div className="space-y-1">
+									<Label htmlFor="settings-offset-x">X Offset (mm)</Label>
+									<NumericInput
+										id="settings-offset-x"
+										min={-10}
+										max={10}
+										step={0.5}
+										decimals={1}
+										value={settings.offsetXMm}
+										onValueChange={offsetXMm => updateSettings({ offsetXMm })}
+									/>
+								</div>
+								<div className="space-y-1">
+									<Label htmlFor="settings-offset-y">Y Offset (mm)</Label>
+									<NumericInput
+										id="settings-offset-y"
+										min={-10}
+										max={10}
+										step={0.5}
+										decimals={1}
+										value={settings.offsetYMm}
+										onValueChange={offsetYMm => updateSettings({ offsetYMm })}
+									/>
+								</div>
+								{activeDef.supportsCalibration && (
+									<div className="space-y-1">
+										<Label htmlFor="settings-feed-offset">Feed Offset (mm)</Label>
+										<NumericInput
+											id="settings-feed-offset"
+											min={-10}
+											max={10}
+											step={0.5}
+											decimals={1}
+											value={settings.feedOffsetMm}
+											onValueChange={feedOffsetMm => updateSettings({ feedOffsetMm })}
+										/>
+									</div>
+								)}
+							</div>
+							{activeDef.supportsCalibration && (
+								<div className="flex flex-wrap gap-2 pt-1">
+									<Button
+										variant="outline"
+										size="sm"
+										data-testid="calibrate-label-btn"
+										disabled={printing || connecting}
+										onClick={() => void handleCalibrate()}>
+										<Target className="h-3.5 w-3.5" />
+										Calibrate Label
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										data-testid="self-test-btn"
+										disabled={printing || connecting}
+										onClick={() => void handleSelfTest()}>
+										<FileCheck2 className="h-3.5 w-3.5" />
+										Print Self-Test
+									</Button>
 								</div>
 							)}
 						</div>

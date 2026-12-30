@@ -462,4 +462,27 @@ describe("usePrinterStore & UsbTransport", () => {
 			driver.handlesCopies = false;
 		}
 	});
+
+	it("sends TSPL calibrate and self-test commands and rejects unsupported printers", async () => {
+		const p12Mock = createFakeTransport("P12-1234", "ble");
+		setPrinterTransport(p12Mock.transport);
+		await usePrinterStore.getState().connect();
+		await expect(usePrinterStore.getState().calibratePrinter()).rejects.toThrow(/not supported/i);
+		await expect(usePrinterStore.getState().printSelfTest()).rejects.toThrow(/not supported/i);
+
+		const tsplMock = createFakeTransport("PM-241-BT", "usb");
+		setPrinterTransport(tsplMock.transport);
+		await usePrinterStore.getState().connect({ transport: "usb" });
+		usePrinterStore.getState().updateSettings({ printSpeed: 7 });
+
+		await usePrinterStore.getState().calibratePrinter();
+		await usePrinterStore.getState().printSelfTest();
+		const text = tsplMock.sent.map(p => new TextDecoder().decode(p));
+		expect(text).toContain("INITIALPRINTER\r\n");
+		expect(text).toContain("SELFTEST\r\n");
+
+		// Switching to P12 resets unsupported printSpeed back to 0
+		usePrinterStore.getState().selectPrinter("p12");
+		expect(usePrinterStore.getState().settings.printSpeed).toBe(0);
+	});
 });

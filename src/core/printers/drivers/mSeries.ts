@@ -47,9 +47,15 @@ async function sendMSeriesSetup(
 	densityValues: readonly number[],
 	continuous: boolean,
 	mediaTracking?: MediaTrackingMode,
+	printSpeed?: number,
+	isUsb = false,
 ): Promise<void> {
 	await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(density, densityValues)));
 	await transport.delay(30);
+	if (printSpeed && printSpeed > 0) {
+		await transport.send(isUsb ? PHOMEMO_CMD.SPEED_USB(printSpeed) : PHOMEMO_CMD.SPEED_BLE(printSpeed));
+		await transport.delay(30);
+	}
 	const defaultMedia = continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP;
 	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(resolveEscPosMediaByte(mediaTracking, defaultMedia)));
 	await transport.delay(30);
@@ -168,7 +174,15 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 			const isUsb = (options.transportKind ?? transport.kind) === "usb";
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
 
-			await sendMSeriesSetup(transport, options.density, densityValues, options.continuous, options.mediaTracking);
+			await sendMSeriesSetup(
+				transport,
+				options.density,
+				densityValues,
+				options.continuous,
+				options.mediaTracking,
+				options.printSpeed,
+				isUsb,
+			);
 			await sendMSeriesPage(transport, raster, {
 				copies,
 				headBytes,

@@ -6,7 +6,7 @@ import {
 	listPrinterDefinitions,
 } from "../printers/registry";
 import { POCKET_CMD } from "../printers/drivers/pocket";
-import { ESCPOS_CMD, PHOMEMO_CMD } from "../printers/protocolUtils";
+import { ESCPOS_CMD, PHOMEMO_CMD, shiftRaster } from "../printers/protocolUtils";
 import { encodeEscPosMiniLzo, encodeTsplMode3MiniLzo, encodeTsplMode4MiniLzo } from "../printers/minilzo";
 import type { PrinterTransport, RasterData } from "../printers/types";
 
@@ -896,5 +896,75 @@ describe("multi-printer catalog, detection, and protocols", () => {
 			.map(p => p[3]);
 		expect(m04Pairs).toEqual([0x01, 0x64, 0x02, 0x64, 0x04, 0x64, 0x04, 0x96]);
 		expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(POCKET_CMD.FEED_STEP));
+	});
+
+	it("emits print speed and calibration offsets on ESC/POS and TSPL printers and shifts rasters cleanly", async () => {
+		// shiftRaster: 1-byte x 3-row raster with a single pixel at (1, 1) -> 0x40
+		const base: RasterData = { data: new Uint8Array([0x00, 0x40, 0x00]), widthBytes: 1, heightLines: 3 };
+		expect(shiftRaster(base, 0, 0)).toBe(base);
+		expect(Array.from(shiftRaster(base, 2, 1).data)).toEqual([0x00, 0x00, 0x10]);
+		expect(Array.from(shiftRaster(base, -1, -1).data)).toEqual([0x80, 0x00, 0x00]);
+		expect(Array.from(shiftRaster(base, -2, 0).data)).toEqual([0x00, 0x00, 0x00]);
+
+		// M110 BLE speed (1F 11 23) vs USB speed (1B 4E 0D)
+		const m110Ble = createMockTransport("ble");
+		await getPrinterDriver("m110").print(m110Ble.transport, sampleRaster, {
+			density: 2,
+			printSpeed: 4,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(
+			m110Ble.sent.some(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x23 && p[3] === 4),
+		).toBe(true);
+
+		const m110Usb = createMockTransport("usb", "M110");
+		await getPrinterDriver("m110").print(m110Usb.transport, sampleRaster, {
+			density: 2,
+			printSpeed: 3,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(
+			m110Usb.sent.some(p => p.length === 4 && p[0] === 0x1b && p[1] === 0x4e && p[2] === 0x0d && p[3] === 3),
+		).toBe(true);
+
+		// KT320 BLE speed
+		const kt320 = createMockTransport("ble");
+		await getPrinterDriver("kt320").print(kt320.transport, sampleRaster, {
+			density: 8,
+			printSpeed: 5,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(kt320.sent.some(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x23 && p[3] === 5)).toBe(
+			true,
+		);
+
+		// TSPL SPEED, REFERENCE (dots from mm), and OFFSET (mm)
+		const tspl = createMockTransport("usb", "PM-241-BT");
+		await getPrinterDriver("pm241").print(tspl.transport, sampleRaster, {
+			density: 6,
+			printSpeed: 7,
+			offsetXMm: 2, // round(2 * 203/25.4) = 16 dots
+			offsetYMm: -1, // round(-1 * 203/25.4) = -8 dots
+			feedOffsetMm: 1.5,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 100,
+			labelHeightMm: 150,
+		});
+		const tsplText = tspl.sent.map(p => new TextDecoder().decode(p));
+		expect(tsplText).toContain("SPEED 7\r\n");
+		expect(tsplText).toContain("REFERENCE 16,-8\r\n");
+		expect(tsplText).toContain("OFFSET 1.5 mm\r\n");
 	});
 });

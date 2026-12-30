@@ -26,6 +26,12 @@ export function createLabelifeEscPosDriver(definition: PrinterDefinition): Print
 
 			await transport.send(PHOMEMO_CMD.DENSITY(density));
 			await transport.delay(20);
+			if (options.printSpeed && options.printSpeed > 0) {
+				await transport.send(
+					isUsb ? PHOMEMO_CMD.SPEED_USB(options.printSpeed) : PHOMEMO_CMD.SPEED_BLE(options.printSpeed),
+				);
+				await transport.delay(20);
+			}
 			const defaultMedia = options.continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP;
 			await transport.send(PHOMEMO_CMD.MEDIA_TYPE(resolveEscPosMediaByte(options.mediaTracking, defaultMedia)));
 			await transport.delay(20);
