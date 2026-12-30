@@ -352,6 +352,21 @@ export function SettingsPage() {
 							)}
 						</div>
 
+						<div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-3">
+							<div>
+								<Label htmlFor="settings-mirror-print">Mirror print</Label>
+								<p className="text-[11px] text-neutral-500">
+									Flips output horizontally for iron-on transfers and tattoo stencils.
+								</p>
+							</div>
+							<AppSwitch
+								id="settings-mirror-print"
+								ariaLabel="Mirror print"
+								checked={settings.mirrorPrint}
+								onCheckedChange={mirrorPrint => updateSettings({ mirrorPrint })}
+							/>
+						</div>
+
 						<div className="space-y-2 border-t border-neutral-100 pt-3">
 							<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 								<div className="space-y-1">

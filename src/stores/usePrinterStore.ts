@@ -55,6 +55,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
 	trailMarginMm: 0,
 	autoDetectPrinter: true,
 	mediaTracking: "auto",
+	mirrorPrint: false,
 	printSpeed: 0,
 	offsetXMm: 0,
 	offsetYMm: 0,
@@ -257,6 +258,7 @@ export const usePrinterStore = create<PrinterState>()(
 						dpi: def.dpi,
 						targetWidthBytes: shouldAlignWidth ? effectiveWidthBytes : undefined,
 						alignment: def.alignment,
+						mirror: settings.mirrorPrint,
 					});
 					const dotsPerMm = def.dpi / 25.4;
 					const raster =

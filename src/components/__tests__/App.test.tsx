@@ -252,4 +252,15 @@ describe("React UI components (jsdom)", () => {
 		expect(screen.getByTestId("calibrate-label-btn")).toBeInTheDocument();
 		expect(screen.getByTestId("self-test-btn")).toBeInTheDocument();
 	});
+
+	it("toggles mirror print setting from Settings", async () => {
+		const user = userEvent.setup();
+		render(<SettingsPage />);
+
+		const mirrorSwitch = screen.getByRole("switch", { name: "Mirror print" });
+		expect(mirrorSwitch).toHaveAttribute("aria-checked", "false");
+
+		await user.click(mirrorSwitch);
+		expect(usePrinterStore.getState().settings.mirrorPrint).toBe(true);
+	});
 });

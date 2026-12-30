@@ -485,4 +485,51 @@ describe("usePrinterStore & UsbTransport", () => {
 		usePrinterStore.getState().selectPrinter("p12");
 		expect(usePrinterStore.getState().settings.printSpeed).toBe(0);
 	});
+
+	it("flips rasterized output horizontally before head alignment when mirrorPrint is enabled", async () => {
+		const { ctx } = mockCanvas2DContext();
+		// Put a single black pixel at (x=1, y=0) on every rasterized canvas
+		ctx.getImageData = (_x: number, _y: number, w: number, h: number) => {
+			const data = new Uint8ClampedArray(w * h * 4).fill(255);
+			data[4] = 0;
+			data[5] = 0;
+			data[6] = 0;
+			return { data, width: w, height: h };
+		};
+
+		const mock = createFakeTransport("M110-1234", "ble");
+		setPrinterTransport(mock.transport);
+		await usePrinterStore.getState().connect();
+
+		const driver = getPrinterDriver("m110");
+		const printSpy = vi.spyOn(driver, "print").mockResolvedValue(undefined);
+		const size = {
+			mode: "custom" as const,
+			widthMm: 10, // 80 px = 10 bytes, right-aligned on 48-byte M110 head (bytes 38..47)
+			heightMm: 6,
+			shape: "rect" as const,
+			continuous: true,
+			autoWidth: false,
+		};
+
+		try {
+			usePrinterStore.getState().updateSettings({ mirrorPrint: false });
+			await usePrinterStore.getState().printLabel([], size);
+			const normalRaster = printSpy.mock.calls[0][1];
+			// Pixel at x=1 -> byte 38, bit 6 (0x40)
+			expect(normalRaster.data[38]).toBe(0x40);
+			expect(normalRaster.data[47]).toBe(0x00);
+
+			printSpy.mockClear();
+			usePrinterStore.getState().updateSettings({ mirrorPrint: true });
+			await usePrinterStore.getState().printLabel([], size);
+			const mirroredRaster = printSpy.mock.calls[0][1];
+			// Mirrored across 80px label width: x=1 -> x=78 (byte 47, bit 1 = 0x02), still right-aligned in 48-byte head!
+			expect(mirroredRaster.data[38]).toBe(0x00);
+			expect(mirroredRaster.data[47]).toBe(0x02);
+			expect(mirroredRaster.data[9]).toBe(0x00);
+		} finally {
+			printSpy.mockRestore();
+		}
+	});
 });

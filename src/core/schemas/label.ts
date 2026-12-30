@@ -128,6 +128,7 @@ export const PrintSettingsSchema = v.object({
 	trailMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
 	autoDetectPrinter: v.optional(v.boolean(), true),
 	mediaTracking: v.optional(MediaTrackingSchema, "auto"),
+	mirrorPrint: v.optional(v.boolean(), false),
 	printSpeed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10)), 0),
 	offsetXMm: v.optional(v.pipe(v.number(), v.minValue(-10), v.maxValue(10)), 0),
 	offsetYMm: v.optional(v.pipe(v.number(), v.minValue(-10), v.maxValue(10)), 0),

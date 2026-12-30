@@ -248,6 +248,7 @@ export interface RasterizeOptions {
 	dpi?: number;
 	targetWidthBytes?: number;
 	alignment?: PrinterAlignment;
+	mirror?: boolean;
 }
 
 export function dpiToCanvasScale(dpi?: number): number {
@@ -313,6 +314,16 @@ export async function rasterizeLabel(
 	// Per-element dithering is already applied to images and dither-filled shapes,
 	// so thresholding at 128 preserves both exact dither dots and razor-sharp text/barcodes.
 	const bits = thresholdDither(gray, canvas.width, canvas.height, 128);
+	if (options?.mirror) {
+		for (let y = 0; y < canvas.height; y++) {
+			const row = y * canvas.width;
+			for (let left = 0, right = canvas.width - 1; left < right; left++, right--) {
+				const tmp = bits[row + left];
+				bits[row + left] = bits[row + right];
+				bits[row + right] = tmp;
+			}
+		}
+	}
 	const packed = packBitsToRaster(bits, canvas.width, canvas.height);
 
 	if (options?.targetWidthBytes) {
