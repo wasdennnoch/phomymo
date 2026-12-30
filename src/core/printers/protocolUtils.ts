@@ -1,5 +1,20 @@
 import type { PrinterTransport, RasterData } from "./types";
 
+export const ESCPOS_CMD = {
+	INIT: new Uint8Array([0x1b, 0x40]),
+	RASTER_HEADER: (widthBytes: number, heightLines: number) =>
+		new Uint8Array([
+			0x1d,
+			0x76,
+			0x30,
+			0x00,
+			widthBytes & 0xff,
+			(widthBytes >> 8) & 0xff,
+			heightLines & 0xff,
+			(heightLines >> 8) & 0xff,
+		]),
+} as const;
+
 export const PHOMEMO_CMD = {
 	// 1F 11 02 nn (shared hardware density command across QuinPrinter & Phomemo models)
 	DENSITY: (level: number) => new Uint8Array([0x1f, 0x11, 0x02, level]),
@@ -26,6 +41,16 @@ export const PHOMEMO_CMD = {
 
 export const MEDIA_TYPE_GAP = 0x0a;
 export const MEDIA_TYPE_CONTINUOUS = 0x0b;
+
+export function mapDensityFromTable<T>(density: number, table: readonly T[]): T {
+	const idx = Math.min(table.length - 1, Math.max(0, Math.round(density) - 1));
+	return table[idx];
+}
+
+export function mapLinearDensity(density: number, uiMax: number, hwMax: number): number {
+	const clamped = Math.min(uiMax, Math.max(1, Math.round(density)));
+	return Math.max(1, Math.round((clamped / uiMax) * hwMax));
+}
 
 /**
  * Center-crop raster rows horizontally if widthBytes exceeds the printer's physical head width.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectPrinterByDeviceName, getPrinterDriver, listPrinterDefinitions } from "../printers/registry";
-import { D_SERIES_CMD, ESCPOS_CMD, PHOMEMO_CMD, POCKET_CMD } from "../printers/protocols";
+import { POCKET_CMD } from "../printers/drivers/pocket";
+import { ESCPOS_CMD, PHOMEMO_CMD } from "../printers/protocolUtils";
 import { encodeEscPosMiniLzo, encodeTsplMode3MiniLzo, encodeTsplMode4MiniLzo } from "../printers/minilzo";
 import type { PrinterTransport, RasterData } from "../printers/types";
 
@@ -424,7 +425,7 @@ describe("multi-printer catalog, detection, and protocols", () => {
 			.filter(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x02)
 			.map(p => p[3]);
 		expect(dDensities).toEqual([1, 2, 4]);
-		expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.FEED(0x17)));
+		expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(PHOMEMO_CMD.FEED_LINES(0x17)));
 
 		const m04 = createMockTransport("ble");
 		await getPrinterDriver("m04s").printDensityTest!(m04.transport);

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { PX_PER_MM } from "@/core/schemas/label";
-import { p12PrinterDefinition } from "@/core/printers/p12Driver";
+import { getDefaultPrinter } from "@/core/printers/registry";
 import { useDesignStore, getDefaultLabelSize } from "../useDesignStore";
+
+const p12PrinterDefinition = getDefaultPrinter().definition;
 
 describe("useDesignStore", () => {
 	beforeEach(() => {

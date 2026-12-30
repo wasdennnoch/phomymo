@@ -1,23 +1,13 @@
 import { PX_PER_MM } from "@/core/schemas/label";
-import { buildTapePresets } from "./presets";
-import { PHOMEMO_CMD, padRasterRows, rotateRaster90CW, sendChunked } from "./protocolUtils";
-import type { PrinterDefinition, PrinterDriver, PrinterTransport, PrintJobOptions, RasterData } from "./types";
+import { PHOMEMO_CMD, mapDensityFromTable, padRasterRows, rotateRaster90CW, sendChunked } from "../protocolUtils";
+import type { PrinterDefinition, PrinterDriver, PrinterTransport, PrintJobOptions, RasterData } from "../types";
 
 const P12_DENSITY_VALUES = [1, 2, 4] as const;
 const P12_CUT_PAD_MM = 9;
 const P12_STRIP_GAP_MM = 4;
 
-const P12_CMD = {
-	DENSITY: PHOMEMO_CMD.DENSITY,
-	HEADER: PHOMEMO_CMD.RASTER_INIT_HEADER,
-} as const;
-
-/**
- * Map UI density (1..3) to P12 hardware levels (1 = light, 2 = normal, 4 = dark).
- */
 export function p12DensityLevel(density: number): number {
-	const index = Math.min(P12_DENSITY_VALUES.length - 1, Math.max(0, Math.round(density) - 1));
-	return P12_DENSITY_VALUES[index];
+	return mapDensityFromTable(density, P12_DENSITY_VALUES);
 }
 
 const DIGIT_GLYPHS: Record<number, string[]> = {
@@ -26,13 +16,9 @@ const DIGIT_GLYPHS: Record<number, string[]> = {
 	3: [".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."],
 };
 
-/**
- * Generate a 12mm-tall density calibration strip (level 1-4) with a bold digit,
- * solid black bar, and 50% checkerboard swatch for comparing P12 heat levels.
- */
 function createP12DensityStripRaster(level: number): RasterData {
-	const widthPx = 112; // 14mm wide strip
-	const heightPx = 96; // 12mm tape height
+	const widthPx = 112;
+	const heightPx = 96;
 	const widthBytes = widthPx / 8;
 	const data = new Uint8Array(widthBytes * heightPx);
 
@@ -43,7 +29,6 @@ function createP12DensityStripRaster(level: number): RasterData {
 		data[byteIdx] |= 1 << bitIdx;
 	};
 
-	// Draw bold scaled digit (5x scale = 25x35px) on the left side
 	const glyph = DIGIT_GLYPHS[level] ?? DIGIT_GLYPHS[1];
 	const scale = 5;
 	const digitOriginX = 6;
@@ -60,15 +45,8 @@ function createP12DensityStripRaster(level: number): RasterData {
 		}
 	}
 
-	// Solid black bar (x = 40..76)
 	for (let y = 8; y < heightPx - 8; y++) {
-		for (let x = 40; x < 76; x++) {
-			setPixel(x, y);
-		}
-	}
-
-	// 50% checkerboard dither swatch (x = 82..106)
-	for (let y = 8; y < heightPx - 8; y++) {
+		for (let x = 40; x < 76; x++) setPixel(x, y);
 		for (let x = 82; x < 106; x++) {
 			if (((x + y) & 1) === 0) setPixel(x, y);
 		}
@@ -77,56 +55,17 @@ function createP12DensityStripRaster(level: number): RasterData {
 	return { data, widthBytes, heightLines: heightPx };
 }
 
-export const p12PrinterDefinition: PrinterDefinition = {
-	id: "p12",
-	name: "P12 / P12 Pro",
-	group: "Tape Printers",
-	description: "12mm continuous tape label maker (203 DPI)",
-	protocol: "p12",
-	dpi: 203,
-	widthBytes: 12,
-	maxPrintWidthMm: 12,
-	alignment: "center",
-	densityLevels: 3,
-	defaultDensity: 2,
-	densityLabels: ["Light", "Normal", "Dark"],
-	rotated: true,
-	supportsContinuous: true,
-	supportsAutoWidth: true,
-	transports: ["ble"],
-	tapeWidthsMm: [12],
-	defaultTapeWidthMm: 12,
-	namePatterns: [
-		"P12 PRO",
-		"P12PRO",
-		"P12",
-		"Q037",
-		"Q090",
-		"Q091",
-		"Q094",
-		"Q112",
-		"Q113",
-		"Q129",
-		"Q245",
-		"Q534",
-		"Q905",
-		"Q906",
-		"Q930",
-	],
-	defaultPresetId: "continuous",
-	presets: buildTapePresets([12]),
-};
-
-async function sendP12Raster(
+async function sendTapeRaster(
 	transport: PrinterTransport,
 	raster: RasterData,
 	onProgress?: (percent: number) => void,
 ): Promise<void> {
-	await transport.send(P12_CMD.HEADER(raster.widthBytes, raster.heightLines));
+	await transport.send(PHOMEMO_CMD.RASTER_INIT_HEADER(raster.widthBytes, raster.heightLines));
 	await sendChunked(transport, raster.data, 128, 20, onProgress);
 }
 
-export function createP12ProtocolDriver(definition: PrinterDefinition): PrinterDriver {
+/** Continuous rotated-tape printers (P12 / P12 Pro and tape-series siblings). */
+export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 	return {
 		definition,
 
@@ -137,25 +76,24 @@ export function createP12ProtocolDriver(definition: PrinterDefinition): PrinterD
 			const trailRows = Math.round((options.trailMarginMm + cutPadMm) * PX_PER_MM);
 			const padded = padRasterRows(rotated, leadRows, trailRows);
 
-			const level = p12DensityLevel(options.density);
-			await transport.send(P12_CMD.DENSITY(level));
+			await transport.send(PHOMEMO_CMD.DENSITY(p12DensityLevel(options.density)));
 			await transport.delay(50);
 
-			await sendP12Raster(transport, padded, options.onProgress);
+			await sendTapeRaster(transport, padded, options.onProgress);
 		},
 
 		async printDensityTest(transport: PrinterTransport, onProgress?: (percent: number) => void): Promise<void> {
 			const totalLevels = P12_DENSITY_VALUES.length;
 			for (let idx = 0; idx < totalLevels; idx++) {
 				const uiLevel = idx + 1;
-				await transport.send(P12_CMD.DENSITY(P12_DENSITY_VALUES[idx]));
+				await transport.send(PHOMEMO_CMD.DENSITY(P12_DENSITY_VALUES[idx]));
 				await transport.delay(50);
 
 				const strip = rotateRaster90CW(createP12DensityStripRaster(uiLevel));
 				const padMm = idx < totalLevels - 1 ? P12_STRIP_GAP_MM : P12_CUT_PAD_MM;
 				const padded = padRasterRows(strip, 0, padMm * PX_PER_MM);
 
-				await sendP12Raster(transport, padded, pct => {
+				await sendTapeRaster(transport, padded, pct => {
 					if (onProgress) {
 						onProgress(Math.round(((idx + pct / 100) / totalLevels) * 100));
 					}
@@ -167,5 +105,3 @@ export function createP12ProtocolDriver(definition: PrinterDefinition): PrinterD
 		},
 	};
 }
-
-export const p12Driver: PrinterDriver = createP12ProtocolDriver(p12PrinterDefinition);

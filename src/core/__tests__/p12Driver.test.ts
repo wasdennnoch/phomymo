@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { p12DensityLevel, p12Driver } from "../printers/p12Driver";
+import { p12DensityLevel } from "../printers/drivers/tape";
 import { padRasterRows, rotateRaster90CW } from "../printers/protocolUtils";
 import { detectPrinterByDeviceName, getPrinterDriver } from "../printers/registry";
 import type { PrinterTransport, RasterData } from "../printers/types";
+
+const p12Driver = getPrinterDriver("p12");
 
 function createMockTransport() {
 	const sent: Uint8Array[] = [];

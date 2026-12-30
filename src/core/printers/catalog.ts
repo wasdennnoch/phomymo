@@ -1,4 +1,4 @@
-import { createP12ProtocolDriver, p12Driver } from "./p12Driver";
+import { makeDriver } from "./drivers";
 import {
 	buildMSeriesPresets,
 	buildRollPaperPresets,
@@ -11,7 +11,6 @@ import {
 	M04S_PRESETS,
 	PM241_PRESETS,
 } from "./presets";
-import { createDSeriesDriver, createM02Driver, createM110Driver, createTsplDriver } from "./protocols";
 import type { PrinterDefinition, PrinterDriver } from "./types";
 
 const DENSITY_LABELS_3 = ["Light", "Normal", "Dark"] as const;
@@ -27,22 +26,46 @@ const DENSITY_LABELS_8 = [
 	"Maximum",
 ] as const;
 
-function makeDriver(def: PrinterDefinition): PrinterDriver {
-	switch (def.protocol) {
-		case "p12":
-			return createP12ProtocolDriver(def);
-		case "d-series":
-			return createDSeriesDriver(def);
-		case "m02":
-			return createM02Driver(def);
-		case "m110":
-			return createM110Driver(def);
-		case "tspl":
-			return createTsplDriver(def);
-	}
-}
-
-const OTHER_DEFINITIONS: PrinterDefinition[] = [
+const BUILTIN_DEFINITIONS: PrinterDefinition[] = [
+	{
+		id: "p12",
+		name: "P12 / P12 Pro",
+		group: "Tape Printers",
+		description: "12mm continuous tape label maker (203 DPI)",
+		protocol: "p12",
+		dpi: 203,
+		widthBytes: 12,
+		maxPrintWidthMm: 12,
+		alignment: "center",
+		densityLevels: 3,
+		defaultDensity: 2,
+		densityLabels: [...DENSITY_LABELS_3],
+		rotated: true,
+		supportsContinuous: true,
+		supportsAutoWidth: true,
+		transports: ["ble"],
+		tapeWidthsMm: [12],
+		defaultTapeWidthMm: 12,
+		namePatterns: [
+			"P12 PRO",
+			"P12PRO",
+			"P12",
+			"Q037",
+			"Q090",
+			"Q091",
+			"Q094",
+			"Q112",
+			"Q113",
+			"Q129",
+			"Q245",
+			"Q534",
+			"Q905",
+			"Q906",
+			"Q930",
+		],
+		defaultPresetId: "continuous",
+		presets: buildTapePresets([12]),
+	},
 	{
 		id: "a30",
 		name: "A30",
@@ -429,4 +452,4 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
 	},
 ];
 
-export const BUILTIN_PRINTER_DRIVERS: PrinterDriver[] = [p12Driver, ...OTHER_DEFINITIONS.map(makeDriver)];
+export const BUILTIN_PRINTER_DRIVERS: PrinterDriver[] = BUILTIN_DEFINITIONS.map(makeDriver);

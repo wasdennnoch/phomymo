@@ -1,0 +1,141 @@
+import { alignRasterToWidth } from "@/core/rendering/dither";
+import { encodeEscPosMiniLzo } from "../minilzo";
+import {
+	ESCPOS_CMD,
+	MEDIA_TYPE_CONTINUOUS,
+	MEDIA_TYPE_GAP,
+	PHOMEMO_CMD,
+	mapDensityFromTable,
+	sendChunked,
+} from "../protocolUtils";
+import type { PrinterDefinition, PrinterDriver, PrinterTransport, RasterData } from "../types";
+
+const M110_DENSITY_VALUES = [2, 6, 13] as const;
+const DEFAULT_M110_HEAD_BYTES = 48;
+
+interface MSeriesPageConfig {
+	copies: number;
+	headBytes: number;
+	useLeftOffset: boolean;
+	useHardwareCopies: boolean;
+	useMiniLzo: boolean;
+	isUsb: boolean;
+	onProgress?: (percent: number) => void;
+}
+
+async function sendMSeriesSetup(transport: PrinterTransport, density: number, continuous: boolean): Promise<void> {
+	await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(density, M110_DENSITY_VALUES)));
+	await transport.delay(30);
+	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP));
+	await transport.delay(30);
+}
+
+async function sendMSeriesPage(
+	transport: PrinterTransport,
+	raster: RasterData,
+	config: MSeriesPageConfig,
+): Promise<void> {
+	let printRaster = raster;
+	if (config.useLeftOffset) {
+		const gapBytes = config.headBytes - raster.widthBytes;
+		if (gapBytes > 2) {
+			await transport.send(PHOMEMO_CMD.LEFT_OFFSET(gapBytes));
+			await transport.delay(20);
+		} else {
+			if (gapBytes !== 0) {
+				printRaster = alignRasterToWidth(raster, config.headBytes, "right");
+			}
+			await transport.send(PHOMEMO_CMD.LEFT_OFFSET(0));
+			await transport.delay(20);
+		}
+	}
+
+	await transport.send(ESCPOS_CMD.INIT);
+	if (config.useMiniLzo) {
+		await transport.send(PHOMEMO_CMD.COMPRESSION(true));
+		await transport.delay(20);
+	}
+	if (config.useHardwareCopies) {
+		await transport.send(PHOMEMO_CMD.COPIES(config.copies));
+		await transport.delay(20);
+	}
+	await transport.send(ESCPOS_CMD.RASTER_HEADER(printRaster.widthBytes, printRaster.heightLines));
+	const payload = config.useMiniLzo ? encodeEscPosMiniLzo(printRaster.data) : printRaster.data;
+	await sendChunked(transport, payload, config.isUsb ? 512 : 128, config.isUsb ? 10 : 20, config.onProgress);
+
+	if (config.useMiniLzo) {
+		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
+	}
+}
+
+/** Print Master QuinPrinter M-series (M110, M110S, M120, M200, M220, M221/M250/M260). */
+export function createMSeriesDriver(definition: PrinterDefinition): PrinterDriver {
+	const headBytes = definition.mSeries?.headBytes ?? definition.widthBytes ?? DEFAULT_M110_HEAD_BYTES;
+	const useLeftOffset = definition.mSeries?.useLeftOffset ?? false;
+	const useHardwareCopies = definition.mSeries?.useHardwareCopies ?? false;
+	const useMiniLzo = definition.mSeries?.useMiniLzo ?? false;
+
+	return {
+		definition,
+		handlesCopies: useHardwareCopies,
+		async print(transport, raster, options) {
+			const isUsb = (options.transportKind ?? transport.kind) === "usb";
+			const copies = Math.max(1, Math.round(options.copies ?? 1));
+
+			await sendMSeriesSetup(transport, options.density, options.continuous);
+			await sendMSeriesPage(transport, raster, {
+				copies,
+				headBytes,
+				useLeftOffset,
+				useHardwareCopies,
+				useMiniLzo,
+				isUsb,
+				onProgress: options.onProgress,
+			});
+
+			// Wait for page completion before returning so multi-copy/repeated jobs don't
+			// desynchronize the raster parser on M110-family firmware.
+			const printTimeMs = Math.max(2500, Math.ceil((raster.heightLines / 150) * 1000) + 1500);
+			if (transport.waitForPrintComplete) {
+				await transport.waitForPrintComplete(printTimeMs);
+			} else if (!useHardwareCopies) {
+				await transport.delay(printTimeMs);
+			}
+			if (!useHardwareCopies) {
+				await transport.delay(500);
+			}
+		},
+		async printDensityTest(transport, onProgress, transportKind) {
+			const isUsb = (transportKind ?? transport.kind) === "usb";
+			const stripHeight = 24;
+			const gapHeight = 8;
+			const barData = new Uint8Array(headBytes * stripHeight).fill(0xff);
+			const gapData = new Uint8Array(headBytes * gapHeight);
+			const totalLevels = M110_DENSITY_VALUES.length;
+
+			for (let idx = 0; idx < totalLevels; idx++) {
+				const uiLevel = idx + 1;
+				onProgress?.(Math.round((idx / totalLevels) * 100));
+				await sendMSeriesSetup(transport, uiLevel, true);
+				const isLast = idx === totalLevels - 1;
+				const data = isLast ? barData : new Uint8Array([...barData, ...gapData]);
+				const heightLines = isLast ? stripHeight : stripHeight + gapHeight;
+				await sendMSeriesPage(
+					transport,
+					{ data, widthBytes: headBytes, heightLines },
+					{
+						copies: 1,
+						headBytes,
+						useLeftOffset,
+						useHardwareCopies,
+						useMiniLzo,
+						isUsb,
+					},
+				);
+				await transport.delay(100);
+			}
+
+			onProgress?.(100);
+		},
+	};
+}
