@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { detectPrinterByDeviceName, getPrinterDriver, listPrinterDefinitions } from "../printers/registry";
+import {
+	detectPrinterByDeviceName,
+	getDefaultPrinter,
+	getPrinterDriver,
+	listPrinterDefinitions,
+} from "../printers/registry";
 import { POCKET_CMD } from "../printers/drivers/pocket";
 import { ESCPOS_CMD, PHOMEMO_CMD } from "../printers/protocolUtils";
 import { encodeEscPosMiniLzo, encodeTsplMode3MiniLzo, encodeTsplMode4MiniLzo } from "../printers/minilzo";
@@ -32,7 +37,19 @@ describe("multi-printer catalog, detection, and protocols", () => {
 	it("registers all built-in printer profiles with matching density labels and hardware-accurate presets", () => {
 		const defs = listPrinterDefinitions();
 		expect(defs.length).toBe(65);
+		expect(getDefaultPrinter().definition.id).toBe("p12");
 		expect(new Set(defs.map(d => d.id)).size).toBe(defs.length);
+
+		const naturalCompare = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
+		const byGroup = new Map<string, string[]>();
+		for (const def of defs) {
+			const list = byGroup.get(def.group) ?? [];
+			list.push(def.name);
+			byGroup.set(def.group, list);
+		}
+		for (const names of byGroup.values()) {
+			expect(names).toEqual([...names].sort(naturalCompare));
+		}
 
 		for (const def of defs) {
 			expect(def.densityLabels).toHaveLength(def.densityLevels);

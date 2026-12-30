@@ -11,7 +11,8 @@ for (const driver of BUILTIN_PRINTER_DRIVERS) {
 	registerPrinterDriver(driver);
 }
 
-const defaultDriver = BUILTIN_PRINTER_DRIVERS[0];
+const DEFAULT_PRINTER_ID = "p12";
+const defaultDriver = drivers.get(DEFAULT_PRINTER_ID) ?? BUILTIN_PRINTER_DRIVERS[0];
 
 export function getDefaultPrinter(): PrinterDriver {
 	return defaultDriver;
