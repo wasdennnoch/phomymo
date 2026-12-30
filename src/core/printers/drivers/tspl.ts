@@ -7,6 +7,9 @@ const encoder = new TextEncoder();
 
 type TsplBitmapMode = 0 | 1 | 3 | 4;
 
+const TSPL_ROUND_SENSOR_OFFSET_MM = 8;
+const QF368B_USB_PREAMBLE = new Uint8Array([0x1f, 0x1b, 0x1f, 0xfc]);
+
 const TSPL_CMD = {
 	CRLF: encoder.encode("\r\n"),
 	DENSITY: (level: number) => encoder.encode(`DENSITY ${level}\r\n`),
@@ -14,7 +17,7 @@ const TSPL_CMD = {
 	REFERENCE: (x = 0, y = 0) => encoder.encode(`REFERENCE ${x},${y}\r\n`),
 	OFFSET: (mm: number) => encoder.encode(`OFFSET ${mm} mm\r\n`),
 	SIZE: (widthMm: number, heightMm: number) => encoder.encode(`SIZE ${widthMm} mm,${heightMm} mm\r\n`),
-	GAP: (gapMm: number) => encoder.encode(`GAP ${gapMm.toFixed(2)} mm,0.00 mm\r\n`),
+	GAP: (gapMm: number, offsetMm = 0) => encoder.encode(`GAP ${gapMm.toFixed(2)} mm,${offsetMm.toFixed(2)} mm\r\n`),
 	DIRECTION: (dir: number, mirror = 0) => encoder.encode(`DIRECTION ${dir},${mirror}\r\n`),
 	CLS: () => encoder.encode("CLS\r\n"),
 	BITMAP_HEADER: (
@@ -30,8 +33,22 @@ const TSPL_CMD = {
 				? `BITMAP ${x},${y},${widthBytes},${heightDots},3,${compressedLen},`
 				: `BITMAP ${x},${y},${widthBytes},${heightDots},${mode},`,
 		),
-	PRINT: (copies = 1) => encoder.encode(`PRINT 1,${Math.max(1, Math.round(copies))}\r\n`),
+	PRINT: (copies = 1, endLine = "\r\n") => encoder.encode(`PRINT 1,${Math.max(1, Math.round(copies))}${endLine}`),
 } as const;
+
+function resolveRoundGapOffsetMm(
+	definition: PrinterDefinition,
+	widthMm: number,
+	heightMm: number,
+	continuous: boolean,
+	labelShape?: "rect" | "round",
+): number {
+	if (continuous || labelShape !== "round" || definition.maxPrintWidthMm < 100) return 0;
+	if (Math.abs(heightMm - widthMm) >= 3) return 0;
+	const halfW = widthMm / 2;
+	if (halfW <= TSPL_ROUND_SENSOR_OFFSET_MM) return 0;
+	return halfW - Math.sqrt(halfW * halfW - TSPL_ROUND_SENSOR_OFFSET_MM * TSPL_ROUND_SENSOR_OFFSET_MM);
+}
 
 function resolveTsplBitmapMode(
 	definition: PrinterDefinition,
@@ -49,6 +66,7 @@ function resolveTsplBitmapMode(
 export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 	const bitmapX = definition.tspl?.bitmapX ?? 0;
 	const densityValues = definition.tspl?.densityValues;
+	const printEndLine = definition.tspl?.printEndLine ?? "\r\n";
 
 	return {
 		definition,
@@ -61,6 +79,13 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 				? mapDensityFromTable(options.density, densityValues)
 				: mapLinearDensity(options.density, definition.densityLevels, 15);
 			const gapMm = options.continuous ? 0 : (definition.tspl?.gapMm ?? 3);
+			const gapOffsetMm = resolveRoundGapOffsetMm(
+				definition,
+				widthMm,
+				heightMm,
+				options.continuous,
+				options.labelShape,
+			);
 			const isUsb = (options.transportKind ?? transport.kind) === "usb";
 			const bitmapMode = resolveTsplBitmapMode(definition, transport, isUsb);
 
@@ -77,6 +102,11 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 						? encodeTsplMode3MiniLzo(inverted)
 						: inverted;
 
+			if (isUsb && transport.getDeviceName().toUpperCase().includes("QF368B")) {
+				await transport.send(QF368B_USB_PREAMBLE);
+				await transport.delay(20);
+			}
+
 			await transport.send(TSPL_CMD.CRLF);
 			await transport.send(TSPL_CMD.DENSITY(tsplDensity));
 			await transport.delay(20);
@@ -87,7 +117,7 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 			await transport.delay(20);
 			await transport.send(TSPL_CMD.SIZE(widthMm, heightMm));
 			await transport.delay(20);
-			await transport.send(TSPL_CMD.GAP(gapMm));
+			await transport.send(TSPL_CMD.GAP(gapMm, gapOffsetMm));
 			await transport.delay(20);
 			await transport.send(TSPL_CMD.DIRECTION(0, 0));
 			await transport.delay(20);
@@ -108,7 +138,7 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 
 			await transport.send(TSPL_CMD.CRLF);
 			await transport.delay(20);
-			await transport.send(TSPL_CMD.PRINT(copies));
+			await transport.send(TSPL_CMD.PRINT(copies, printEndLine));
 		},
 	};
 }

@@ -102,6 +102,40 @@ export function rotateRaster90CW(raster: RasterData): RasterData {
 	};
 }
 
+/**
+ * Rotate 1-bit packed raster data 90 degrees counter-clockwise (used for S821 A5 portrait sheets).
+ */
+export function rotateRaster90CCW(raster: RasterData): RasterData {
+	const { data, widthBytes, heightLines } = raster;
+	const srcWidthPx = widthBytes * 8;
+	const srcHeightPx = heightLines;
+
+	const dstWidthPx = srcHeightPx;
+	const dstHeightPx = srcWidthPx;
+	const dstWidthBytes = Math.ceil(dstWidthPx / 8);
+	const rotated = new Uint8Array(dstWidthBytes * dstHeightPx);
+
+	for (let srcY = 0; srcY < srcHeightPx; srcY++) {
+		for (let srcX = 0; srcX < srcWidthPx; srcX++) {
+			const srcByteIdx = srcY * widthBytes + (srcX >> 3);
+			const srcBitIdx = 7 - (srcX & 7);
+			if ((data[srcByteIdx] >> srcBitIdx) & 1) {
+				const dstX = srcY;
+				const dstY = srcWidthPx - 1 - srcX;
+				const dstByteIdx = dstY * dstWidthBytes + (dstX >> 3);
+				const dstBitIdx = 7 - (dstX & 7);
+				rotated[dstByteIdx] |= 1 << dstBitIdx;
+			}
+		}
+	}
+
+	return {
+		data: rotated,
+		widthBytes: dstWidthBytes,
+		heightLines: dstHeightPx,
+	};
+}
+
 function reverseByteBits(byte: number): number {
 	let b = byte;
 	b = ((b & 0xf0) >> 4) | ((b & 0x0f) << 4);

@@ -188,7 +188,12 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 		],
 		defaultPresetId: "a4",
 		presets: A4_SHEETS_203,
-		pocket: { feedCount: 0, useMiniLzo: false, sheetMediaType: 0x38 },
+		pocket: {
+			feedCount: 0,
+			useMiniLzo: false,
+			sheetMediaType: 0x38,
+			sheetHeightDots: { a4: 2338, letter: 2208 },
+		},
 	}),
 	definePocketPrinter({
 		id: "tp81",
@@ -268,7 +273,12 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 		],
 		defaultPresetId: "a4",
 		presets: A4_SHEETS_203,
-		pocket: { feedCount: 0, useMiniLzo: false, sheetMediaType: 0x38 },
+		pocket: {
+			feedCount: 0,
+			useMiniLzo: false,
+			sheetMediaType: 0x38,
+			sheetHeightDots: { a4: 2320, letter: 2208 },
+		},
 	}),
 	definePocketPrinter({
 		id: "m832t",
@@ -303,7 +313,13 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 		],
 		defaultPresetId: "a4",
 		presets: A4_ROLL_SHEETS_203,
-		pocket: { feedCount: 17, useMiniLzo: true, sheetMediaType: 0x38, sendRollSheetMode: true },
+		pocket: {
+			feedCount: 17,
+			useMiniLzo: true,
+			sheetMediaType: 0x38,
+			sendRollSheetMode: true,
+			sheetHeightDots: { a4: 2338, letter: 2208 },
+		},
 	}),
 	definePocketPrinter({
 		id: "m832",
@@ -342,7 +358,13 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 		],
 		defaultPresetId: "a4",
 		presets: A4_ROLL_SHEETS_300,
-		pocket: { feedCount: 17, useMiniLzo: true, sheetMediaType: 0x38, sendRollSheetMode: true },
+		pocket: {
+			feedCount: 17,
+			useMiniLzo: true,
+			sheetMediaType: 0x38,
+			sendRollSheetMode: true,
+			sheetHeightDots: { a4: 3483, letter: 3294 },
+		},
 	}),
 	definePocketPrinter({
 		id: "p831",
@@ -423,6 +445,7 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 			sendPaperSize: true,
 			sendRollSheetMode: true,
 			sheetBottomPadMm: 20,
+			sheetHeightDots: { a4: 3483, letter: 3294 },
 		},
 	}),
 	definePocketPrinter({
@@ -439,6 +462,6 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["S821BT", "S821K", "S821", "S822", "S823", "Q142", "Q145", "Q213", "Q214", "Q248"],
 		defaultPresetId: "a4",
 		presets: A4_SHEETS_203,
-		pocket: { feedCount: 0, useMiniLzo: true, sheetMediaType: 0x26, sendPaperSize: true },
+		pocket: { feedCount: 0, useMiniLzo: true, sheetMediaType: 0x26, sendPaperSize: true, rotateA5: true },
 	}),
 ];

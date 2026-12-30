@@ -10,14 +10,14 @@ import { ESCPOS_CMD, PHOMEMO_CMD } from "../printers/protocolUtils";
 import { encodeEscPosMiniLzo, encodeTsplMode3MiniLzo, encodeTsplMode4MiniLzo } from "../printers/minilzo";
 import type { PrinterTransport, RasterData } from "../printers/types";
 
-function createMockTransport(kind: "ble" | "usb" = "ble") {
+function createMockTransport(kind: "ble" | "usb" = "ble", deviceName = "MockPrinter") {
 	const sent: Uint8Array[] = [];
 	const transport: PrinterTransport = {
 		kind,
 		connect: async () => true,
 		disconnect: async () => {},
 		isConnected: () => true,
-		getDeviceName: () => "MockPrinter",
+		getDeviceName: () => deviceName,
 		send: async bytes => {
 			sent.push(new Uint8Array(bytes));
 		},
@@ -274,6 +274,18 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(Array.from(d50.sent[0])).toEqual([0x1f, 0x11, 0x02, 1]);
 		expect(Array.from(d50.sent.at(-1)!)).toEqual([0x1b, 0x64, 0x11]);
 
+		// D50 continuous over USB: appends 1F F0 05 00 page footer after 1B 64 11
+		const d50Usb = createMockTransport("usb", "D50");
+		await getPrinterDriver("d50").print(d50Usb.transport, sampleRaster, {
+			density: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		expect(Array.from(d50Usb.sent.at(-2)!)).toEqual([0x1b, 0x64, 0x11]);
+		expect(Array.from(d50Usb.sent.at(-1)!)).toEqual([0x1f, 0xf0, 0x05, 0x00]);
+
 		// A30 continuous: clamps >12B rotated width to 12B head, sends 1B 64 0C once after final copy
 		const a30Cont = createMockTransport("ble");
 		const wideTapeRaster: RasterData = {
@@ -441,6 +453,32 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(Array.from(m420.sent[3])).toEqual(Array.from(ESCPOS_CMD.INIT));
 		expect(Array.from(m420.sent.at(-1)!)).toEqual([0x1b, 0x64, 0x06]);
 
+		// M420 over USB continuous: sends 1B 64 05 (not 0x06) before 1F F0 05/03
+		const m420Usb = createMockTransport("usb", "M420");
+		await getPrinterDriver("m420").print(m420Usb.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		expect(Array.from(m420Usb.sent.at(-3)!)).toEqual([0x1b, 0x64, 0x05]);
+		expect(Array.from(m420Usb.sent.at(-2)!)).toEqual([0x1f, 0xf0, 0x05, 0x00]);
+		expect(Array.from(m420Usb.sent.at(-1)!)).toEqual([0x1f, 0xf0, 0x03, 0x00]);
+
+		// M108 over USB continuous: sends 1F 11 11 preamble and 0A 0A 0A before 1F F0 03 00
+		const m108Usb = createMockTransport("usb", "M108");
+		await getPrinterDriver("m110").print(m108Usb.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		expect(m108Usb.sent.some(p => p.length === 3 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x11)).toBe(true);
+		expect(Array.from(m108Usb.sent.at(-2)!)).toEqual([0x0a, 0x0a, 0x0a]);
+		expect(Array.from(m108Usb.sent.at(-1)!)).toEqual([0x1f, 0xf0, 0x03, 0x00]);
+
 		// E600S: per-copy MiniLZO + 00 00 00 1F F0 05 00 page footer + 00 00 00 1F F0 03 00 job footer
 		const e600 = createMockTransport("ble");
 		await getPrinterDriver("e600s").print(e600.transport, sampleRaster, {
@@ -521,6 +559,36 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(Array.from(s821.sent[4])).toEqual([0x1b, 0x4e, 0x17, 0x04]); // Letter
 		expect(Array.from(s821.sent[5])).toEqual([0x1f, 0x11, 0x35, 0x01]);
 		expect(s821.sent.some(p => p[0] === 0x1b && p[1] === 0x64)).toBe(false);
+
+		// S821 A5 portrait sheet: rotates -90 deg CCW and sends paper code 1B 4E 17 01
+		const s821A5 = createMockTransport("ble");
+		const asymA5: RasterData = { data: new Uint8Array([0x80, 0x00]), widthBytes: 1, heightLines: 2 };
+		await getPrinterDriver("s821").print(s821A5.transport, asymA5, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 148,
+			labelHeightMm: 210,
+		});
+		expect(Array.from(s821A5.sent[4])).toEqual([0x1b, 0x4e, 0x17, 0x01]);
+		// 8x2 rotated 90 deg CCW -> 2x8 (widthBytes=1, heightLines=8)
+		expect(Array.from(s821A5.sent[6])).toEqual(Array.from(ESCPOS_CMD.RASTER_HEADER(1, 8)));
+
+		// TP81 A4 sheet pads bottom to exact 2320 physical dots
+		const tp81A4 = createMockTransport("usb");
+		await getPrinterDriver("tp81").print(tp81A4.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 210,
+			labelHeightMm: 297,
+		});
+		const tp81Hdr = tp81A4.sent.find(p => p.length === 8 && p[0] === 0x1d && p[1] === 0x76)!;
+		expect(tp81Hdr[6] | (tp81Hdr[7] << 8)).toBe(2320);
 
 		// Portable A4 roll+sheet mode (M832): sends 1F 11 3C 02 for wide roll and 17 trailing feeds
 		const m832Roll = createMockTransport("ble");
@@ -647,7 +715,36 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(d520Text.at(-1)).toBe("PRINT 1,2\r\n");
 		expect(d520Text).not.toContain("END\r\n");
 
-		// B246D uses x=4 bitmap offset in Mode 3
+		// Round 50x50mm label on 4-inch TSPL: applies sensorOffset=8mm GAP compensation (25 - sqrt(625 - 64) = 1.31mm)
+		const pm241Round = createMockTransport("usb");
+		await getPrinterDriver("pm241").print(pm241Round.transport, sampleRaster, {
+			density: 6,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 50,
+			labelHeightMm: 50,
+			labelShape: "round",
+		});
+		expect(pm241Round.sent.map(p => new TextDecoder().decode(p))).toContain("GAP 3.00 mm,1.31 mm\r\n");
+
+		// QF368B over USB: prepends 1F 1B 1F FC preamble before TSPL commands
+		const qf368bUsb = createMockTransport("usb", "QF368B");
+		await getPrinterDriver("qf238b").print(qf368bUsb.transport, sampleRaster, {
+			density: 6,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 76,
+			labelHeightMm: 51,
+		});
+		expect(Array.from(qf368bUsb.sent[0])).toEqual([0x1f, 0x1b, 0x1f, 0xfc]);
+
+		// B246D uses x=4 bitmap offset in Mode 3 and \n\r after PRINT
 		const b246d = createMockTransport("ble");
 		await getPrinterDriver("b246d").print(b246d.transport, sampleRaster, {
 			density: 6,
@@ -661,6 +758,7 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		});
 		const b246dText = b246d.sent.map(p => new TextDecoder().decode(p));
 		expect(b246dText.some(t => t.startsWith("BITMAP 4,0,4,8,3,"))).toBe(true);
+		expect(b246dText.at(-1)).toBe("PRINT 1,1\n\r");
 
 		// M20 Pro uses Mode 1 uncompressed inverted bitmap and [2, 6, 13] density
 		const m20Pro = createMockTransport("ble");

@@ -86,6 +86,7 @@ export interface PrinterDefinition {
 		bitmapMode?: "auto" | 0 | 1 | 3 | 4;
 		bitmapX?: number;
 		densityValues?: readonly number[];
+		printEndLine?: string;
 	};
 	labelifeEscPos?: {
 		headBytes: number;
@@ -106,6 +107,7 @@ export interface PrinterDefinition {
 		continuousFeedLines: number;
 		continuousPadMm?: number;
 		feedOnceAtEnd?: boolean;
+		usbPageFooter?: boolean;
 	};
 	mSeries?: {
 		headBytes: number;
@@ -115,6 +117,7 @@ export interface PrinterDefinition {
 		useMiniLzo?: boolean;
 		sendCompressionOffBeforeInit?: boolean;
 		continuousFeedLines?: number;
+		usbContinuousFeedLines?: number;
 		e600Footer?: boolean;
 	};
 	pocket?: {
@@ -124,6 +127,8 @@ export interface PrinterDefinition {
 		sendPaperSize?: boolean;
 		sendRollSheetMode?: boolean;
 		sheetBottomPadMm?: number;
+		sheetHeightDots?: { a4: number; letter?: number };
+		rotateA5?: boolean;
 	};
 }
 

@@ -248,7 +248,7 @@ export const SHIPPING_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["B246D"],
 		defaultPresetId: "102x152",
 		presets: PM241_PRESETS,
-		tspl: { gapMm: 3, bitmapMode: 3, bitmapX: 4 },
+		tspl: { gapMm: 3, bitmapMode: 3, bitmapX: 4, printEndLine: "\n\r" },
 	}),
 	defineTsplPrinter({
 		id: "m128",

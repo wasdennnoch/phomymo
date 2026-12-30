@@ -204,7 +204,12 @@ export const M_SERIES_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["M421", "M420", "Q379", "Q380"],
 		defaultPresetId: "100x50",
 		presets: PRESETS_114,
-		mSeries: { headBytes: 114, sendCompressionOffBeforeInit: true, continuousFeedLines: 0x06 },
+		mSeries: {
+			headBytes: 114,
+			sendCompressionOffBeforeInit: true,
+			continuousFeedLines: 0x06,
+			usbContinuousFeedLines: 0x05,
+		},
 	}),
 	defineMSeriesPrinter({
 		id: "e50",

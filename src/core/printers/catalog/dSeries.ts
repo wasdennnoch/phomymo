@@ -101,6 +101,6 @@ export const D_SERIES_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["D50", "P50", "Q083", "Q136"],
 		defaultPresetId: "50x24",
 		presets: D50_PRESETS,
-		dSeries: { headBytes: 24, continuousFeedLines: 0x11 },
+		dSeries: { headBytes: 24, continuousFeedLines: 0x11, usbPageFooter: true },
 	}),
 ];

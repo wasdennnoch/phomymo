@@ -5,6 +5,7 @@ import {
 	PHOMEMO_CMD,
 	mapDensityFromTable,
 	padRasterRows,
+	rotateRaster90CCW,
 	sendChunked,
 } from "../protocolUtils";
 import type { PrinterDefinition, PrinterDriver, PrinterTransport, RasterData } from "../types";
@@ -26,13 +27,24 @@ export const POCKET_CMD = {
 	FEED_STEP: PHOMEMO_CMD.FEED_LINES(2),
 } as const;
 
-function resolvePaperSizeCode(widthMm?: number, heightMm?: number): number {
+function resolvePaperSizeCode(widthMm?: number, heightMm?: number, rotateA5 = false): number {
 	const w = widthMm ?? 210;
 	const h = heightMm ?? 297;
 	if (w >= 214 && h <= 285) return 0x04; // US Letter
-	if (w <= 155) return 0x03; // A5
+	if (w <= 155) return rotateA5 ? 0x01 : 0x03; // A5 (0x01 = rotated -90 deg on S821)
 	if (w <= 185) return 0x02; // B5
 	return 0x00; // A4
+}
+
+function resolveTargetSheetDots(
+	sheetHeightDots: { a4: number; letter?: number } | undefined,
+	widthMm?: number,
+	heightMm?: number,
+): number {
+	if (!sheetHeightDots || widthMm === undefined || heightMm === undefined) return 0;
+	if (widthMm >= 214 && heightMm <= 285) return sheetHeightDots.letter ?? 0;
+	if (widthMm >= 200 && heightMm >= 270) return sheetHeightDots.a4;
+	return 0;
 }
 
 interface PocketPageConfig {
@@ -42,6 +54,7 @@ interface PocketPageConfig {
 	useMiniLzo: boolean;
 	sendPaperSize: boolean;
 	sendRollSheetMode: boolean;
+	rotateA5: boolean;
 	labelWidthMm?: number;
 	labelHeightMm?: number;
 	chunkSize: number;
@@ -67,7 +80,9 @@ async function sendPocketPage(
 	await transport.delay(20);
 
 	if (config.sendPaperSize && !config.continuous) {
-		await transport.send(POCKET_CMD.PAPER_SIZE(resolvePaperSizeCode(config.labelWidthMm, config.labelHeightMm)));
+		await transport.send(
+			POCKET_CMD.PAPER_SIZE(resolvePaperSizeCode(config.labelWidthMm, config.labelHeightMm, config.rotateA5)),
+		);
 		await transport.delay(20);
 	}
 	if (config.sendRollSheetMode) {
@@ -99,6 +114,8 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 	const sendPaperSize = cfg?.sendPaperSize ?? false;
 	const sendRollSheetMode = cfg?.sendRollSheetMode ?? false;
 	const sheetBottomPadMm = cfg?.sheetBottomPadMm ?? 0;
+	const sheetHeightDots = cfg?.sheetHeightDots;
+	const rotateA5 = cfg?.rotateA5 ?? false;
 	const dotsPerMm = definition.dpi / 25.4;
 	const chunkSize = definition.dpi >= 300 || useMiniLzo ? 256 : 128;
 
@@ -110,9 +127,17 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 			const effectiveChunkSize = isUsb ? 512 : chunkSize;
 			const chunkDelayMs = isUsb ? 10 : 20;
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
+			const shouldRotateA5 = rotateA5 && !options.continuous && (options.labelWidthMm ?? 210) <= 155;
+			const orientedRaster = shouldRotateA5 ? rotateRaster90CCW(raster) : raster;
 			const extraPadMm = !options.continuous ? sheetBottomPadMm : 0;
-			const trailRows = Math.round((options.trailMarginMm + extraPadMm) * dotsPerMm);
-			const printRaster = padRasterRows(raster, 0, trailRows);
+			let trailRows = Math.round((options.trailMarginMm + extraPadMm) * dotsPerMm);
+			if (!options.continuous && !shouldRotateA5) {
+				const targetDots = resolveTargetSheetDots(sheetHeightDots, options.labelWidthMm, options.labelHeightMm);
+				if (targetDots > orientedRaster.heightLines + trailRows) {
+					trailRows = targetDots - orientedRaster.heightLines;
+				}
+			}
+			const printRaster = padRasterRows(orientedRaster, 0, trailRows);
 
 			for (let copy = 0; copy < copies; copy++) {
 				await sendPocketPage(transport, printRaster, {
@@ -122,6 +147,7 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 					useMiniLzo,
 					sendPaperSize,
 					sendRollSheetMode,
+					rotateA5,
 					labelWidthMm: options.labelWidthMm,
 					labelHeightMm: options.labelHeightMm,
 					chunkSize: effectiveChunkSize,
@@ -174,6 +200,7 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 						useMiniLzo,
 						sendPaperSize: false,
 						sendRollSheetMode,
+						rotateA5: false,
 						chunkSize: effectiveChunkSize,
 						chunkDelayMs,
 					},

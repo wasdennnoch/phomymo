@@ -14,6 +14,7 @@ import type { PrinterDefinition, PrinterDriver, PrinterTransport } from "../type
 const D_SERIES_DENSITY_VALUES = [1, 2, 4] as const;
 const DEFAULT_D_SERIES_HEAD_BYTES = 12;
 const DEFAULT_D_SERIES_FEED_LINES = 0x17;
+const USB_PAGE_FOOTER = new Uint8Array([0x1f, 0xf0, 0x05, 0x00]);
 
 async function sendDSeriesSetup(transport: PrinterTransport, density: number, continuous: boolean): Promise<void> {
 	await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(density, D_SERIES_DENSITY_VALUES)));
@@ -28,6 +29,7 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 	const continuousFeedLines = definition.dSeries?.continuousFeedLines ?? DEFAULT_D_SERIES_FEED_LINES;
 	const continuousPadMm = definition.dSeries?.continuousPadMm ?? 0;
 	const feedOnceAtEnd = definition.dSeries?.feedOnceAtEnd ?? false;
+	const usbPageFooter = definition.dSeries?.usbPageFooter ?? false;
 	const dotsPerMm = definition.dpi / 25.4;
 
 	return {
@@ -70,6 +72,9 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 							await transport.delay(100);
 							await transport.send(PHOMEMO_CMD.FEED_LINES(continuousFeedLines));
 						}
+						if (isUsb && usbPageFooter) {
+							await transport.send(USB_PAGE_FOOTER);
+						}
 					}
 				}
 				return;
@@ -85,6 +90,9 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 			}
 			await transport.send(ESCPOS_CMD.RASTER_HEADER(rotated.widthBytes, rotated.heightLines));
 			await sendChunked(transport, rotated.data, chunkSize, chunkDelay, options.onProgress);
+			if (isUsb && usbPageFooter) {
+				await transport.send(USB_PAGE_FOOTER);
+			}
 		},
 		async printDensityTest(transport, onProgress, transportKind) {
 			const isUsb = (transportKind ?? transport.kind) === "usb";

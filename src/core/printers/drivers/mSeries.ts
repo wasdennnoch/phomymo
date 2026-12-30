@@ -16,6 +16,13 @@ const E600_PAGE_FOOTER = new Uint8Array([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x05, 0x0
 const E600_JOB_FOOTER = new Uint8Array([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x03, 0x00]);
 const USB_PAGE_FOOTER = new Uint8Array([0x1f, 0xf0, 0x05, 0x00]);
 const USB_JOB_FOOTER = new Uint8Array([0x1f, 0xf0, 0x03, 0x00]);
+const M108_USB_PREAMBLE = new Uint8Array([0x1f, 0x11, 0x11]);
+const M108_USB_CONTINUOUS_TRAILER = new Uint8Array([0x0a, 0x0a, 0x0a]);
+
+function isM108FamilyDevice(deviceName: string): boolean {
+	const upper = deviceName.trim().toUpperCase();
+	return upper.startsWith("M102") || upper.startsWith("M105") || upper.startsWith("M108");
+}
 
 interface MSeriesPageConfig {
 	copies: number;
@@ -25,6 +32,7 @@ interface MSeriesPageConfig {
 	useMiniLzo: boolean;
 	sendCompressionOffBeforeInit: boolean;
 	continuousFeedLines?: number;
+	usbContinuousFeedLines?: number;
 	e600Footer: boolean;
 	continuous: boolean;
 	isUsb: boolean;
@@ -92,6 +100,12 @@ async function sendMSeriesPage(
 
 	// Official QY_Printer Linux & ChromeOS USB drivers send uncompressed raster with 1F F0 05/03 footers
 	const useMiniLzo = config.useMiniLzo && !config.isUsb;
+	const isM108Usb = config.isUsb && isM108FamilyDevice(transport.getDeviceName());
+
+	if (isM108Usb) {
+		await transport.send(M108_USB_PREAMBLE);
+		await transport.delay(20);
+	}
 
 	if (config.sendCompressionOffBeforeInit || config.isUsb) {
 		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
@@ -114,11 +128,17 @@ async function sendMSeriesPage(
 	if (useMiniLzo) {
 		await transport.send(PHOMEMO_CMD.COMPRESSION(false));
 	}
-	if (config.continuous && config.continuousFeedLines !== undefined) {
-		await transport.send(PHOMEMO_CMD.FEED_LINES(config.continuousFeedLines));
+	const feedLines = config.isUsb
+		? (config.usbContinuousFeedLines ?? config.continuousFeedLines)
+		: config.continuousFeedLines;
+	if (config.continuous && feedLines !== undefined) {
+		await transport.send(PHOMEMO_CMD.FEED_LINES(feedLines));
 	}
 	if (config.isUsb) {
 		await transport.send(USB_PAGE_FOOTER);
+		if (config.continuous && isM108Usb) {
+			await transport.send(M108_USB_CONTINUOUS_TRAILER);
+		}
 		await transport.send(USB_JOB_FOOTER);
 	}
 }
@@ -133,6 +153,7 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 	const useMiniLzo = cfg?.useMiniLzo ?? false;
 	const sendCompressionOffBeforeInit = cfg?.sendCompressionOffBeforeInit ?? false;
 	const continuousFeedLines = cfg?.continuousFeedLines;
+	const usbContinuousFeedLines = cfg?.usbContinuousFeedLines;
 	const e600Footer = cfg?.e600Footer ?? false;
 	const handlesCopies = useHardwareCopies || e600Footer;
 
@@ -152,6 +173,7 @@ export function createMSeriesDriver(definition: PrinterDefinition): PrinterDrive
 				useMiniLzo,
 				sendCompressionOffBeforeInit,
 				continuousFeedLines,
+				usbContinuousFeedLines,
 				e600Footer,
 				continuous: options.continuous,
 				isUsb,
