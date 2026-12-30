@@ -1,11 +1,12 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { temporal } from "zundo";
 import * as v from "valibot";
 import {
 	AVAILABLE_FONTS,
 	ELEMENT_MIN_SIZES,
 	LABEL_LIMITS,
+	LabelElementSchema,
 	LabelSizeSchema,
 	PX_PER_MM,
 	type BarcodeElement,
@@ -217,6 +218,34 @@ function applyElementPatch(
 
 // Full label height on 12-15mm tape, capped at 16mm (128px) on taller die-cut/shipping labels.
 const MAX_DEFAULT_ELEMENT_HEIGHT_PX = 16 * PX_PER_MM;
+
+function normalizeElementFonts(elements: LabelElement[]): LabelElement[] {
+	return elements.map(el => (el.type === "text" ? { ...el, fontFamily: normalizeFontFamily(el.fontFamily) } : el));
+}
+
+const safeLocalStorage: StateStorage = {
+	getItem: name => {
+		try {
+			return localStorage.getItem(name);
+		} catch {
+			return null;
+		}
+	},
+	setItem: (name, value) => {
+		try {
+			localStorage.setItem(name, value);
+		} catch {
+			// Ignore QuotaExceededError (e.g. oversized embedded image) so editing still works.
+		}
+	},
+	removeItem: name => {
+		try {
+			localStorage.removeItem(name);
+		} catch {
+			// Ignore storage errors
+		}
+	},
+};
 
 export const useDesignStore = create<DesignState>()(
 	persist(
@@ -524,9 +553,7 @@ export const useDesignStore = create<DesignState>()(
 					setNewElementPlacement: newElementPlacement => set({ newElementPlacement }),
 
 					loadDesign: (name, labelSize, elements) => {
-						const normalized = elements.map(el =>
-							el.type === "text" ? { ...el, fontFamily: normalizeFontFamily(el.fontFamily) } : el,
-						);
+						const normalized = normalizeElementFonts(elements);
 						set({
 							currentDesignName: name,
 							elements: normalized,
@@ -568,27 +595,45 @@ export const useDesignStore = create<DesignState>()(
 		),
 		{
 			name: "phomymo-label-size-v2",
+			storage: createJSONStorage(() => safeLocalStorage),
 			partialize: state => ({
+				elements: state.elements,
+				currentDesignName: state.currentDesignName,
 				labelSize: state.labelSize,
 				constrainToBounds: state.constrainToBounds,
 				newElementPlacement: state.newElementPlacement,
 			}),
 			merge: (persisted, current) => {
 				const raw = persisted as
-					{ labelSize?: unknown; constrainToBounds?: unknown; newElementPlacement?: unknown } | undefined;
-				const parsed = v.safeParse(LabelSizeSchema, raw?.labelSize);
+					| {
+							elements?: unknown;
+							currentDesignName?: unknown;
+							labelSize?: unknown;
+							constrainToBounds?: unknown;
+							newElementPlacement?: unknown;
+					  }
+					| undefined;
+				const parsedSize = v.safeParse(LabelSizeSchema, raw?.labelSize);
+				const parsedElements = v.safeParse(v.array(LabelElementSchema), raw?.elements);
+				const elements = parsedElements.success ? normalizeElementFonts(parsedElements.output) : current.elements;
+				const currentDesignName =
+					typeof raw?.currentDesignName === "string" && raw.currentDesignName.trim().length > 0
+						? raw.currentDesignName
+						: current.currentDesignName;
 				const constrainToBounds =
 					typeof raw?.constrainToBounds === "boolean" ? raw.constrainToBounds : current.constrainToBounds;
 				const validPlacements: NewElementPlacement[] = ["auto", "right", "below", "center"];
 				const newElementPlacement = validPlacements.includes(raw?.newElementPlacement as NewElementPlacement)
 					? (raw?.newElementPlacement as NewElementPlacement)
 					: current.newElementPlacement;
-				if (!parsed.success) return { ...current, constrainToBounds, newElementPlacement };
+				const nextLabelSize = parsedSize.success ? parsedSize.output : current.labelSize;
 				return {
 					...current,
+					elements,
+					currentDesignName,
 					constrainToBounds,
 					newElementPlacement,
-					labelSize: syncAutoWidth(current.elements, parsed.output),
+					labelSize: syncAutoWidth(elements, nextLabelSize),
 				};
 			},
 		},

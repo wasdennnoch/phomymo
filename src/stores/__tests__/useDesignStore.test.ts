@@ -185,4 +185,53 @@ describe("useDesignStore", () => {
 		const rightEl = useDesignStore.getState().elements.find(e => e.id === rightId)!;
 		expect(rightEl.x).toBe(Math.round((102 * PX_PER_MM - 200) / 2) + 200);
 	});
+
+	it("persists current design elements and name to localStorage and restores on rehydrate", async () => {
+		useDesignStore.getState().setDesignName("Workshop Bin");
+		useDesignStore.getState().addText({ text: "M4 Bolts", width: 200 });
+		useDesignStore.getState().addQr({ qrData: "https://example.org" });
+
+		// Simulate a fresh page load by resetting in-memory state (without touching localStorage) and rehydrating
+		const snapshot = localStorage.getItem("phomymo-label-size-v2");
+		expect(snapshot).not.toBeNull();
+		useDesignStore.setState({
+			elements: [],
+			currentDesignName: "Untitled Label",
+			labelSize: getDefaultLabelSize(),
+		});
+		localStorage.setItem("phomymo-label-size-v2", snapshot!);
+
+		await useDesignStore.persist.rehydrate();
+		expect(useDesignStore.getState().currentDesignName).toBe("Workshop Bin");
+		expect(useDesignStore.getState().elements).toHaveLength(2);
+		expect(useDesignStore.getState().elements[0].type).toBe("text");
+
+		// Invalid persisted image URL is safely rejected without breaking labelSize restore
+		useDesignStore.setState({ elements: [], labelSize: getDefaultLabelSize() });
+		localStorage.setItem(
+			"phomymo-label-size-v2",
+			JSON.stringify({
+				state: {
+					elements: [
+						{
+							id: "bad-img",
+							type: "image",
+							x: 0,
+							y: 0,
+							width: 40,
+							height: 40,
+							imageData: "https://tracker.example/evil.png",
+							naturalWidth: 1,
+							naturalHeight: 1,
+						},
+					],
+					labelSize: { mode: "custom", widthMm: 50, heightMm: 25, continuous: false, autoWidth: false },
+				},
+				version: 0,
+			}),
+		);
+		await useDesignStore.persist.rehydrate();
+		expect(useDesignStore.getState().elements).toEqual([]);
+		expect(useDesignStore.getState().labelSize.widthMm).toBe(50);
+	});
 });

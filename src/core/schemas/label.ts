@@ -109,7 +109,7 @@ const QrElementSchema = v.object({
 	errorCorrection: v.optional(v.picklist(["L", "M", "Q", "H"]), "M"),
 });
 
-const LabelElementSchema = v.variant("type", [
+export const LabelElementSchema = v.variant("type", [
 	TextElementSchema,
 	ShapeElementSchema,
 	ImageElementSchema,
