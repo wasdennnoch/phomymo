@@ -2,8 +2,10 @@ import {
 	Barcode,
 	Circle,
 	Copy,
+	Eraser,
 	ImagePlus,
 	Minus,
+	MoreHorizontal,
 	Pencil,
 	QrCode,
 	Redo2,
@@ -145,20 +147,20 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
 				</>
 			)}
 
-			{elementsCount > 0 && (
-				<div className="ml-auto">
-					<Button
-						variant="ghost"
-						size="sm"
-						className="text-neutral-500"
-						onClick={() => {
-							clearDesign();
-							clearSelection();
-						}}>
-						Clear
-					</Button>
-				</div>
-			)}
+			<div className="ml-auto">
+				<Button
+					variant="outline"
+					size="sm"
+					data-testid="desktop-clear-btn"
+					disabled={elementsCount === 0}
+					className="text-neutral-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+					onClick={() => {
+						clearDesign();
+						clearSelection();
+					}}>
+					<Eraser className="h-3.5 w-3.5" /> Clear
+				</Button>
+			</div>
 		</div>
 	);
 }
@@ -171,6 +173,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 	const addQr = useDesignStore(s => s.addQr);
 	const deleteElements = useDesignStore(s => s.deleteElements);
 	const duplicateElements = useDesignStore(s => s.duplicateElements);
+	const clearDesign = useDesignStore(s => s.clearDesign);
 
 	const selectedIds = useEditorStore(s => s.selectedIds);
 	const select = useEditorStore(s => s.select);
@@ -181,6 +184,27 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 	const canUndo = useStore(useDesignStore.temporal, s => s.pastStates.length > 0);
 	const canRedo = useStore(useDesignStore.temporal, s => s.futureStates.length > 0);
 	const selectedSingle = selectedIds.length === 1 ? elements.find(e => e.id === selectedIds[0]) : null;
+
+	const mobileMoreItems = [
+		{
+			id: "barcode",
+			label: "Barcode",
+			icon: <Barcode className="h-3.5 w-3.5" />,
+			onSelect: () => select([addBarcode()]),
+		},
+		{
+			id: "qr",
+			label: "QR Code",
+			icon: <QrCode className="h-3.5 w-3.5" />,
+			onSelect: () => select([addQr()]),
+		},
+		{
+			id: "image",
+			label: "Image",
+			icon: <ImagePlus className="h-3.5 w-3.5" />,
+			onSelect: onOpenImagePicker,
+		},
+	];
 
 	return (
 		<div
@@ -253,41 +277,31 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 					<button
 						type="button"
 						onClick={() => select([addShape("rectangle")])}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
 						<Square className="h-4 w-4" />
 						<span>Shape</span>
 					</button>
 
-					<button
-						type="button"
-						onClick={() => select([addBarcode()])}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
-						<Barcode className="h-4 w-4" />
-						<span>Barcode</span>
-					</button>
-
-					<button
-						type="button"
-						onClick={() => select([addQr()])}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
-						<QrCode className="h-4 w-4" />
-						<span>QR</span>
-					</button>
-
-					<button
-						type="button"
-						onClick={onOpenImagePicker}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
-						<ImagePlus className="h-4 w-4" />
-						<span>Image</span>
-					</button>
+					<AppMenu
+						ariaLabel="More insert options"
+						side="top"
+						align="center"
+						items={mobileMoreItems}
+						triggerClassName="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100"
+						trigger={
+							<>
+								<MoreHorizontal className="h-4 w-4" />
+								<span>More</span>
+							</>
+						}
+					/>
 
 					<button
 						type="button"
 						data-testid="mobile-undo-btn"
 						disabled={!canUndo}
 						onClick={() => useDesignStore.temporal.getState().undo()}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
 						<Undo2 className="h-4 w-4" />
 						<span>Undo</span>
 					</button>
@@ -297,9 +311,22 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						data-testid="mobile-redo-btn"
 						disabled={!canRedo}
 						onClick={() => useDesignStore.temporal.getState().redo()}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
 						<Redo2 className="h-4 w-4" />
 						<span>Redo</span>
+					</button>
+
+					<button
+						type="button"
+						data-testid="mobile-clear-btn"
+						disabled={elements.length === 0}
+						onClick={() => {
+							clearDesign();
+							clearSelection();
+						}}
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-red-50 active:text-red-600 disabled:opacity-35">
+						<Eraser className="h-4 w-4" />
+						<span>Clear</span>
 					</button>
 				</div>
 			)}

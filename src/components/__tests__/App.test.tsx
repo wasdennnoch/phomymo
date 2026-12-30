@@ -406,4 +406,35 @@ describe("React UI components (jsdom)", () => {
 		expect(screen.getByText(/MIT License/i)).toBeInTheDocument();
 		expect(screen.getByText(/SIL OPEN FONT LICENSE/i)).toBeInTheDocument();
 	});
+
+	it("groups Barcode/QR/Image into a mobile overflow menu and exposes Clear on mobile and desktop", async () => {
+		const user = userEvent.setup();
+		const openImagePicker = vi.fn();
+		render(
+			<div>
+				<DesktopToolbar onOpenImagePicker={openImagePicker} />
+				<MobileBottomBar onOpenImagePicker={openImagePicker} />
+			</div>,
+		);
+
+		expect(screen.getByTestId("desktop-clear-btn")).toBeDisabled();
+		expect(screen.getByTestId("mobile-clear-btn")).toBeDisabled();
+
+		// Open mobile overflow menu -> Barcode, QR Code, Image are inside
+		fireEvent.click(screen.getByRole("button", { name: /more insert options/i }));
+		expect(screen.getByRole("menuitem", { name: "Barcode" })).toBeInTheDocument();
+		expect(screen.getByRole("menuitem", { name: "QR Code" })).toBeInTheDocument();
+		expect(screen.getByRole("menuitem", { name: "Image" })).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("menuitem", { name: "QR Code" }));
+		expect(useDesignStore.getState().elements).toHaveLength(1);
+
+		// Deselect so mobile default bar is shown, then Clear via mobile button
+		act(() => {
+			useEditorStore.getState().clearSelection();
+		});
+		expect(screen.getByTestId("mobile-clear-btn")).toBeEnabled();
+		await user.click(screen.getByTestId("mobile-clear-btn"));
+		expect(useDesignStore.getState().elements).toHaveLength(0);
+	});
 });
