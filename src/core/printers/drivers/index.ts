@@ -1,5 +1,7 @@
 import type { PrinterDefinition, PrinterDriver } from "../types";
 import { createDSeriesDriver } from "./dSeries";
+import { createLabelifeEscPosDriver } from "./labelifeEscPos";
+import { createM660Driver } from "./m660";
 import { createMSeriesDriver } from "./mSeries";
 import { createPocketDriver } from "./pocket";
 import { createTapeDriver } from "./tape";
@@ -17,5 +19,9 @@ export function makeDriver(def: PrinterDefinition): PrinterDriver {
 			return createMSeriesDriver(def);
 		case "tspl":
 			return createTsplDriver(def);
+		case "labelife-escpos":
+			return createLabelifeEscPosDriver(def);
+		case "m660":
+			return createM660Driver(def);
 	}
 }

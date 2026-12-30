@@ -6,7 +6,7 @@ interface DensityPreset {
 	readonly densityLabels: readonly string[];
 }
 
-const DENSITY_3: DensityPreset = {
+export const DENSITY_3: DensityPreset = {
 	densityLevels: 3,
 	defaultDensity: 2,
 	densityLabels: ["Light", "Normal", "Dark"],
@@ -24,7 +24,20 @@ export const DENSITY_5: DensityPreset = {
 	densityLabels: ["Lightest", "Light", "Normal", "Dark", "Darkest"],
 };
 
+export const DENSITY_6: DensityPreset = {
+	densityLevels: 6,
+	defaultDensity: 4,
+	densityLabels: ["Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6"],
+};
+
+const DENSITY_7: DensityPreset = {
+	densityLevels: 7,
+	defaultDensity: 7,
+	densityLabels: ["Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Level 7"],
+};
+
 export const DENSITY_VALUES_1_TO_5 = [1, 2, 3, 4, 5] as const;
+export const DENSITY_VALUES_1_TO_6 = [1, 2, 3, 4, 5, 6] as const;
 
 const DENSITY_8: DensityPreset = {
 	densityLevels: 8,
@@ -239,5 +252,71 @@ export function defineTsplPrinter(input: TsplPrinterInput): PrinterDefinition {
 		defaultPresetId: input.defaultPresetId,
 		presets: input.presets,
 		tspl: input.tspl,
+	};
+}
+
+interface LabelifeEscPosPrinterInput extends BasePrinterInput {
+	widthBytes: number;
+	maxPrintWidthMm: number;
+	labelifeEscPos: NonNullable<PrinterDefinition["labelifeEscPos"]>;
+}
+
+export function defineLabelifeEscPosPrinter(input: LabelifeEscPosPrinterInput): PrinterDefinition {
+	return {
+		id: input.id,
+		name: input.name,
+		group: input.group ?? "Wide-Format Printers",
+		description: input.description,
+		protocol: "labelife-escpos",
+		dpi: input.dpi ?? 203,
+		widthBytes: input.widthBytes,
+		maxPrintWidthMm: input.maxPrintWidthMm,
+		alignment: "center",
+		...expandDensity(input.density ?? DENSITY_15),
+		rotated: false,
+		supportsContinuous: true,
+		supportsAutoWidth: false,
+		supportsLeadMargin: false,
+		supportsFeedControl: false,
+		alignRasterToHead: true,
+		transports: input.transports ?? ["ble", "usb"],
+		tapeWidthsMm: null,
+		defaultTapeWidthMm: null,
+		namePatterns: input.namePatterns,
+		defaultPresetId: input.defaultPresetId,
+		presets: input.presets,
+		labelifeEscPos: input.labelifeEscPos,
+	};
+}
+
+interface M660PrinterInput extends BasePrinterInput {
+	widthBytes: number;
+	maxPrintWidthMm: number;
+}
+
+export function defineM660Printer(input: M660PrinterInput): PrinterDefinition {
+	return {
+		id: input.id,
+		name: input.name,
+		group: input.group ?? "Wide-Format Printers",
+		description: input.description,
+		protocol: "m660",
+		dpi: input.dpi ?? 300,
+		widthBytes: input.widthBytes,
+		maxPrintWidthMm: input.maxPrintWidthMm,
+		alignment: "center",
+		...expandDensity(input.density ?? DENSITY_7),
+		rotated: false,
+		supportsContinuous: false,
+		supportsAutoWidth: false,
+		supportsLeadMargin: false,
+		supportsFeedControl: false,
+		alignRasterToHead: true,
+		transports: input.transports ?? ["ble", "usb"],
+		tapeWidthsMm: null,
+		defaultTapeWidthMm: null,
+		namePatterns: input.namePatterns,
+		defaultPresetId: input.defaultPresetId,
+		presets: input.presets,
 	};
 }

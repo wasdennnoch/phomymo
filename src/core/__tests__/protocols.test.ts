@@ -31,7 +31,7 @@ const sampleRaster: RasterData = {
 describe("multi-printer catalog, detection, and protocols", () => {
 	it("registers all built-in printer profiles with matching density labels and hardware-accurate presets", () => {
 		const defs = listPrinterDefinitions();
-		expect(defs.length).toBe(51);
+		expect(defs.length).toBe(65);
 
 		for (const def of defs) {
 			expect(def.densityLabels).toHaveLength(def.densityLevels);
@@ -154,8 +154,26 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("PM-241-BT")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("QR380A-241-1234")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("PM-241Z-BT")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("PM-246S-BT")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("Munbyn ITPP129S")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("D520-BT")?.definition.id).toBe("d520");
 		expect(detectPrinterByDeviceName("D520BT-Z-01")?.definition.id).toBe("d520");
+		expect(detectPrinterByDeviceName("D422S-01")?.definition.id).toBe("d520");
+		expect(detectPrinterByDeviceName("PM643-01")?.definition.id).toBe("pm643");
+		expect(detectPrinterByDeviceName("6XL-PRO-01")?.definition.id).toBe("pm643");
+		expect(detectPrinterByDeviceName("6XL-01")?.definition.id).toBe("6xl");
+		expect(detectPrinterByDeviceName("650 Pro-01")?.definition.id).toBe("650-pro");
+		expect(detectPrinterByDeviceName("650-01")?.definition.id).toBe("650");
+		expect(detectPrinterByDeviceName("T200-01")?.definition.id).toBe("t200");
+		expect(detectPrinterByDeviceName("T300-01")?.definition.id).toBe("t300");
+		expect(detectPrinterByDeviceName("CT610-BT")?.definition.id).toBe("ct610");
+		expect(detectPrinterByDeviceName("QF238B-01")?.definition.id).toBe("qf238b");
+		expect(detectPrinterByDeviceName("B246D-01")?.definition.id).toBe("b246d");
+		expect(detectPrinterByDeviceName("M128-01")?.definition.id).toBe("m128");
+		expect(detectPrinterByDeviceName("M20 PRO-01")?.definition.id).toBe("m20-pro");
+		expect(detectPrinterByDeviceName("M30 PRO-01")?.definition.id).toBe("m30-pro");
+		expect(detectPrinterByDeviceName("KT320-01")?.definition.id).toBe("kt320");
+		expect(detectPrinterByDeviceName("M660-01")?.definition.id).toBe("m660");
 		expect(detectPrinterByDeviceName("UnknownPrinter")).toBeNull();
 	});
 
@@ -531,6 +549,68 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(d520Text).toContain("BITMAP 0,0,4,8,4,");
 		expect(d520Text.at(-1)).toBe("PRINT 1,2\r\n");
 		expect(d520Text).not.toContain("END\r\n");
+
+		// B246D uses x=4 bitmap offset in Mode 3
+		const b246d = createMockTransport("ble");
+		await getPrinterDriver("b246d").print(b246d.transport, sampleRaster, {
+			density: 6,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 102,
+			labelHeightMm: 152,
+		});
+		const b246dText = b246d.sent.map(p => new TextDecoder().decode(p));
+		expect(b246dText.some(t => t.startsWith("BITMAP 4,0,4,8,3,"))).toBe(true);
+
+		// M20 Pro uses Mode 1 uncompressed inverted bitmap and [2, 6, 13] density
+		const m20Pro = createMockTransport("ble");
+		await getPrinterDriver("m20-pro").print(m20Pro.transport, sampleRaster, {
+			density: 3, // Dark -> 13
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 40,
+			labelHeightMm: 30,
+		});
+		const m20ProText = m20Pro.sent.map(p => new TextDecoder().decode(p));
+		expect(m20ProText).toContain("DENSITY 13\r\n");
+		expect(m20ProText).toContain("BITMAP 0,0,4,8,1,");
+
+		// KT320 wide-format Labelife ESC/POS: 1F 11 02 + 1F 11 35 01 + MiniLZO + 00 00 00 1F F0 05 00
+		const kt320 = createMockTransport("ble");
+		await getPrinterDriver("kt320").print(kt320.transport, sampleRaster, {
+			density: 10,
+			copies: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(Array.from(kt320.sent[0])).toEqual([0x1f, 0x11, 0x02, 10]);
+		expect(Array.from(kt320.sent[2])).toEqual([0x1f, 0x11, 0x21, 2]);
+		expect(Array.from(kt320.sent[3])).toEqual([0x1f, 0x11, 0x35, 0x01]);
+		expect(Array.from(kt320.sent.at(-1)!)).toEqual([0x00, 0x00, 0x00, 0x1f, 0xf0, 0x05, 0x00]);
+
+		// M660 Protocol Family 5: 1B 4E 04 + 1F 11 40 + 1F 11 21 + 1F 11 35 00 + raster + 1F F0 03 00
+		const m660 = createMockTransport("ble");
+		await getPrinterDriver("m660").print(m660.transport, sampleRaster, {
+			density: 7,
+			copies: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(Array.from(m660.sent[0])).toEqual([0x1b, 0x4e, 0x04, 7]);
+		expect(Array.from(m660.sent[1])).toEqual([0x1f, 0x11, 0x40]);
+		expect(Array.from(m660.sent[2])).toEqual([0x1f, 0x11, 0x21, 2]);
+		expect(Array.from(m660.sent[3])).toEqual([0x1f, 0x11, 0x35, 0x00]);
+		expect(Array.from(m660.sent.at(-1)!)).toEqual([0x1f, 0xf0, 0x03, 0x00]);
 	});
 
 	it("sends protocol-native density test sequences for D-series, M110/M221, and M04S", async () => {

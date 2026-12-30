@@ -1,9 +1,11 @@
 import { PX_PER_MM } from "@/core/schemas/label";
 import { encodeTsplMode3MiniLzo, encodeTsplMode4MiniLzo } from "../minilzo";
-import { mapLinearDensity, sendChunked } from "../protocolUtils";
+import { mapDensityFromTable, mapLinearDensity, sendChunked } from "../protocolUtils";
 import type { PrinterDefinition, PrinterDriver, PrinterTransport } from "../types";
 
 const encoder = new TextEncoder();
+
+type TsplBitmapMode = 0 | 1 | 3 | 4;
 
 const TSPL_CMD = {
 	CRLF: encoder.encode("\r\n"),
@@ -20,7 +22,7 @@ const TSPL_CMD = {
 		y: number,
 		widthBytes: number,
 		heightDots: number,
-		mode: 0 | 3 | 4,
+		mode: TsplBitmapMode,
 		compressedLen?: number,
 	) =>
 		encoder.encode(
@@ -31,14 +33,17 @@ const TSPL_CMD = {
 	PRINT: (copies = 1) => encoder.encode(`PRINT 1,${Math.max(1, Math.round(copies))}\r\n`),
 } as const;
 
-function resolveTsplBitmapMode(definition: PrinterDefinition, transport: PrinterTransport): 0 | 3 | 4 {
+function resolveTsplBitmapMode(definition: PrinterDefinition, transport: PrinterTransport): TsplBitmapMode {
 	const configured = definition.tspl?.bitmapMode ?? "auto";
 	if (configured !== "auto") return configured;
 	return transport.getPrinterInfo?.().bitmapMode === 4 ? 4 : 3;
 }
 
-/** Labelife 5.8.0 TSPL protocol for shipping/die-cut label printers (PM-241-BT, D520). */
+/** Labelife 5.8.0 & Print Master TSPL protocol (shipping, desktop 300/600 DPI, B246D, M128, M20/30 Pro). */
 export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
+	const bitmapX = definition.tspl?.bitmapX ?? 0;
+	const densityValues = definition.tspl?.densityValues;
+
 	return {
 		definition,
 		handlesCopies: true,
@@ -46,7 +51,9 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 			const widthMm = Math.round(options.labelWidthMm ?? raster.widthBytes);
 			const heightMm = Math.round(options.labelHeightMm ?? raster.heightLines / PX_PER_MM);
 			const copies = Math.max(1, Math.round(options.copies ?? 1));
-			const tsplDensity = mapLinearDensity(options.density, definition.densityLevels, 15);
+			const tsplDensity = densityValues
+				? mapDensityFromTable(options.density, densityValues)
+				: mapLinearDensity(options.density, definition.densityLevels, 15);
 			const gapMm = options.continuous ? 0 : (definition.tspl?.gapMm ?? 3);
 			const bitmapMode = resolveTsplBitmapMode(definition, transport);
 
@@ -81,7 +88,7 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 			await transport.delay(20);
 			await transport.send(
 				TSPL_CMD.BITMAP_HEADER(
-					0,
+					bitmapX,
 					0,
 					raster.widthBytes,
 					raster.heightLines,

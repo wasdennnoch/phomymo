@@ -1,4 +1,4 @@
-type PrinterProtocol = "p12" | "d-series" | "m110" | "m02" | "tspl";
+type PrinterProtocol = "p12" | "d-series" | "m110" | "m02" | "tspl" | "labelife-escpos" | "m660";
 
 export type PrinterAlignment = "left" | "center" | "right";
 export type TransportKind = "ble" | "usb";
@@ -77,7 +77,13 @@ export interface PrinterDefinition {
 	defaultPresetId: string;
 	tspl?: {
 		gapMm?: number;
-		bitmapMode?: "auto" | 0 | 3 | 4;
+		bitmapMode?: "auto" | 0 | 1 | 3 | 4;
+		bitmapX?: number;
+		densityValues?: readonly number[];
+	};
+	labelifeEscPos?: {
+		headBytes: number;
+		useMiniLzo?: boolean;
 	};
 	tape?: {
 		cutPadMm?: number;
