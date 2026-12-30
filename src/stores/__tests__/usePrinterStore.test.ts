@@ -50,6 +50,14 @@ describe("usePrinterStore & UsbTransport", () => {
 			deviceName: "",
 			transportKind: null,
 			detectedPrinterId: null,
+			printerInfo: {
+				battery: null,
+				paper: null,
+				firmware: null,
+				serial: null,
+				cover: null,
+				overheat: null,
+			},
 			lastError: null,
 		});
 		useDesignStore.setState({
@@ -388,6 +396,23 @@ describe("usePrinterStore & UsbTransport", () => {
 		usePrinterStore.setState({ printing: true });
 		await expect(usePrinterStore.getState().printLabel([], size)).rejects.toThrow(/already in progress/i);
 		await expect(usePrinterStore.getState().printDensityTest()).rejects.toThrow(/already in progress/i);
+
+		// Simulate charging interlock (0x3B noPrintWhileCharging + 0x35 charging)
+		usePrinterStore.setState({
+			printing: false,
+			printerInfo: {
+				battery: 40,
+				paper: "ok",
+				firmware: null,
+				serial: null,
+				cover: "closed",
+				overheat: false,
+				charging: true,
+				noPrintWhileCharging: true,
+			},
+		});
+		await expect(usePrinterStore.getState().printLabel([], size)).rejects.toThrow(/unplug the charger/i);
+		await expect(usePrinterStore.getState().printDensityTest()).rejects.toThrow(/unplug the charger/i);
 	});
 
 	it("uses per-preset widthBytes when printing multi-width M04S paper rolls", async () => {

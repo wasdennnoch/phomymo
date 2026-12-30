@@ -353,8 +353,17 @@ export function SettingsPage() {
 							)}
 							<div>
 								<div className="text-neutral-400">Battery</div>
-								<div className="font-medium text-neutral-900">
-									{printerInfo.battery === null ? "-" : printerInfo.battery < 0 ? "Low" : `${printerInfo.battery}%`}
+								<div
+									className={`font-medium ${
+										printerInfo.battery !== null && (printerInfo.battery < 0 || printerInfo.battery <= 10)
+											? "text-red-600"
+											: "text-neutral-900"
+									}`}>
+									{printerInfo.battery === null
+										? "-"
+										: printerInfo.battery < 0
+											? "Low"
+											: `${printerInfo.battery}%${printerInfo.charging ? " (Charging)" : ""}`}
 								</div>
 							</div>
 							<div>
@@ -374,6 +383,12 @@ export function SettingsPage() {
 							{printerInfo.cover === "open" && <div className="col-span-2 font-medium text-red-600">Cover is open</div>}
 							{printerInfo.overheat === true && (
 								<div className="col-span-2 font-medium text-red-600">Print head overheated</div>
+							)}
+							{printerInfo.ribbonError === true && (
+								<div className="col-span-2 font-medium text-red-600">Ribbon error detected</div>
+							)}
+							{printerInfo.noPrintWhileCharging && printerInfo.charging && (
+								<div className="col-span-2 font-medium text-amber-700">Unplug the charger before printing</div>
 							)}
 						</div>
 					)}

@@ -205,10 +205,11 @@ export function AppHeader() {
 							{connected && printerInfo.battery !== null && (
 								<span
 									className={`hidden items-center gap-0.5 text-[11px] md:inline-flex ${
-										printerInfo.battery < 0 ? "text-red-600" : "text-emerald-700"
+										printerInfo.battery < 0 || printerInfo.battery <= 10 ? "text-red-600" : "text-emerald-700"
 									}`}>
 									<Battery className="h-3 w-3" />
 									{printerInfo.battery < 0 ? "Low" : `${printerInfo.battery}%`}
+									{printerInfo.charging ? " ⚡" : ""}
 								</span>
 							)}
 						</>
@@ -250,9 +251,19 @@ export function AppHeader() {
 								{printerInfo.battery !== null && (
 									<div className="flex justify-between">
 										<span>Battery</span>
-										<span className={`font-medium ${printerInfo.battery < 0 ? "text-red-600" : "text-neutral-900"}`}>
+										<span
+											className={`font-medium ${
+												printerInfo.battery < 0 || printerInfo.battery <= 10 ? "text-red-600" : "text-neutral-900"
+											}`}>
 											{printerInfo.battery < 0 ? "Low" : `${printerInfo.battery}%`}
+											{printerInfo.charging ? " (Charging)" : ""}
 										</span>
+									</div>
+								)}
+								{printerInfo.noPrintWhileCharging && printerInfo.charging && (
+									<div className="flex justify-between">
+										<span>Charging</span>
+										<span className="font-medium text-amber-700">Unplug charger to print</span>
 									</div>
 								)}
 								{printerInfo.cover === "open" && (
@@ -265,6 +276,12 @@ export function AppHeader() {
 									<div className="flex justify-between">
 										<span>Temperature</span>
 										<span className="font-medium text-red-600">Overheated</span>
+									</div>
+								)}
+								{printerInfo.ribbonError === true && (
+									<div className="flex justify-between">
+										<span>Ribbon</span>
+										<span className="font-medium text-red-600">Ribbon error</span>
 									</div>
 								)}
 								{printerInfo.paper && (
@@ -283,11 +300,9 @@ export function AppHeader() {
 								)}
 
 								<div className="flex gap-1.5 pt-1">
-									{transportKind !== "usb" && (
-										<Button variant="outline" size="sm" className="flex-1" onClick={() => void refreshPrinterInfo()}>
-											<RefreshCw className="h-3.5 w-3.5" /> Refresh
-										</Button>
-									)}
+									<Button variant="outline" size="sm" className="flex-1" onClick={() => void refreshPrinterInfo()}>
+										<RefreshCw className="h-3.5 w-3.5" /> Refresh
+									</Button>
 									<Button variant="destructive" size="sm" className="flex-1" onClick={() => void disconnect()}>
 										Disconnect
 									</Button>

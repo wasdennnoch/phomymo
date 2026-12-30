@@ -209,4 +209,28 @@ describe("React UI components (jsdom)", () => {
 		expect(widthInput.value).toBe("180");
 		expect(useDesignStore.getState().elements[0].width).toBe(180);
 	});
+
+	it("surfaces ribbon error, charging state, low battery, and charging interlock in Settings", () => {
+		usePrinterStore.setState({
+			connected: true,
+			deviceName: "P831-1234",
+			transportKind: "ble",
+			printerInfo: {
+				battery: 5,
+				paper: "ok",
+				firmware: "1.0.0",
+				serial: "Q31612345678901",
+				cover: "closed",
+				overheat: false,
+				ribbonError: true,
+				charging: true,
+				noPrintWhileCharging: true,
+			},
+		});
+
+		render(<SettingsPage />);
+		expect(screen.getByText("5% (Charging)")).toBeInTheDocument();
+		expect(screen.getByText(/ribbon error detected/i)).toBeInTheDocument();
+		expect(screen.getByText(/unplug the charger before printing/i)).toBeInTheDocument();
+	});
 });

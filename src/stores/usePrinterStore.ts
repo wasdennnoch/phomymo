@@ -175,6 +175,7 @@ export const usePrinterStore = create<PrinterState>()(
 							deviceName,
 							transportKind,
 							detectedPrinterId: detected?.definition.id ?? null,
+							printerInfo: activeTransport.getPrinterInfo?.() ?? EMPTY_INFO,
 						});
 
 						if (detected && get().settings.autoDetectPrinter && detected.definition.id !== get().settings.printerId) {
@@ -210,12 +211,15 @@ export const usePrinterStore = create<PrinterState>()(
 			},
 
 			printLabel: async (elements, labelSize) => {
-				const { settings, transportKind, printing } = get();
+				const { settings, transportKind, printing, printerInfo } = get();
 				if (printing) {
 					throw new Error("A print job is already in progress");
 				}
 				if (!activeTransport.isConnected()) {
 					throw new Error("Printer is not connected");
+				}
+				if (printerInfo.noPrintWhileCharging && printerInfo.charging) {
+					throw new Error("Unplug the charger before printing on this printer");
 				}
 
 				const driver = getPrinterDriver(settings.printerId);
@@ -281,12 +285,15 @@ export const usePrinterStore = create<PrinterState>()(
 			},
 
 			printDensityTest: async () => {
-				const { settings, printing } = get();
+				const { settings, printing, printerInfo } = get();
 				if (printing) {
 					throw new Error("A print job is already in progress");
 				}
 				if (!activeTransport.isConnected()) {
 					throw new Error("Printer is not connected");
+				}
+				if (printerInfo.noPrintWhileCharging && printerInfo.charging) {
+					throw new Error("Unplug the charger before printing on this printer");
 				}
 
 				const driver = getPrinterDriver(settings.printerId);
