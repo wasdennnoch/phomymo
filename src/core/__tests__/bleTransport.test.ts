@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseBinaryNotifications, parseTsplNotificationLine, parseTsplPrintState } from "../printers/bleNotifications";
+import {
+	getBlockingPrinterFault,
+	parseBinaryNotifications,
+	parseTsplNotificationLine,
+	parseTsplPrintState,
+} from "../printers/bleNotifications";
 import { BleTransport } from "../printers/bleTransport";
 import { sendChunked } from "../printers/protocolUtils";
 
@@ -475,5 +480,43 @@ describe("parseTsplNotificationLine & parseTsplPrintState", () => {
 		{ line: "SSSGETPAPER:YES", expected: null },
 	])("parses print state $line", ({ line, expected }) => {
 		expect(parseTsplPrintState(line)).toBe(expected);
+	});
+});
+
+describe("getBlockingPrinterFault", () => {
+	const okInfo = {
+		battery: 85,
+		paper: "ok" as const,
+		firmware: "1.0.0",
+		serial: "Q037",
+		cover: "closed" as const,
+		overheat: false,
+	};
+
+	it.each([
+		{ name: "ok", patch: {}, expectedFault: null },
+		{ name: "cover open", patch: { cover: "open" as const }, expectedFault: /cover is open/i },
+		{ name: "overheat", patch: { overheat: true }, expectedFault: /overheated/i },
+		{ name: "ribbon error", patch: { ribbonError: true }, expectedFault: /ribbon error/i },
+		{ name: "consumable error", patch: { consumableError: true }, expectedFault: /consumable error/i },
+		{ name: "paper out", patch: { paper: "out" as const }, expectedFault: /out of paper/i },
+		{
+			name: "charging interlock",
+			patch: { charging: true, noPrintWhileCharging: true },
+			expectedFault: /unplug the charger/i,
+		},
+		{ name: "low battery", patch: { battery: 5 }, expectedFault: null },
+	])("evaluates $name", ({ patch, expectedFault }) => {
+		const info = { ...okInfo, ...patch };
+		const fault = getBlockingPrinterFault(info);
+		if (expectedFault) {
+			expect(fault).toMatch(expectedFault);
+		} else {
+			expect(fault).toBeNull();
+		}
+	});
+
+	it("skips paper-out blocking when ignorePaperOut is true", () => {
+		expect(getBlockingPrinterFault({ ...okInfo, paper: "out" }, { ignorePaperOut: true })).toBeNull();
 	});
 });

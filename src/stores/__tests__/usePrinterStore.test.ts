@@ -579,4 +579,41 @@ describe("usePrinterStore & UsbTransport", () => {
 		expect(usePrinterStore.getState().waitingForSheet).toBeNull();
 		expect(usePrinterStore.getState().printing).toBe(false);
 	});
+
+	it("blocks printLabel and printDensityTest on pre-existing hardware faults and respects disabled A4 paper sensor", async () => {
+		mockCanvas2DContext();
+		const m08fMock = createFakeTransport("M08F-1234", "ble");
+		setPrinterTransport(m08fMock.transport);
+		await usePrinterStore.getState().connect();
+		const size = useDesignStore.getState().labelSize;
+
+		usePrinterStore.setState({
+			printerInfo: {
+				battery: 80,
+				paper: "ok",
+				firmware: "1.0.0",
+				serial: "Q059",
+				cover: "closed",
+				overheat: true,
+			},
+		});
+		await expect(usePrinterStore.getState().printLabel([], size)).rejects.toThrow(/overheated/i);
+		await expect(usePrinterStore.getState().printDensityTest()).rejects.toThrow(/overheated/i);
+
+		// Out of paper blocks normally, but is bypassed when A4 paperSensorEnabled is toggled off
+		usePrinterStore.setState({
+			printerInfo: {
+				battery: 80,
+				paper: "out",
+				firmware: "1.0.0",
+				serial: "Q059",
+				cover: "closed",
+				overheat: false,
+			},
+		});
+		await expect(usePrinterStore.getState().printLabel([], size)).rejects.toThrow(/out of paper/i);
+
+		usePrinterStore.getState().updateSettings({ paperSensorEnabled: false });
+		await expect(usePrinterStore.getState().printLabel([], size)).resolves.toBeUndefined();
+	});
 });

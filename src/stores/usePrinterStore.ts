@@ -8,6 +8,7 @@ import {
 	type LabelSize,
 	type PrintSettings,
 } from "@/core/schemas/label";
+import { getBlockingPrinterFault } from "@/core/printers/bleNotifications";
 import { BleTransport } from "@/core/printers/bleTransport";
 import { TSPL_CALIBRATE_CMD, TSPL_SELFTEST_CMD } from "@/core/printers/drivers/tspl";
 import { PHOMEMO_CMD, shiftRaster } from "@/core/printers/protocolUtils";
@@ -248,12 +249,14 @@ export const usePrinterStore = create<PrinterState>()(
 				if (!activeTransport.isConnected()) {
 					throw new Error("Printer is not connected");
 				}
-				if (printerInfo.noPrintWhileCharging && printerInfo.charging) {
-					throw new Error("Unplug the charger before printing on this printer");
-				}
-
 				const driver = getPrinterDriver(settings.printerId);
 				const def = driver.definition;
+				const ignorePaperOut = def.pocket?.supportsSensorToggle === true && !settings.paperSensorEnabled;
+				const blockingFault = getBlockingPrinterFault(printerInfo, { ignorePaperOut });
+				if (blockingFault) {
+					throw new Error(blockingFault);
+				}
+
 				activeTransport.clearAbortError?.();
 				activeSheetAbortController = new AbortController();
 				set({ printing: true, printProgress: 0, waitingForSheet: null, lastError: null });
@@ -350,11 +353,12 @@ export const usePrinterStore = create<PrinterState>()(
 				if (!activeTransport.isConnected()) {
 					throw new Error("Printer is not connected");
 				}
-				if (printerInfo.noPrintWhileCharging && printerInfo.charging) {
-					throw new Error("Unplug the charger before printing on this printer");
-				}
-
 				const driver = getPrinterDriver(settings.printerId);
+				const ignorePaperOut = driver.definition.pocket?.supportsSensorToggle === true && !settings.paperSensorEnabled;
+				const blockingFault = getBlockingPrinterFault(printerInfo, { ignorePaperOut });
+				if (blockingFault) {
+					throw new Error(blockingFault);
+				}
 				if (!driver.printDensityTest) {
 					throw new Error(`Density test is not supported for ${driver.definition.name}`);
 				}

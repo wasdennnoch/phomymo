@@ -224,6 +224,16 @@ export function getHardwareAbortReason(updates: readonly NotificationUpdate[]): 
 	return null;
 }
 
+export function getBlockingPrinterFault(info: PrinterInfo, options?: { ignorePaperOut?: boolean }): string | null {
+	if (info.cover === "open") return "Printer cover is open";
+	if (info.overheat === true) return "Print head is overheated";
+	if (info.ribbonError === true) return "Ribbon error detected";
+	if (info.consumableError === true) return "Consumable error: check or replace label roll";
+	if (!options?.ignorePaperOut && info.paper === "out") return "Printer is out of paper";
+	if (info.noPrintWhileCharging && info.charging) return "Unplug the charger before printing on this printer";
+	return null;
+}
+
 export function parseTsplNotificationLine(rawLine: string): NotificationUpdate | null {
 	const line = rawLine.trim();
 	if (!line.startsWith(TSPL_PREFIX)) return null;
