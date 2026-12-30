@@ -76,7 +76,6 @@ describe("usePrinterStore & UsbTransport", () => {
 		expect(printerState.deviceName).toBe("M110S-8812");
 		expect(printerState.detectedPrinterId).toBe("m110s");
 		expect(printerState.settings.printerId).toBe("m110s");
-		// Switched from 4-level P12 scale to 8-level M110S scale -> uses M110S default density (6)
 		expect(printerState.settings.density).toBe(getPrinterDriver("m110s").definition.defaultDensity);
 
 		// P12 continuous autoWidth label is incompatible with M110S -> switched to M110S default 40x30

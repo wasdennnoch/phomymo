@@ -370,10 +370,10 @@ test.describe("Phomymo React Desktop Integration", () => {
 		await expect(page.locator("#header-printer-select")).toHaveCount(0);
 		await expect(page.locator("#header-label-size-select")).toHaveCount(0);
 
-		// Switch from P12 to M110 / M120 (fixed die-cut printer: no Continuous auto-width, 1-8 density)
+		// Switch from P12 to M110 (fixed die-cut printer: no Continuous auto-width, 1-3 density)
 		await page.locator("#settings-printer").click();
-		await page.getByRole("option", { name: "M110 / M120", exact: true }).click();
-		await expect(page.getByTestId("density-value")).toContainText("6 / 8");
+		await page.getByRole("option", { name: "M110", exact: true }).click();
+		await expect(page.getByTestId("density-value")).toContainText("2 / 3");
 
 		// Open label size dropdown for M110 -> must NOT offer Continuous auto-width, must offer 40x30 & round presets
 		await page.locator("#label-size-select").click();

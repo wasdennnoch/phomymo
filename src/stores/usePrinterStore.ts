@@ -225,7 +225,8 @@ export const usePrinterStore = create<PrinterState>()(
 						? def.presets.find(preset => preset.id === labelSize.presetId)
 						: undefined;
 					const effectiveWidthBytes = activePreset?.widthBytes ?? def.widthBytes;
-					const shouldAlignWidth = !def.rotated && def.protocol !== "tspl" && effectiveWidthBytes !== null;
+					const shouldAlignWidth =
+						!def.rotated && def.protocol !== "tspl" && !def.mSeries?.useLeftOffset && effectiveWidthBytes !== null;
 
 					const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape, {
 						dpi: def.dpi,

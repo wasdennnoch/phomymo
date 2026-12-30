@@ -81,6 +81,12 @@ export interface PrinterDefinition {
 		continuousPadMm?: number;
 		feedOnceAtEnd?: boolean;
 	};
+	mSeries?: {
+		headBytes: number;
+		useLeftOffset?: boolean;
+		useHardwareCopies?: boolean;
+		useMiniLzo?: boolean;
+	};
 }
 
 export interface PrintJobOptions {
