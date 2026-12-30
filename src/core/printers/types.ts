@@ -17,6 +17,10 @@ export interface PrinterInfo {
 	serial: string | null;
 	cover: "open" | "closed" | "unknown" | null;
 	overheat: boolean | null;
+	ribbonError?: boolean | null;
+	charging?: boolean | null;
+	noPrintWhileCharging?: boolean | null;
+	supportsGrayscale?: boolean | null;
 	bitmapMode?: number | null;
 }
 
@@ -28,6 +32,8 @@ export interface PrinterTransport {
 	getDeviceName(): string;
 	send(data: Uint8Array): Promise<void>;
 	getMaxChunkSize?(): number | null;
+	getAbortError?(): string | null;
+	clearAbortError?(): void;
 	waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
 	waitForPrintComplete?(timeoutMs?: number): Promise<"complete" | "cancelled" | "timeout">;
 	delay(ms: number): Promise<void>;
@@ -130,6 +136,7 @@ export interface PrintJobOptions {
 	continuous: boolean;
 	labelWidthMm?: number;
 	labelHeightMm?: number;
+	labelShape?: "rect" | "round";
 	transportKind?: TransportKind;
 	onProgress?: (percent: number) => void;
 }

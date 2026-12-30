@@ -220,6 +220,7 @@ export const usePrinterStore = create<PrinterState>()(
 
 				const driver = getPrinterDriver(settings.printerId);
 				const def = driver.definition;
+				activeTransport.clearAbortError?.();
 				set({ printing: true, printProgress: 0, lastError: null });
 
 				try {
@@ -245,6 +246,7 @@ export const usePrinterStore = create<PrinterState>()(
 						continuous: labelSize.continuous,
 						labelWidthMm: labelSize.widthMm,
 						labelHeightMm: labelSize.heightMm,
+						labelShape: labelSize.shape,
 						transportKind: activeTransport.kind ?? transportKind ?? "ble",
 					};
 
@@ -292,6 +294,7 @@ export const usePrinterStore = create<PrinterState>()(
 					throw new Error(`Density test is not supported for ${driver.definition.name}`);
 				}
 
+				activeTransport.clearAbortError?.();
 				set({ printing: true, printProgress: 0, lastError: null });
 				try {
 					await driver.printDensityTest(activeTransport, pct => {

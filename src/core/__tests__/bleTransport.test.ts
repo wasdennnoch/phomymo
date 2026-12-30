@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseBinaryNotifications, parseTsplNotificationLine } from "../printers/bleNotifications";
+import { parseBinaryNotifications, parseTsplNotificationLine, parseTsplPrintState } from "../printers/bleNotifications";
 import { BleTransport } from "../printers/bleTransport";
 import { sendChunked } from "../printers/protocolUtils";
 
@@ -94,6 +94,19 @@ describe("parseBinaryNotifications", () => {
 		{ name: "battery 5% warning (0xA2)", bytes: [0x1a, 0x04, 0xa2], expected: [{ field: "battery", value: 5 }] },
 		{ name: "battery 3% warning (0xA3)", bytes: [0x1a, 0x04, 0xa3], expected: [{ field: "battery", value: 3 }] },
 		{ name: "battery error alert (0xA4)", bytes: [0x1a, 0x04, 0xa4], expected: [{ field: "battery", value: -1 }] },
+		{ name: "ribbon error (0x01)", bytes: [0x1a, 0x20, 0x01], expected: [{ field: "ribbonError", value: true }] },
+		{ name: "ribbon error (0x03)", bytes: [0x1a, 0x20, 0x03], expected: [{ field: "ribbonError", value: true }] },
+		{ name: "ribbon ok (0x00)", bytes: [0x1a, 0x20, 0x00], expected: [{ field: "ribbonError", value: false }] },
+		{ name: "charging active (0x02)", bytes: [0x1a, 0x35, 0x02], expected: [{ field: "charging", value: true }] },
+		{ name: "charging idle (0x00)", bytes: [0x1a, 0x35, 0x00], expected: [{ field: "charging", value: false }] },
+		{
+			name: "capabilities bitmask (grayscale + no-print-while-charging)",
+			bytes: [0x1a, 0x3b, 0x04, 0x02, 0x00, 0x00],
+			expected: [
+				{ field: "supportsGrayscale", value: true },
+				{ field: "noPrintWhileCharging", value: true },
+			],
+		},
 	])("parses single frame: $name", ({ bytes, expected }) => {
 		expect(parseBinaryNotifications(new Uint8Array(bytes))).toEqual(expected);
 	});
@@ -130,6 +143,8 @@ describe("parseBinaryNotifications", () => {
 		]);
 
 		expect(parseBinaryNotifications(packet)).toEqual([
+			{ field: "supportsGrayscale", value: false },
+			{ field: "noPrintWhileCharging", value: false },
 			{ field: "firmware", value: "1.2.3" },
 			{ field: "cover", value: "closed" },
 			{ field: "serial", value: "Q113A0123456789" },
@@ -157,6 +172,8 @@ describe("parseBinaryNotifications", () => {
 		]);
 
 		expect(parseBinaryNotifications(packet)).toEqual([
+			{ field: "supportsGrayscale", value: true },
+			{ field: "noPrintWhileCharging", value: false },
 			{ field: "serial", value: "Q037123456789" },
 			{ field: "paper", value: "out" },
 		]);
@@ -329,11 +346,60 @@ describe("BleTransport notifications and queries", () => {
 
 		const callArgs = requestDevice.mock.calls[0]?.[0] as { filters?: { namePrefix: string }[] };
 		const prefixes = callArgs.filters?.map(f => f.namePrefix) ?? [];
-		expect(prefixes).toEqual(expect.arrayContaining(["P", "Q", "B246", "CNL-", "CT", "E600", "LT12", "Mr.in", "6XL"]));
+		expect(prefixes).toEqual(
+			expect.arrayContaining([
+				"P",
+				"Q",
+				"B246",
+				"CNL-",
+				"CT",
+				"E600",
+				"LT12",
+				"Mr.in",
+				"6XL",
+				"OZERX",
+				"SIGIL",
+				"SP20",
+			]),
+		);
+	});
+
+	it.each([
+		{ name: "cover open", bytes: [0x1a, 0x05, 0x99], message: /cover is open/i },
+		{ name: "paper out", bytes: [0x1a, 0x06, 0x88], message: /out of paper/i },
+		{ name: "overheat", bytes: [0x1a, 0x03, 0xa9], message: /overheated/i },
+		{ name: "ribbon error", bytes: [0x1a, 0x20, 0x01], message: /ribbon error/i },
+		{ name: "printer button cancel", bytes: [0x1a, 0x0b, 0xb8], message: /cancelled/i },
+	])("aborts sendChunked mid-transfer when $name notification arrives", async ({ bytes, message }) => {
+		const { notifyChar, writeChar } = installFakeBluetooth({});
+		const transport = new BleTransport();
+		let sendChunkDelays = 0;
+		vi.spyOn(transport, "delay").mockImplementation(async ms => {
+			if (ms === 1) {
+				sendChunkDelays++;
+				if (sendChunkDelays === 1) notifyChar.emit(new Uint8Array(bytes));
+			}
+		});
+
+		await transport.connect();
+		transport.clearAbortError();
+		await expect(sendChunked(transport, new Uint8Array(60).fill(0xff), 20, 1)).rejects.toThrow(message);
+		expect(writeChar.writeValueWithoutResponse).toHaveBeenCalledTimes(1);
+	});
+
+	it("resolves waitForPrintComplete when TSPL SSSGETPRINTING:DONE arrives", async () => {
+		const { notifyChar } = installFakeBluetooth({});
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+
+		await transport.connect();
+		const waitPromise = transport.waitForPrintComplete(2000);
+		notifyChar.emit(new TextEncoder().encode("SSSGETPRINTING:DONE\r\n"));
+		await expect(waitPromise).resolves.toBe("complete");
 	});
 });
 
-describe("parseTsplNotificationLine", () => {
+describe("parseTsplNotificationLine & parseTsplPrintState", () => {
 	it.each([
 		{ line: "SSSGETPAPER:YES", expected: { field: "paper", value: "ok" } },
 		{ line: "SSSGETPAPER:NO", expected: { field: "paper", value: "out" } },
@@ -350,5 +416,14 @@ describe("parseTsplNotificationLine", () => {
 		{ line: "SSSUNKNOWN:1", expected: null },
 	])("parses $line", ({ line, expected }) => {
 		expect(parseTsplNotificationLine(line)).toEqual(expected);
+	});
+
+	it.each([
+		{ line: "SSSGETPRINTING:DONE", expected: "complete" },
+		{ line: "SSSGETPRINTING:DOING", expected: "busy" },
+		{ line: "SSSGETPRINTING:PAUSE", expected: "paused" },
+		{ line: "SSSGETPAPER:YES", expected: null },
+	])("parses print state $line", ({ line, expected }) => {
+		expect(parseTsplPrintState(line)).toBe(expected);
 	});
 });

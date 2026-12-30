@@ -156,6 +156,10 @@ export async function sendChunked(
 	const effectiveChunkSize = transportMax !== null && transportMax > 0 ? Math.min(chunkSize, transportMax) : chunkSize;
 	const total = data.length;
 	for (let i = 0; i < total; i += effectiveChunkSize) {
+		const abortReason = transport.getAbortError?.();
+		if (abortReason) {
+			throw new Error(abortReason);
+		}
 		const chunk = data.slice(i, Math.min(i + effectiveChunkSize, total));
 		await transport.send(chunk);
 		await transport.delay(delayMs);

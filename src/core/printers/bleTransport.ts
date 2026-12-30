@@ -4,8 +4,11 @@ import {
 	OPCODE_PRINT_CANCEL,
 	OPCODE_PRINT_COMPLETE,
 	TSPL_PREFIX,
+	getHardwareAbortReason,
+	hasPrintCancelledFrame,
 	parseBinaryNotifications,
 	parseTsplNotificationLine,
+	parseTsplPrintState,
 	type NotificationUpdate,
 } from "./bleNotifications";
 import type { PrinterInfo, PrinterTransport, QueryMode } from "./types";
@@ -18,6 +21,7 @@ const BLE_NAME_PREFIXES = [
 	"Q",
 	"T",
 	"Phomemo",
+	"B-006F",
 	"B246",
 	"B821",
 	"CNL-",
@@ -46,9 +50,14 @@ const BLE_NAME_PREFIXES = [
 	"Mr.in",
 	"Munbyn",
 	"NABOTE",
+	"OZERX",
 	"R831",
+	"RUNE",
 	"S821",
 	"S823",
+	"SIGIL",
+	"SP20",
+	"U007",
 	"sandymaro",
 	"V30D",
 	"V3M",
@@ -168,6 +177,7 @@ export class BleTransport implements PrinterTransport {
 	private packetsSentInToken = 0;
 	private creditWaiters: (() => void)[] = [];
 	private textNotifyBuffer = "";
+	private abortError: string | null = null;
 
 	onDisconnect: (() => void) | null = null;
 	onPrinterInfo: ((field: string, value: unknown, all: PrinterInfo) => void) | null = null;
@@ -271,6 +281,7 @@ export class BleTransport implements PrinterTransport {
 				this.flowControlHandler = null;
 				this.resetFlowControl();
 				this.textNotifyBuffer = "";
+				this.abortError = null;
 				this.printerInfo = createEmptyInfo();
 				this.onDisconnect?.();
 			});
@@ -283,6 +294,7 @@ export class BleTransport implements PrinterTransport {
 		this.flowControlChar = null;
 		this.resetFlowControl();
 		this.textNotifyBuffer = "";
+		this.abortError = null;
 
 		const server = await this.device.gatt.connect();
 		await this.delay(100);
@@ -374,6 +386,7 @@ export class BleTransport implements PrinterTransport {
 		this.flowControlHandler = null;
 		this.resetFlowControl();
 		this.textNotifyBuffer = "";
+		this.abortError = null;
 		this.printerInfo = createEmptyInfo();
 	}
 
@@ -387,6 +400,14 @@ export class BleTransport implements PrinterTransport {
 
 	getMaxChunkSize(): number | null {
 		return this.maxPacketBytes;
+	}
+
+	getAbortError(): string | null {
+		return this.abortError;
+	}
+
+	clearAbortError(): void {
+		this.abortError = null;
 	}
 
 	async send(data: Uint8Array): Promise<void> {
@@ -532,7 +553,8 @@ export class BleTransport implements PrinterTransport {
 			const handler = (event: Event) => {
 				const target = event.target as WebBleCharacteristic | null;
 				if (!target?.value) return;
-				buffer.push(...dataViewToBytes(target.value));
+				const chunk = dataViewToBytes(target.value);
+				buffer.push(...chunk);
 
 				for (let i = 0; i + 2 < buffer.length; i++) {
 					if (buffer[i] === NOTIFY_FRAME_HEADER && buffer[i + 1] === OPCODE_PRINT_COMPLETE && buffer[i + 2] === 0x0c) {
@@ -542,6 +564,16 @@ export class BleTransport implements PrinterTransport {
 					if (buffer[i] === NOTIFY_FRAME_HEADER && buffer[i + 1] === OPCODE_PRINT_CANCEL && buffer[i + 2] === 0xb8) {
 						finish("cancelled");
 						return;
+					}
+				}
+
+				const text = textDecoder.decode(chunk);
+				if (text.includes(TSPL_PREFIX)) {
+					for (const line of text.split(/\r?\n/)) {
+						if (parseTsplPrintState(line) === "complete") {
+							finish("complete");
+							return;
+						}
 					}
 				}
 
@@ -609,7 +641,14 @@ export class BleTransport implements PrinterTransport {
 
 		if (data[0] === NOTIFY_FRAME_HEADER) {
 			this.updatePacketsPerToken(data);
+			if (hasPrintCancelledFrame(data)) {
+				this.abortError = "Print cancelled by printer";
+			}
 			const updates = parseBinaryNotifications(data);
+			const abortReason = getHardwareAbortReason(updates);
+			if (abortReason) {
+				this.abortError = abortReason;
+			}
 			for (const update of updates) {
 				this.applyInfoUpdate(update);
 			}
@@ -639,6 +678,10 @@ export class BleTransport implements PrinterTransport {
 		for (const line of lines) {
 			const update = parseTsplNotificationLine(line);
 			if (update) {
+				const abortReason = getHardwareAbortReason([update]);
+				if (abortReason) {
+					this.abortError = abortReason;
+				}
 				this.applyInfoUpdate(update);
 			}
 		}

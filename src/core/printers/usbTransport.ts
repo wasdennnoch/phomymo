@@ -3,8 +3,11 @@ import {
 	OPCODE_PRINT_CANCEL,
 	OPCODE_PRINT_COMPLETE,
 	TSPL_PREFIX,
+	getHardwareAbortReason,
+	hasPrintCancelledFrame,
 	parseBinaryNotifications,
 	parseTsplNotificationLine,
+	parseTsplPrintState,
 	type NotificationUpdate,
 } from "./bleNotifications";
 import type { PrinterInfo, PrinterTransport, QueryMode } from "./types";
@@ -267,6 +270,7 @@ export class UsbTransport implements PrinterTransport {
 	private endpointIn: number | null = null;
 	private probedDeviceName: string | null = null;
 	private printerInfo: PrinterInfo = createEmptyInfo();
+	private abortError: string | null = null;
 	private connected = false;
 	private disconnectListener: ((e: Event) => void) | null = null;
 
@@ -341,6 +345,7 @@ export class UsbTransport implements PrinterTransport {
 		this.endpointIn = endpoints.endpointIn;
 		this.probedDeviceName = null;
 		this.printerInfo = createEmptyInfo();
+		this.abortError = null;
 		this.connected = true;
 
 		await this.probeDeviceModel();
@@ -361,6 +366,7 @@ export class UsbTransport implements PrinterTransport {
 		this.endpointIn = null;
 		this.probedDeviceName = null;
 		this.printerInfo = createEmptyInfo();
+		this.abortError = null;
 	}
 
 	async disconnect(): Promise<void> {
@@ -404,6 +410,14 @@ export class UsbTransport implements PrinterTransport {
 
 	getPrinterInfo(): PrinterInfo {
 		return { ...this.printerInfo };
+	}
+
+	getAbortError(): string | null {
+		return this.abortError;
+	}
+
+	clearAbortError(): void {
+		this.abortError = null;
 	}
 
 	async send(data: Uint8Array): Promise<void> {
@@ -459,12 +473,21 @@ export class UsbTransport implements PrinterTransport {
 			if (!bytes) continue;
 
 			this.handleBinaryReply(bytes);
+			this.handleTsplReply(bytes);
 			for (let i = 0; i + 2 < bytes.length; i++) {
 				if (bytes[i] === NOTIFY_FRAME_HEADER && bytes[i + 1] === OPCODE_PRINT_COMPLETE && bytes[i + 2] === 0x0c) {
 					return "complete";
 				}
 				if (bytes[i] === NOTIFY_FRAME_HEADER && bytes[i + 1] === OPCODE_PRINT_CANCEL && bytes[i + 2] === 0xb8) {
 					return "cancelled";
+				}
+			}
+			const text = textDecoder.decode(bytes);
+			if (text.includes(TSPL_PREFIX)) {
+				for (const line of text.split(/\r?\n/)) {
+					if (parseTsplPrintState(line) === "complete") {
+						return "complete";
+					}
 				}
 			}
 		}
@@ -575,7 +598,15 @@ export class UsbTransport implements PrinterTransport {
 
 	private handleBinaryReply(bytes: Uint8Array): void {
 		if (!bytes.includes(NOTIFY_FRAME_HEADER)) return;
-		for (const update of parseBinaryNotifications(bytes)) {
+		if (hasPrintCancelledFrame(bytes)) {
+			this.abortError = "Print cancelled by printer";
+		}
+		const updates = parseBinaryNotifications(bytes);
+		const abortReason = getHardwareAbortReason(updates);
+		if (abortReason) {
+			this.abortError = abortReason;
+		}
+		for (const update of updates) {
 			this.applyInfoUpdate(update);
 		}
 	}
@@ -585,7 +616,13 @@ export class UsbTransport implements PrinterTransport {
 		if (!text.includes(TSPL_PREFIX)) return;
 		for (const line of text.split(/\r?\n/)) {
 			const update = parseTsplNotificationLine(line);
-			if (update) this.applyInfoUpdate(update);
+			if (update) {
+				const abortReason = getHardwareAbortReason([update]);
+				if (abortReason) {
+					this.abortError = abortReason;
+				}
+				this.applyInfoUpdate(update);
+			}
 		}
 	}
 
