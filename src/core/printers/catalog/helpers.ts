@@ -173,10 +173,13 @@ interface PocketPrinterInput extends BasePrinterInput {
 	widthBytes: number;
 	maxPrintWidthMm: number;
 	alignment: PrinterAlignment;
+	supportsContinuous?: boolean;
+	supportsFeedControl?: boolean;
 	pocket: NonNullable<PrinterDefinition["pocket"]>;
 }
 
 export function definePocketPrinter(input: PocketPrinterInput): PrinterDefinition {
+	const supportsContinuous = input.supportsContinuous ?? true;
 	return {
 		id: input.id,
 		name: input.name,
@@ -189,10 +192,10 @@ export function definePocketPrinter(input: PocketPrinterInput): PrinterDefinitio
 		alignment: input.alignment,
 		...expandDensity(input.density ?? DENSITY_4),
 		rotated: false,
-		supportsContinuous: true,
+		supportsContinuous,
 		supportsAutoWidth: false,
 		supportsLeadMargin: false,
-		supportsFeedControl: true,
+		supportsFeedControl: input.supportsFeedControl ?? supportsContinuous,
 		alignRasterToHead: true,
 		transports: input.transports ?? ["ble"],
 		tapeWidthsMm: null,

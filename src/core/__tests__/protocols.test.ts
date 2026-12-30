@@ -31,7 +31,7 @@ const sampleRaster: RasterData = {
 describe("multi-printer catalog, detection, and protocols", () => {
 	it("registers all built-in printer profiles with matching density labels and hardware-accurate presets", () => {
 		const defs = listPrinterDefinitions();
-		expect(defs.length).toBe(42);
+		expect(defs.length).toBe(51);
 
 		for (const def of defs) {
 			expect(def.densityLabels).toHaveLength(def.densityLevels);
@@ -120,7 +120,17 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("M02 PRO-5555")?.definition.id).toBe("m02-pro");
 		expect(detectPrinterByDeviceName("M02S-6666")?.definition.id).toBe("m02-pro");
 		expect(detectPrinterByDeviceName("Mr.in-1234")?.definition.id).toBe("m02");
+		expect(detectPrinterByDeviceName("Q02-1234")?.definition.id).toBe("m02");
+		expect(detectPrinterByDeviceName("M03S-1234")?.definition.id).toBe("m03s");
+		expect(detectPrinterByDeviceName("M04AS-H-1234")?.definition.id).toBe("m04-203");
 		expect(detectPrinterByDeviceName("M04S-7777")?.definition.id).toBe("m04s");
+		expect(detectPrinterByDeviceName("M08F-1111")?.definition.id).toBe("m08f");
+		expect(detectPrinterByDeviceName("TP81-1111")?.definition.id).toBe("tp81");
+		expect(detectPrinterByDeviceName("M832T-1111")?.definition.id).toBe("m832t");
+		expect(detectPrinterByDeviceName("M832-1111")?.definition.id).toBe("m832");
+		expect(detectPrinterByDeviceName("P831-1111")?.definition.id).toBe("p831");
+		expect(detectPrinterByDeviceName("Q302-1111")?.definition.id).toBe("q302");
+		expect(detectPrinterByDeviceName("S821-1111")?.definition.id).toBe("s821");
 		expect(detectPrinterByDeviceName("M110S-8888")?.definition.id).toBe("m110s");
 		expect(detectPrinterByDeviceName("M110SA-8889")?.definition.id).toBe("m110sa");
 		expect(detectPrinterByDeviceName("M110C-8890")?.definition.id).toBe("m110c");
@@ -410,6 +420,38 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(Array.from(m04.sent[5])).toEqual(Array.from(ESCPOS_CMD.RASTER_HEADER(4, 8)));
 		expect(Array.from(m04.sent[6])).toEqual(Array.from(encodeEscPosMiniLzo(sampleRaster.data)));
 		expect(m04.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64 && p[2] === 0x02)).toHaveLength(16);
+
+		// Portable A4 sheet mode (S821): black mark 1F 11 26 + 1B 4E 17 paper size + MiniLZO, no continuous feed
+		const s821 = createMockTransport("ble");
+		await getPrinterDriver("s821").print(s821.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 216,
+			labelHeightMm: 279,
+		});
+		expect(Array.from(s821.sent[3])).toEqual([0x1f, 0x11, 0x26]);
+		expect(Array.from(s821.sent[4])).toEqual([0x1b, 0x4e, 0x17, 0x04]); // Letter
+		expect(Array.from(s821.sent[5])).toEqual([0x1f, 0x11, 0x35, 0x01]);
+		expect(s821.sent.some(p => p[0] === 0x1b && p[1] === 0x64)).toBe(false);
+
+		// Portable A4 roll+sheet mode (M832): sends 1F 11 3C 02 for wide roll and 17 trailing feeds
+		const m832Roll = createMockTransport("ble");
+		await getPrinterDriver("m832").print(m832Roll.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+			labelWidthMm: 210,
+			labelHeightMm: 100,
+		});
+		expect(m832Roll.sent.some(p => p.length === 4 && p[2] === 0x3c && p[3] === 0x02)).toBe(true);
+		expect(m832Roll.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64 && p[2] === 0x02)).toHaveLength(
+			17,
+		);
 	});
 
 	it("sends Labelife TSPL Mode 3 and Mode 4 MiniLZO protocols for PM-241 and D520", async () => {

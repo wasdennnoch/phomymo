@@ -108,6 +108,10 @@ export interface PrinterDefinition {
 	pocket?: {
 		feedCount: number;
 		useMiniLzo?: boolean;
+		sheetMediaType?: number;
+		sendPaperSize?: boolean;
+		sendRollSheetMode?: boolean;
+		sheetBottomPadMm?: number;
 	};
 }
 

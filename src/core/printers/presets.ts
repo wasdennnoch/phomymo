@@ -403,12 +403,79 @@ export const M03_PRESETS: LabelPreset[] = [
 	...buildRollPaperPresets(72, [50, 80, 120], { widthBytes: 72, group: "80mm Paper Roll (72mm print)" }),
 ];
 
+export const M03S_PRESETS: LabelPreset[] = [
+	...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 72, group: "53mm Paper Roll" }),
+	...buildRollPaperPresets(72, [50, 80, 120], { widthBytes: 108, group: "80mm Paper Roll (72mm print)" }),
+];
+
 export const M04S_PRESETS: LabelPreset[] = [
 	...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 75, group: "53mm Paper Roll" }),
 	...buildRollPaperPresets(80, [50, 80, 120], { widthBytes: 112, group: "80mm Paper Roll" }),
 	...buildRollPaperPresets(110, [60, 100, 150], { widthBytes: 154, group: "110mm Paper Roll" }),
 	...buildRollPaperPresets(15, [30, 50, 80], { widthBytes: 22, group: "15mm Paper Roll" }),
 ];
+
+export const M04_203_PRESETS: LabelPreset[] = [
+	...buildRollPaperPresets(53, [30, 50, 80, 100], { widthBytes: 54, group: "53mm Paper Roll" }),
+	...buildRollPaperPresets(80, [50, 80, 120], { widthBytes: 72, group: "80mm Paper Roll" }),
+	...buildRollPaperPresets(110, [60, 100, 150], { widthBytes: 104, group: "110mm Paper Roll" }),
+];
+
+export function buildA4Presets(options?: { includeRolls?: boolean; dpi?: 203 | 300 }): LabelPreset[] {
+	const is300 = (options?.dpi ?? 203) === 300;
+	const sheets: LabelPreset[] = [
+		{
+			id: "a4",
+			label: "A4 (210 × 297 mm)",
+			widthMm: 210,
+			heightMm: 297,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+		{
+			id: "letter",
+			label: "US Letter (216 × 279 mm)",
+			widthMm: 216,
+			heightMm: 279,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+		{
+			id: "b5",
+			label: "B5 (176 × 250 mm)",
+			widthMm: 176,
+			heightMm: 250,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+		{
+			id: "a5",
+			label: "A5 (148 × 210 mm)",
+			widthMm: 148,
+			heightMm: 210,
+			shape: "rect",
+			continuous: false,
+			autoWidth: false,
+			group: "Standard Sheets",
+		},
+	];
+
+	if (!options?.includeRolls) return sheets;
+
+	return [
+		...sheets,
+		...buildRollPaperPresets(210, [100, 297], { widthBytes: is300 ? 319 : 216, group: "210mm Paper Roll" }),
+		...buildRollPaperPresets(110, [60, 100], { widthBytes: is300 ? 154 : 104, group: "110mm Paper Roll" }),
+		...buildRollPaperPresets(80, [50, 100], { widthBytes: is300 ? 112 : 72, group: "80mm Paper Roll" }),
+		...buildRollPaperPresets(53, [50, 80], { widthBytes: is300 ? 75 : 54, group: "53mm Paper Roll" }),
+	];
+}
 
 export const PM241_PRESETS: LabelPreset[] = [
 	{
