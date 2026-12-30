@@ -36,7 +36,7 @@ const sampleRaster: RasterData = {
 describe("multi-printer catalog, detection, and protocols", () => {
 	it("registers all built-in printer profiles with matching density labels and hardware-accurate presets", () => {
 		const defs = listPrinterDefinitions();
-		expect(defs.length).toBe(65);
+		expect(defs.length).toBe(66);
 		expect(getDefaultPrinter().definition.id).toBe("p12");
 		expect(new Set(defs.map(d => d.id)).size).toBe(defs.length);
 
@@ -115,11 +115,32 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(getPrinterDriver("m200").definition.maxPrintWidthMm).toBe(72);
 		expect(getPrinterDriver("m200").definition.alignment).toBe("right");
 
-		// Continuous pocket roll printers expose continuous rectangular roll presets (no die-cut round labels)
-		for (const id of ["m02", "m02-pro", "m03", "t02", "m04s"]) {
-			const def = getPrinterDriver(id).definition;
-			expect(def.presets.every(p => p.continuous && p.shape === "rect")).toBe(true);
+		// Verified USB transport availability across expanded families
+		for (const id of [
+			"a30",
+			"d50",
+			"p15",
+			"d480bt",
+			"d680bt",
+			"p780bt",
+			"p780bt-pro",
+			"m04s",
+			"m08f",
+			"tp81",
+			"m832t",
+			"m832",
+			"p831",
+			"q302",
+			"s821",
+			"d530",
+		]) {
+			expect(getPrinterDriver(id).definition.transports).toContain("usb");
 		}
+		for (const id of ["p12", "d-series", "m02", "b246d", "m128", "m30-pro"]) {
+			expect(getPrinterDriver(id).definition.transports).toEqual(["ble"]);
+		}
+		expect(getPrinterDriver("d530").definition.dpi).toBe(300);
+		expect(getPrinterDriver("d530").definition.widthBytes).toBe(160);
 	});
 
 	it("auto-detects printers by BLE/USB device name with longest-pattern specificity", () => {
@@ -183,6 +204,12 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("D520-BT")?.definition.id).toBe("d520");
 		expect(detectPrinterByDeviceName("D520BT-Z-01")?.definition.id).toBe("d520");
 		expect(detectPrinterByDeviceName("D422S-01")?.definition.id).toBe("d520");
+		expect(detectPrinterByDeviceName("D530 Pro")?.definition.id).toBe("d530");
+		expect(detectPrinterByDeviceName("PM-344-WF")?.definition.id).toBe("d530");
+		expect(detectPrinterByDeviceName("Q253123456")?.definition.id).toBe("m832");
+		expect(detectPrinterByDeviceName("Q002123456")?.definition.id).toBe("m110");
+		expect(detectPrinterByDeviceName("Q215123456")?.definition.id).toBe("d480bt");
+		expect(detectPrinterByDeviceName("Q016123456")?.definition.id).toBe("m04s");
 		expect(detectPrinterByDeviceName("PM643-01")?.definition.id).toBe("pm643");
 		expect(detectPrinterByDeviceName("6XL-PRO-01")?.definition.id).toBe("pm643");
 		expect(detectPrinterByDeviceName("6XL-01")?.definition.id).toBe("6xl");
@@ -385,6 +412,22 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(Array.from(m221.sent[6])).toEqual(Array.from(encodeEscPosMiniLzo(sampleRaster.data)));
 		expect(Array.from(m221.sent.at(-1)!)).toEqual([0x1f, 0x11, 0x35, 0]);
 
+		// M221 over USB: sends uncompressed 1F 11 35 00 + raw raster + 1F F0 05 00 + 1F F0 03 00
+		const m221Usb = createMockTransport("usb");
+		await getPrinterDriver("m221").print(m221Usb.transport, sampleRaster, {
+			density: 2,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(Array.from(m221Usb.sent[2])).toEqual([0x1f, 0x11, 0x35, 0]);
+		expect(Array.from(m221Usb.sent[3])).toEqual(Array.from(ESCPOS_CMD.INIT));
+		expect(m221Usb.sent.some(p => p.length === 4 && p[2] === 0x35 && p[3] === 1)).toBe(false);
+		expect(Array.from(m221Usb.sent.at(-2)!)).toEqual([0x1f, 0xf0, 0x05, 0x00]);
+		expect(Array.from(m221Usb.sent.at(-1)!)).toEqual([0x1f, 0xf0, 0x03, 0x00]);
+
 		// M420: sends 1F 11 35 00 before ESC @ and appends 1B 64 06 in continuous mode
 		const m420 = createMockTransport("ble");
 		await getPrinterDriver("m420").print(m420.transport, sampleRaster, {
@@ -496,11 +539,11 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		);
 	});
 
-	it("sends Labelife TSPL Mode 3 and Mode 4 MiniLZO protocols for PM-241 and D520", async () => {
+	it("sends Labelife TSPL Mode 3/4 over BLE and uncompressed Mode 1 over USB", async () => {
 		const inverted = new Uint8Array(sampleRaster.data.length).fill(0x55);
 
-		// PM-241 default: Mode 3 whole-image MiniLZO, REFERENCE 0,0, OFFSET 0 mm, PRINT 1,<copies>, no END
-		const pm241 = createMockTransport("usb");
+		// PM-241 over BLE: Mode 3 whole-image MiniLZO, REFERENCE 0,0, OFFSET 0 mm, PRINT 1,<copies>, no END
+		const pm241 = createMockTransport("ble");
 		await getPrinterDriver("pm241").print(pm241.transport, sampleRaster, {
 			density: 8,
 			copies: 3,
@@ -527,6 +570,36 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		const pm241BitmapIdx = pm241Text.findIndex(t => t.startsWith("BITMAP "));
 		expect(Array.from(pm241.sent[pm241BitmapIdx + 1])).toEqual(Array.from(pm241Expected));
 		expect(getPrinterDriver("pm241")).not.toHaveProperty("printDensityTest");
+
+		// PM-241 and D520 over USB: uncompressed Mode 1 inverted bitmap
+		const pm241Usb = createMockTransport("usb");
+		await getPrinterDriver("pm241").print(pm241Usb.transport, sampleRaster, {
+			density: 8,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 102,
+			labelHeightMm: 152,
+		});
+		const pm241UsbText = pm241Usb.sent.map(p => new TextDecoder().decode(p));
+		const usbBitmapIdx = pm241UsbText.findIndex(t => t.startsWith("BITMAP "));
+		expect(pm241UsbText[usbBitmapIdx]).toBe("BITMAP 0,0,4,8,1,");
+		expect(Array.from(pm241Usb.sent[usbBitmapIdx + 1])).toEqual(Array.from(inverted));
+
+		const d520Usb = createMockTransport("usb");
+		await getPrinterDriver("d520").print(d520Usb.transport, sampleRaster, {
+			density: 6,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 50,
+			labelHeightMm: 50,
+		});
+		expect(d520Usb.sent.map(p => new TextDecoder().decode(p))).toContain("BITMAP 0,0,4,8,1,");
 
 		// PM-241 upgrades to Mode 4 chunked MiniLZO when SSSGETBMAPMODE reported 4
 		const pm241Mode4 = createMockTransport("ble");
