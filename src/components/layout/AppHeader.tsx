@@ -203,9 +203,12 @@ export function AppHeader() {
 								{connecting ? "Connecting…" : connected ? deviceName || "Connected" : "Connect"}
 							</span>
 							{connected && printerInfo.battery !== null && (
-								<span className="hidden items-center gap-0.5 text-[11px] text-emerald-700 md:inline-flex">
+								<span
+									className={`hidden items-center gap-0.5 text-[11px] md:inline-flex ${
+										printerInfo.battery < 0 ? "text-red-600" : "text-emerald-700"
+									}`}>
 									<Battery className="h-3 w-3" />
-									{printerInfo.battery}%
+									{printerInfo.battery < 0 ? "Low" : `${printerInfo.battery}%`}
 								</span>
 							)}
 						</>
@@ -247,7 +250,21 @@ export function AppHeader() {
 								{printerInfo.battery !== null && (
 									<div className="flex justify-between">
 										<span>Battery</span>
-										<span className="font-medium text-neutral-900">{printerInfo.battery}%</span>
+										<span className={`font-medium ${printerInfo.battery < 0 ? "text-red-600" : "text-neutral-900"}`}>
+											{printerInfo.battery < 0 ? "Low" : `${printerInfo.battery}%`}
+										</span>
+									</div>
+								)}
+								{printerInfo.cover === "open" && (
+									<div className="flex justify-between">
+										<span>Cover</span>
+										<span className="font-medium text-red-600">Open</span>
+									</div>
+								)}
+								{printerInfo.overheat === true && (
+									<div className="flex justify-between">
+										<span>Temperature</span>
+										<span className="font-medium text-red-600">Overheated</span>
 									</div>
 								)}
 								{printerInfo.paper && (

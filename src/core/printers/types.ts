@@ -15,6 +15,7 @@ export interface PrinterInfo {
 	firmware: string | null;
 	serial: string | null;
 	cover: "open" | "closed" | "unknown" | null;
+	overheat: boolean | null;
 }
 
 export interface PrinterTransport {

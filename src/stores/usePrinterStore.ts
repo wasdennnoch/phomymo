@@ -82,6 +82,7 @@ const EMPTY_INFO: PrinterInfo = {
 	firmware: null,
 	serial: null,
 	cover: null,
+	overheat: null,
 };
 
 export const usePrinterStore = create<PrinterState>()(

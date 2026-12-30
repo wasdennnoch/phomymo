@@ -15,13 +15,173 @@ const BLE_CONFIG = {
 	INITIAL_RETRY_DELAY_MS: 300,
 };
 
-const QUERY_COMMANDS: Record<string, number[]> = {
-	battery: [0x1f, 0x11, 0x08],
-	firmware: [0x1f, 0x11, 0x07],
-	serial: [0x1f, 0x11, 0x09],
+const QUERY_COMMANDS: Record<string, readonly number[]> = {
+	capabilities: [0x1f, 0x11, 0x38],
 	paper: [0x1f, 0x11, 0x11],
 	cover: [0x1f, 0x11, 0x12],
+	serial: [0x1f, 0x11, 0x09],
+	temperature: [0x1f, 0x11, 0x13],
+	battery: [0x1f, 0x11, 0x08],
+	firmware: [0x1f, 0x11, 0x07],
 };
+
+const CONNECT_QUERY_ORDER = ["capabilities", "paper", "cover", "serial", "temperature", "battery", "firmware"] as const;
+
+const NOTIFY_FRAME_HEADER = 0x1a;
+const OPCODE_TEMPERATURE = 0x03;
+const OPCODE_BATTERY = 0x04;
+const OPCODE_COVER = 0x05;
+const OPCODE_PAPER = 0x06;
+const OPCODE_FIRMWARE = 0x07;
+const OPCODE_SERIAL = 0x08;
+const OPCODE_CAPABILITIES = 0x3b;
+const OPCODE_PRINT_CANCEL = 0x0b;
+const OPCODE_PRINT_COMPLETE = 0x0f;
+
+const TEMP_NORMAL = 0xa8;
+const TEMP_OVERHEAT = 0xa9;
+const BATTERY_LOW_10 = 0xa1;
+const BATTERY_LOW_5 = 0xa2;
+const BATTERY_LOW_3 = 0xa3;
+const BATTERY_ERROR = 0xa4;
+const COVER_CLOSED = 0x98;
+const COVER_OPEN = 0x99;
+const PAPER_OUT = 0x88;
+
+const FIRMWARE_BYTE_LENGTH = 3;
+const SERIAL_BYTE_LENGTH = 15;
+const CAPABILITIES_MIN_FRAME_LENGTH = 6;
+
+const FIXED_SKIP_FRAME_LENGTHS: Record<number, number | undefined> = {
+	0x09: 3, // Auto power-off
+	0x0b: 3, // Print cancelled
+	0x0c: 3, // Media type
+	0x0e: 3, // Cutter switch
+	0x0f: 3, // Print result
+	0x15: 5, // RFID remaining count
+	0x16: 3, // Chip type (T02)
+	0x17: 3, // Chip type
+	0x1d: 3, // Work state
+	0x20: 3, // Ribbon status
+	0x31: 5, // RFID consumable ID
+	0x34: 3, // AT mode status
+	0x35: 3, // Charging state
+	0x36: 3, // BLE packets per credit token
+	0x3c: 2, // Capability ack
+	0x5c: 3, // Screen chip type
+	0x5d: 3, // Print cancel ack
+	0x60: 3, // Paper sensor mask
+	0x6e: 4, // Screen upload result
+	0x8f: 3, // Consumable ID
+};
+
+interface BinaryNotificationUpdate {
+	field: keyof PrinterInfo;
+	value: PrinterInfo[keyof PrinterInfo];
+}
+
+function dataViewToBytes(view: DataView): Uint8Array {
+	return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+}
+
+function decodeBatteryByte(raw: number): number {
+	switch (raw) {
+		case BATTERY_ERROR:
+			return -1;
+		case BATTERY_LOW_3:
+			return 3;
+		case BATTERY_LOW_5:
+			return 5;
+		case BATTERY_LOW_10:
+			return 10;
+		default:
+			return raw;
+	}
+}
+
+export function parseBinaryNotifications(data: Uint8Array): BinaryNotificationUpdate[] {
+	const updates: BinaryNotificationUpdate[] = [];
+	let offset = 0;
+
+	while (offset + 1 < data.length) {
+		if (data[offset] !== NOTIFY_FRAME_HEADER) {
+			offset++;
+			continue;
+		}
+
+		const opcode = data[offset + 1];
+		const payloadStart = offset + 2;
+
+		switch (opcode) {
+			case OPCODE_TEMPERATURE: {
+				if (payloadStart >= data.length) return updates;
+				const val = data[payloadStart];
+				if (val === TEMP_NORMAL) {
+					updates.push({ field: "overheat", value: false });
+				} else if (val === TEMP_OVERHEAT) {
+					updates.push({ field: "overheat", value: true });
+				}
+				offset += 3;
+				break;
+			}
+			case OPCODE_BATTERY: {
+				if (payloadStart >= data.length) return updates;
+				updates.push({ field: "battery", value: decodeBatteryByte(data[payloadStart]) });
+				offset += 3;
+				break;
+			}
+			case OPCODE_COVER: {
+				if (payloadStart >= data.length) return updates;
+				const val = data[payloadStart];
+				const cover = val === COVER_CLOSED ? "closed" : val === COVER_OPEN ? "open" : "unknown";
+				updates.push({ field: "cover", value: cover });
+				offset += 3;
+				break;
+			}
+			case OPCODE_PAPER: {
+				if (payloadStart >= data.length) return updates;
+				updates.push({ field: "paper", value: data[payloadStart] === PAPER_OUT ? "out" : "ok" });
+				offset += 3;
+				break;
+			}
+			case OPCODE_FIRMWARE: {
+				if (payloadStart + FIRMWARE_BYTE_LENGTH > data.length) return updates;
+				const version = `${data[payloadStart]}.${data[payloadStart + 1]}.${data[payloadStart + 2]}`;
+				updates.push({ field: "firmware", value: version });
+				offset += 2 + FIRMWARE_BYTE_LENGTH;
+				break;
+			}
+			case OPCODE_SERIAL: {
+				if (payloadStart + SERIAL_BYTE_LENGTH > data.length) return updates;
+				const rawSerial = String.fromCharCode(...data.slice(payloadStart, payloadStart + SERIAL_BYTE_LENGTH));
+				const serial = rawSerial.replace(/[^\x20-\x7e]/g, "").trim();
+				updates.push({ field: "serial", value: serial });
+				offset += 2 + SERIAL_BYTE_LENGTH;
+				break;
+			}
+			case OPCODE_CAPABILITIES: {
+				if (offset + CAPABILITIES_MIN_FRAME_LENGTH > data.length) return updates;
+				// Print Master sends 6-byte 0x3B frames; Phomemo sends 7-byte 0x3B frames.
+				offset += CAPABILITIES_MIN_FRAME_LENGTH;
+				if (offset < data.length && data[offset] !== NOTIFY_FRAME_HEADER) {
+					offset++;
+				}
+				break;
+			}
+			default: {
+				const skipLen = FIXED_SKIP_FRAME_LENGTHS[opcode];
+				if (skipLen !== undefined) {
+					offset += skipLen;
+				} else {
+					offset += 2;
+				}
+				break;
+			}
+		}
+	}
+
+	return updates;
+}
 
 // Minimal Web Bluetooth typings so we don't depend on ambient global types
 interface WebBleCharacteristic extends EventTarget {
@@ -61,7 +221,7 @@ function getBluetooth(): WebBluetoothApi | null {
 }
 
 function createEmptyInfo(): PrinterInfo {
-	return { battery: null, paper: null, firmware: null, serial: null, cover: null };
+	return { battery: null, paper: null, firmware: null, serial: null, cover: null, overheat: null };
 }
 
 export class BleTransport implements PrinterTransport {
@@ -324,14 +484,14 @@ export class BleTransport implements PrinterTransport {
 			const handler = (event: Event) => {
 				const target = event.target as WebBleCharacteristic | null;
 				if (!target?.value) return;
-				buffer.push(...new Uint8Array(target.value.buffer));
+				buffer.push(...dataViewToBytes(target.value));
 
 				for (let i = 0; i + 2 < buffer.length; i++) {
-					if (buffer[i] === 0x1a && buffer[i + 1] === 0x0f && buffer[i + 2] === 0x0c) {
+					if (buffer[i] === NOTIFY_FRAME_HEADER && buffer[i + 1] === OPCODE_PRINT_COMPLETE && buffer[i + 2] === 0x0c) {
 						finish("complete");
 						return;
 					}
-					if (buffer[i] === 0x1a && buffer[i + 1] === 0x0b && buffer[i + 2] === 0xb8) {
+					if (buffer[i] === NOTIFY_FRAME_HEADER && buffer[i + 1] === OPCODE_PRINT_CANCEL && buffer[i + 2] === 0xb8) {
 						finish("cancelled");
 						return;
 					}
@@ -352,7 +512,7 @@ export class BleTransport implements PrinterTransport {
 
 	async queryAll(): Promise<void> {
 		if (!this.isConnected() || !this.notifyChar) return;
-		for (const key of ["battery", "paper", "firmware", "serial"]) {
+		for (const key of CONNECT_QUERY_ORDER) {
 			try {
 				await this.send(new Uint8Array(QUERY_COMMANDS[key]));
 				await this.delay(100);
@@ -384,49 +544,12 @@ export class BleTransport implements PrinterTransport {
 	private handleNotification(event: Event): void {
 		const target = event.target as WebBleCharacteristic | null;
 		if (!target?.value) return;
-		const data = new Uint8Array(target.value.buffer);
-		if (data.length < 3 || data[0] !== 0x1a) return;
+		const data = dataViewToBytes(target.value);
+		const updates = parseBinaryNotifications(data);
 
-		const type = data[1];
-		let field: string;
-		let value: unknown;
-
-		switch (type) {
-			case 0x04: {
-				const b = data[2];
-				value = b === 0xa4 ? 0 : b === 0xa3 ? 3 : b === 0xa2 ? 5 : b === 0xa1 ? 10 : b;
-				this.printerInfo.battery = value as number;
-				field = "battery";
-				break;
-			}
-			case 0x05: {
-				value = data[2] === 0x98 ? "open" : data[2] === 0x99 ? "closed" : "unknown";
-				this.printerInfo.cover = value as PrinterInfo["cover"];
-				field = "cover";
-				break;
-			}
-			case 0x06: {
-				value = data[2] === 0x88 ? "out" : "ok";
-				this.printerInfo.paper = value as PrinterInfo["paper"];
-				field = "paper";
-				break;
-			}
-			case 0x07: {
-				value = Array.from(data.slice(2)).join(".");
-				this.printerInfo.firmware = value as string;
-				field = "firmware";
-				break;
-			}
-			case 0x08: {
-				value = String.fromCharCode(...data.slice(2));
-				this.printerInfo.serial = value as string;
-				field = "serial";
-				break;
-			}
-			default:
-				return;
+		for (const { field, value } of updates) {
+			(this.printerInfo as unknown as Record<string, unknown>)[field] = value;
+			this.onPrinterInfo?.(field, value, this.getPrinterInfo());
 		}
-
-		this.onPrinterInfo?.(field, value, this.getPrinterInfo());
 	}
 }
