@@ -79,6 +79,16 @@ export interface PrinterDefinition {
 		gapMm?: number;
 		bitmapMode?: "auto" | 0 | 3 | 4;
 	};
+	tape?: {
+		cutPadMm?: number;
+		flip180?: boolean;
+		densityValues?: readonly number[];
+		perCopyFeedLines?: number;
+		endFeedLines?: number;
+		endFeedRepeats?: number;
+		cutBetweenCopies?: boolean;
+		useP12CalibrationStrip?: boolean;
+	};
 	dSeries?: {
 		headBytes: number;
 		continuousFeedLines: number;

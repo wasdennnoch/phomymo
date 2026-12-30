@@ -22,6 +22,7 @@ export const PHOMEMO_CMD = {
 	COPIES: (copies: number) => new Uint8Array([0x1f, 0x11, 0x21, Math.max(1, Math.min(255, Math.round(copies)))]),
 	LEFT_OFFSET: (bytes: number) => new Uint8Array([0x1f, 0x11, 0x24, Math.max(0, Math.min(255, Math.round(bytes)))]),
 	COMPRESSION: (enabled: boolean) => new Uint8Array([0x1f, 0x11, 0x35, enabled ? 0x01 : 0x00]),
+	CUT: new Uint8Array([0x1f, 0x11, 0x3c]),
 	FEED_LINES: (lines: number) => new Uint8Array([0x1b, 0x64, Math.max(0, Math.min(255, Math.round(lines)))]),
 	// ESC @ + GS v 0 \0 + 16-bit LE widthBytes + 16-bit LE rows
 	RASTER_INIT_HEADER: (widthBytes: number, rows: number) =>
@@ -99,6 +100,30 @@ export function rotateRaster90CW(raster: RasterData): RasterData {
 		widthBytes: dstWidthBytes,
 		heightLines: dstHeightPx,
 	};
+}
+
+function reverseByteBits(byte: number): number {
+	let b = byte;
+	b = ((b & 0xf0) >> 4) | ((b & 0x0f) << 4);
+	b = ((b & 0xcc) >> 2) | ((b & 0x33) << 2);
+	b = ((b & 0xaa) >> 1) | ((b & 0x55) << 1);
+	return b;
+}
+
+/**
+ * Rotate 1-bit packed raster data 180 degrees (used for inverted-mount tape printers like F12 and M950).
+ */
+export function rotateRaster180(raster: RasterData): RasterData {
+	const { data, widthBytes, heightLines } = raster;
+	const out = new Uint8Array(data.length);
+	for (let y = 0; y < heightLines; y++) {
+		const dstRow = (heightLines - 1 - y) * widthBytes;
+		const srcRow = y * widthBytes;
+		for (let bx = 0; bx < widthBytes; bx++) {
+			out[dstRow + (widthBytes - 1 - bx)] = reverseByteBits(data[srcRow + bx]);
+		}
+	}
+	return { data: out, widthBytes, heightLines };
 }
 
 /**

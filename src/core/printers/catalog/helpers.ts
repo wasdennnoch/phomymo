@@ -24,6 +24,14 @@ const DENSITY_8: DensityPreset = {
 	densityLabels: ["Very Light", "Light", "Light-Medium", "Medium", "Medium-Dark", "Dark", "Very Dark", "Maximum"],
 };
 
+export const DENSITY_15: DensityPreset = {
+	densityLevels: 15,
+	defaultDensity: 8,
+	densityLabels: Array.from({ length: 15 }, (_, i) => `Level ${i + 1}`),
+};
+
+export const DENSITY_VALUES_1_TO_15 = Array.from({ length: 15 }, (_, i) => i + 1);
+
 function expandDensity(preset: DensityPreset) {
 	return {
 		densityLevels: preset.densityLevels,
@@ -50,6 +58,7 @@ interface TapePrinterInput extends BasePrinterInput {
 	maxPrintWidthMm: number;
 	tapeWidthsMm: number[];
 	defaultTapeWidthMm: number;
+	tape?: PrinterDefinition["tape"];
 }
 
 export function defineTapePrinter(input: TapePrinterInput): PrinterDefinition {
@@ -76,6 +85,7 @@ export function defineTapePrinter(input: TapePrinterInput): PrinterDefinition {
 		namePatterns: input.namePatterns,
 		defaultPresetId: input.defaultPresetId,
 		presets: input.presets,
+		tape: input.tape,
 	};
 }
 

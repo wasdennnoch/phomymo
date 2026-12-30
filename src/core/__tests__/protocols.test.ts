@@ -29,9 +29,9 @@ const sampleRaster: RasterData = {
 };
 
 describe("multi-printer catalog, detection, and protocols", () => {
-	it("registers all 17 consolidated built-in printer profiles with matching density labels and hardware-accurate presets", () => {
+	it("registers all built-in printer profiles with matching density labels and hardware-accurate presets", () => {
 		const defs = listPrinterDefinitions();
-		expect(defs.length).toBe(17);
+		expect(defs.length).toBe(32);
 
 		for (const def of defs) {
 			expect(def.densityLabels).toHaveLength(def.densityLevels);
@@ -100,6 +100,15 @@ describe("multi-printer catalog, detection, and protocols", () => {
 
 	it("auto-detects printers by BLE/USB device name with longest-pattern specificity", () => {
 		expect(detectPrinterByDeviceName("P12 PRO-1111")?.definition.id).toBe("p12");
+		expect(detectPrinterByDeviceName("LT12-1001")?.definition.id).toBe("lt12");
+		expect(detectPrinterByDeviceName("F12-1002")?.definition.id).toBe("f12");
+		expect(detectPrinterByDeviceName("P3100DJ-1003")?.definition.id).toBe("p3100dj");
+		expect(detectPrinterByDeviceName("P3100-1004")?.definition.id).toBe("p1000");
+		expect(detectPrinterByDeviceName("P3200D-1005")?.definition.id).toBe("p3200");
+		expect(detectPrinterByDeviceName("P780BT PRO-1006")?.definition.id).toBe("p780bt-pro");
+		expect(detectPrinterByDeviceName("P780BT-1007")?.definition.id).toBe("p780bt");
+		expect(detectPrinterByDeviceName("D30S PRO-1008")?.definition.id).toBe("d30s-pro");
+		expect(detectPrinterByDeviceName("P15-1009")?.definition.id).toBe("p15");
 		expect(detectPrinterByDeviceName("A30-2222")?.definition.id).toBe("a30");
 		expect(detectPrinterByDeviceName("Q294A123456")?.definition.id).toBe("a30");
 		expect(detectPrinterByDeviceName("D30-3333")?.definition.id).toBe("d-series");
@@ -196,6 +205,48 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(a30Headers[0][4]).toBe(12); // clamped from 15B to 12B head
 		const a30Feeds = a30Cont.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64);
 		expect(a30Feeds.map(p => p[2])).toEqual([0x0c]); // sent once after last copy
+	});
+
+	it("handles 180-deg flip, auto-cutter, and multi-feed tape printers (F12, P1000, P3200, P780BT)", async () => {
+		// F12 flips 180 deg after 90 CW rotation
+		const f12 = createMockTransport("ble");
+		const asymRaster: RasterData = { data: new Uint8Array([0x80, 0x00]), widthBytes: 1, heightLines: 2 };
+		await getPrinterDriver("f12").print(f12.transport, asymRaster, {
+			density: 2,
+			feedAfterPrint: false,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		// 90 CW puts pixel at row 0 bit 6 (0x40); 180 flip moves it to last row (row 7) bit 1 (0x02)
+		expect(f12.sent[2][7]).toBe(0x02);
+
+		// P3200 triggers 1F 11 3C cut between copies
+		const p3200 = createMockTransport("ble");
+		await getPrinterDriver("p3200").print(p3200.transport, sampleRaster, {
+			density: 2,
+			copies: 3,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		const cuts = p3200.sent.filter(p => p.length === 3 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x3c);
+		expect(cuts).toHaveLength(2);
+
+		// P1000 uses 1..15 density, 1B 64 02 per copy, and 3x 1B 64 02 at end
+		const p1000 = createMockTransport("ble");
+		await getPrinterDriver("p1000").print(p1000.transport, sampleRaster, {
+			density: 12,
+			copies: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		expect(Array.from(p1000.sent[0])).toEqual([0x1f, 0x11, 0x02, 12]);
+		const p1000Feeds = p1000.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64 && p[2] === 0x02);
+		expect(p1000Feeds).toHaveLength(2 + 3);
 	});
 
 	it("sends Print Master M110, M120, M200/M220, and M221/M250/M260 MiniLZO protocols", async () => {
