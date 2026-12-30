@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+	AlertTriangle,
 	Battery,
 	Bluetooth,
 	BluetoothConnected,
@@ -14,6 +15,7 @@ import {
 	Usb,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getPrinterAlertLevel } from "@/core/printers/bleNotifications";
 import type { TransportKind } from "@/core/printers/types";
 import { usePrinterControls } from "@/hooks/usePrinterControls";
 import { useDesignStore } from "@/stores/useDesignStore";
@@ -92,6 +94,15 @@ export function AppHeader() {
 			toast.error(message, { id: message });
 		}
 	};
+
+	const printerAlert = connected ? getPrinterAlertLevel(printerInfo) : { level: "none" as const, summary: null };
+	const connectionTriggerStyle = !connected
+		? "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
+		: printerAlert.level === "error"
+			? "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"
+			: printerAlert.level === "warning"
+				? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+				: "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100";
 
 	return (
 		<header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white px-2.5 sm:px-4">
@@ -186,15 +197,17 @@ export function AppHeader() {
 
 				<AppPopover
 					ariaLabel="Printer connection status"
-					triggerClassName={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors ${
-						connected
-							? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-							: "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-					}`}
+					triggerTitle={printerAlert.summary ?? undefined}
+					triggerClassName={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors ${connectionTriggerStyle}`}
 					trigger={
 						<>
 							{connected ? (
-								transportKind === "usb" ? (
+								printerAlert.level !== "none" ? (
+									<AlertTriangle
+										data-testid="printer-alert-icon"
+										className={`h-3.5 w-3.5 ${printerAlert.level === "error" ? "text-red-600" : "text-amber-600"}`}
+									/>
+								) : transportKind === "usb" ? (
 									<Usb className="h-3.5 w-3.5 text-emerald-600" />
 								) : (
 									<BluetoothConnected className="h-3.5 w-3.5 text-emerald-600" />

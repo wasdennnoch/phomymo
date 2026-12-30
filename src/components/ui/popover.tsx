@@ -9,6 +9,7 @@ export interface AppPopoverProps {
 	side?: "top" | "bottom" | "left" | "right";
 	className?: string;
 	triggerClassName?: string;
+	triggerTitle?: string;
 	ariaLabel?: string;
 }
 
@@ -19,12 +20,14 @@ export function AppPopover({
 	side = "bottom",
 	className,
 	triggerClassName,
+	triggerTitle,
 	ariaLabel,
 }: AppPopoverProps) {
 	return (
 		<BasePopover.Root>
 			<BasePopover.Trigger
 				aria-label={ariaLabel}
+				title={triggerTitle}
 				className={cn("inline-flex cursor-pointer items-center justify-center rounded-md", triggerClassName)}>
 				{trigger}
 			</BasePopover.Trigger>

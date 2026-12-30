@@ -234,6 +234,29 @@ export function getBlockingPrinterFault(info: PrinterInfo, options?: { ignorePap
 	return null;
 }
 
+export function getPrinterAlertLevel(info: PrinterInfo): {
+	level: "none" | "warning" | "error";
+	summary: string | null;
+} {
+	if (info.cover === "open") return { level: "error", summary: "Printer cover is open" };
+	if (info.overheat === true) return { level: "error", summary: "Print head is overheated" };
+	if (info.ribbonError === true) return { level: "error", summary: "Ribbon error detected" };
+	if (info.consumableError === true) {
+		return { level: "error", summary: "Consumable error: check or replace label roll" };
+	}
+	if (info.paper === "out") return { level: "error", summary: "Printer is out of paper" };
+	if (info.noPrintWhileCharging && info.charging) {
+		return { level: "warning", summary: "Unplug the charger before printing on this printer" };
+	}
+	if (info.battery !== null && (info.battery < 0 || info.battery <= 10)) {
+		return {
+			level: "warning",
+			summary: info.battery < 0 ? "Printer battery error" : `Printer battery low (${info.battery}%)`,
+		};
+	}
+	return { level: "none", summary: null };
+}
+
 export function parseTsplNotificationLine(rawLine: string): NotificationUpdate | null {
 	const line = rawLine.trim();
 	if (!line.startsWith(TSPL_PREFIX)) return null;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	getBlockingPrinterFault,
+	getPrinterAlertLevel,
 	parseBinaryNotifications,
 	parseTsplNotificationLine,
 	parseTsplPrintState,
@@ -483,7 +484,7 @@ describe("parseTsplNotificationLine & parseTsplPrintState", () => {
 	});
 });
 
-describe("getBlockingPrinterFault", () => {
+describe("getBlockingPrinterFault & getPrinterAlertLevel", () => {
 	const okInfo = {
 		battery: 85,
 		paper: "ok" as const,
@@ -494,19 +495,25 @@ describe("getBlockingPrinterFault", () => {
 	};
 
 	it.each([
-		{ name: "ok", patch: {}, expectedFault: null },
-		{ name: "cover open", patch: { cover: "open" as const }, expectedFault: /cover is open/i },
-		{ name: "overheat", patch: { overheat: true }, expectedFault: /overheated/i },
-		{ name: "ribbon error", patch: { ribbonError: true }, expectedFault: /ribbon error/i },
-		{ name: "consumable error", patch: { consumableError: true }, expectedFault: /consumable error/i },
-		{ name: "paper out", patch: { paper: "out" as const }, expectedFault: /out of paper/i },
+		{ name: "ok", patch: {}, expectedFault: null, expectedLevel: "none" },
+		{ name: "cover open", patch: { cover: "open" as const }, expectedFault: /cover is open/i, expectedLevel: "error" },
+		{ name: "overheat", patch: { overheat: true }, expectedFault: /overheated/i, expectedLevel: "error" },
+		{ name: "ribbon error", patch: { ribbonError: true }, expectedFault: /ribbon error/i, expectedLevel: "error" },
+		{
+			name: "consumable error",
+			patch: { consumableError: true },
+			expectedFault: /consumable error/i,
+			expectedLevel: "error",
+		},
+		{ name: "paper out", patch: { paper: "out" as const }, expectedFault: /out of paper/i, expectedLevel: "error" },
 		{
 			name: "charging interlock",
 			patch: { charging: true, noPrintWhileCharging: true },
 			expectedFault: /unplug the charger/i,
+			expectedLevel: "warning",
 		},
-		{ name: "low battery", patch: { battery: 5 }, expectedFault: null },
-	])("evaluates $name", ({ patch, expectedFault }) => {
+		{ name: "low battery", patch: { battery: 5 }, expectedFault: null, expectedLevel: "warning" },
+	])("evaluates $name", ({ patch, expectedFault, expectedLevel }) => {
 		const info = { ...okInfo, ...patch };
 		const fault = getBlockingPrinterFault(info);
 		if (expectedFault) {
@@ -514,6 +521,7 @@ describe("getBlockingPrinterFault", () => {
 		} else {
 			expect(fault).toBeNull();
 		}
+		expect(getPrinterAlertLevel(info).level).toBe(expectedLevel);
 	});
 
 	it("skips paper-out blocking when ignorePaperOut is true", () => {
