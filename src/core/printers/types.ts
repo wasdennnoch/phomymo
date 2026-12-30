@@ -2,6 +2,7 @@ type PrinterProtocol = "p12" | "d-series" | "m110" | "m02" | "tspl";
 
 export type PrinterAlignment = "left" | "center" | "right";
 export type TransportKind = "ble" | "usb";
+export type QueryMode = "binary" | "tspl";
 
 export interface RasterData {
 	data: Uint8Array;
@@ -30,7 +31,7 @@ export interface PrinterTransport {
 	waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
 	waitForPrintComplete?(timeoutMs?: number): Promise<"complete" | "cancelled" | "timeout">;
 	delay(ms: number): Promise<void>;
-	queryAll?(): Promise<void>;
+	queryAll?(mode?: QueryMode): Promise<void>;
 	getPrinterInfo?(): PrinterInfo;
 	onDisconnect?: (() => void) | null;
 	onPrinterInfo?: ((field: string, value: unknown, all: PrinterInfo) => void) | null;
@@ -72,8 +73,7 @@ export interface PrinterDefinition {
 	defaultPresetId: string;
 	tspl?: {
 		gapMm?: number;
-		offsetMm?: number;
-		sendEnd?: boolean;
+		bitmapMode?: "auto" | 0 | 3 | 4;
 	};
 	dSeries?: {
 		headBytes: number;

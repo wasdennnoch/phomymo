@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectPrinterByDeviceName, getPrinterDriver, listPrinterDefinitions } from "../printers/registry";
 import { D_SERIES_CMD, ESCPOS_CMD, PHOMEMO_CMD, POCKET_CMD } from "../printers/protocols";
-import { encodeEscPosMiniLzo } from "../printers/minilzo";
+import { encodeEscPosMiniLzo, encodeTsplMode3MiniLzo, encodeTsplMode4MiniLzo } from "../printers/minilzo";
 import type { PrinterTransport, RasterData } from "../printers/types";
 
 function createMockTransport(kind: "ble" | "usb" = "ble") {
@@ -66,6 +66,8 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(getPrinterDriver("m02-pro").definition.presets.some(p => p.widthMm === 25)).toBe(true);
 		expect(getPrinterDriver("m03").definition.widthBytes).toBe(72);
 		expect(getPrinterDriver("m04s").definition.widthBytes).toBe(154);
+		expect(getPrinterDriver("pm241").definition.widthBytes).toBe(108);
+		expect(getPrinterDriver("pm241").definition.maxPrintWidthMm).toBe(108);
 		expect(getPrinterDriver("pm241").definition.presets.some(p => p.id === "50x25")).toBe(true);
 
 		// Fixed / die-cut / shipping printers must NOT offer infinite horizontal auto-width
@@ -120,7 +122,10 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("Q555A123456")?.definition.id).toBe("m221");
 		expect(detectPrinterByDeviceName("M260-0002")?.definition.id).toBe("m221");
 		expect(detectPrinterByDeviceName("PM-241-BT")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("QR380A-241-1234")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("PM-241Z-BT")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("D520-BT")?.definition.id).toBe("d520");
+		expect(detectPrinterByDeviceName("D520BT-Z-01")?.definition.id).toBe("d520");
 		expect(detectPrinterByDeviceName("UnknownPrinter")).toBeNull();
 	});
 
@@ -318,10 +323,14 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(m04.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64 && p[2] === 0x02)).toHaveLength(16);
 	});
 
-	it("sends TSPL inverted bitmap for PM-241 and D520", async () => {
-		const tspl = createMockTransport("usb");
-		await getPrinterDriver("pm241").print(tspl.transport, sampleRaster, {
+	it("sends Labelife TSPL Mode 3 and Mode 4 MiniLZO protocols for PM-241 and D520", async () => {
+		const inverted = new Uint8Array(sampleRaster.data.length).fill(0x55);
+
+		// PM-241 default: Mode 3 whole-image MiniLZO, REFERENCE 0,0, OFFSET 0 mm, PRINT 1,<copies>, no END
+		const pm241 = createMockTransport("usb");
+		await getPrinterDriver("pm241").print(pm241.transport, sampleRaster, {
 			density: 8,
+			copies: 3,
 			feedAfterPrint: true,
 			leadMarginMm: 0,
 			trailMarginMm: 0,
@@ -329,17 +338,54 @@ describe("multi-printer catalog, detection, and protocols", () => {
 			labelWidthMm: 102,
 			labelHeightMm: 152,
 		});
-		const text = new TextDecoder().decode(tspl.sent[0]);
-		expect(text).toBe("SIZE 102 mm, 152 mm\r\n");
-		// Bitmap payload is bitwise inverted (0xAA ^ 0xFF = 0x55)
-		expect(tspl.sent[8].every(b => b === 0x55)).toBe(true);
-		expect(new TextDecoder().decode(tspl.sent.at(-1))).toBe("END\r\n");
+		expect(getPrinterDriver("pm241").handlesCopies).toBe(true);
+		const pm241Expected = encodeTsplMode3MiniLzo(inverted);
+		const pm241Text = pm241.sent.map(p => new TextDecoder().decode(p));
+		expect(pm241Text[0]).toBe("\r\n");
+		expect(pm241Text).toContain("DENSITY 15\r\n");
+		expect(pm241Text).toContain("SPEED 4\r\n");
+		expect(pm241Text).toContain("REFERENCE 0,0\r\n");
+		expect(pm241Text).toContain("OFFSET 0 mm\r\n");
+		expect(pm241Text).toContain("SIZE 102 mm,152 mm\r\n");
+		expect(pm241Text).toContain("GAP 3.00 mm,0.00 mm\r\n");
+		expect(pm241Text).toContain(`BITMAP 0,0,4,8,3,${pm241Expected.length},`);
+		expect(pm241Text.at(-1)).toBe("PRINT 1,3\r\n");
+		expect(pm241Text).not.toContain("END\r\n");
+		const pm241BitmapIdx = pm241Text.findIndex(t => t.startsWith("BITMAP "));
+		expect(Array.from(pm241.sent[pm241BitmapIdx + 1])).toEqual(Array.from(pm241Expected));
 		expect(getPrinterDriver("pm241")).not.toHaveProperty("printDensityTest");
 
-		// TSPL (D520): uses GAP 4.6mm, OFFSET 0mm, DIRECTION 0,0, and omits END
+		// PM-241 upgrades to Mode 4 chunked MiniLZO when SSSGETBMAPMODE reported 4
+		const pm241Mode4 = createMockTransport("ble");
+		pm241Mode4.transport.getPrinterInfo = () => ({
+			battery: null,
+			paper: null,
+			firmware: null,
+			serial: null,
+			cover: null,
+			overheat: null,
+			bitmapMode: 4,
+		});
+		await getPrinterDriver("pm241").print(pm241Mode4.transport, sampleRaster, {
+			density: 6,
+			copies: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 102,
+			labelHeightMm: 152,
+		});
+		const pm241Mode4Text = pm241Mode4.sent.map(p => new TextDecoder().decode(p));
+		const mode4Idx = pm241Mode4Text.findIndex(t => t.startsWith("BITMAP "));
+		expect(pm241Mode4Text[mode4Idx]).toBe("BITMAP 0,0,4,8,4,");
+		expect(Array.from(pm241Mode4.sent[mode4Idx + 1])).toEqual(Array.from(encodeTsplMode4MiniLzo(inverted)));
+
+		// D520: forces Mode 4 chunked MiniLZO, GAP 3.00 mm,0.00 mm, OFFSET 0 mm, PRINT 1,<copies>, omits END
 		const d520 = createMockTransport("ble");
 		await getPrinterDriver("d520").print(d520.transport, sampleRaster, {
 			density: 6,
+			copies: 2,
 			feedAfterPrint: true,
 			leadMarginMm: 0,
 			trailMarginMm: 0,
@@ -348,9 +394,11 @@ describe("multi-printer catalog, detection, and protocols", () => {
 			labelHeightMm: 50,
 		});
 		const d520Text = d520.sent.map(p => new TextDecoder().decode(p));
-		expect(d520Text).toContain("GAP 4.6 mm, 0 mm\r\n");
+		expect(d520Text).toContain("GAP 3.00 mm,0.00 mm\r\n");
 		expect(d520Text).toContain("OFFSET 0 mm\r\n");
 		expect(d520Text).toContain("DIRECTION 0,0\r\n");
+		expect(d520Text).toContain("BITMAP 0,0,4,8,4,");
+		expect(d520Text.at(-1)).toBe("PRINT 1,2\r\n");
 		expect(d520Text).not.toContain("END\r\n");
 	});
 

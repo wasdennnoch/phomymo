@@ -1,4 +1,4 @@
-import type { PrinterInfo, PrinterTransport } from "./types";
+import type { PrinterInfo, PrinterTransport, QueryMode } from "./types";
 
 const BLE_NAME_PREFIXES = [
 	"P",
@@ -61,6 +61,14 @@ const QUERY_COMMANDS: Record<string, readonly number[]> = {
 
 const CONNECT_QUERY_ORDER = ["capabilities", "paper", "cover", "serial", "temperature", "battery", "firmware"] as const;
 
+const TSPL_QUERY_COMMANDS = [
+	"SSSGETBMAPMODE\r\n",
+	"SSSGETVERSION\r\n",
+	"SSSGETCAP\r\n",
+	"SSSGETSN\r\n",
+	"SSSGETPAPER\r\n",
+] as const;
+
 const NOTIFY_FRAME_HEADER = 0x1a;
 const OPCODE_TEMPERATURE = 0x03;
 const OPCODE_BATTERY = 0x04;
@@ -80,6 +88,7 @@ const DEFAULT_SINGLE_TOKEN_PACKETS = 5;
 
 const TSPL_PREFIX = "SSS";
 const TSPL_SEPARATOR_REGEX = /[: ]/;
+const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
 const TEMP_NORMAL = 0xa8;
@@ -709,8 +718,19 @@ export class BleTransport implements PrinterTransport {
 		return new Promise(resolve => setTimeout(resolve, ms));
 	}
 
-	async queryAll(): Promise<void> {
+	async queryAll(mode: QueryMode = "binary"): Promise<void> {
 		if (!this.isConnected() || !this.notifyChar) return;
+		if (mode === "tspl") {
+			for (const cmd of TSPL_QUERY_COMMANDS) {
+				try {
+					await this.send(textEncoder.encode(cmd));
+					await this.delay(100);
+				} catch {
+					// Ignore unsupported queries
+				}
+			}
+			return;
+		}
 		for (const key of CONNECT_QUERY_ORDER) {
 			try {
 				await this.send(new Uint8Array(QUERY_COMMANDS[key]));

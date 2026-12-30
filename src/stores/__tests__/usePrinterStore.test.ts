@@ -156,12 +156,15 @@ describe("usePrinterStore & UsbTransport", () => {
 		const rasterHeader = m110Mock.sent.find(p => p.length === 8 && p[0] === 0x1d && p[1] === 0x76 && p[2] === 0x30);
 		expect(rasterHeader?.[4]).toBe(48);
 
-		// 2. PM-241 over USB with a 50x25mm label should send SIZE 50 mm,25 mm and BITMAP width=50 (not 102)
+		// 2. PM-241 over USB with a 50x25mm label should send SIZE 50 mm,25 mm and Mode 3 BITMAP width=50 (not 108)
 		const usbMock = createFakeTransport("PM-241-BT", "usb");
+		const querySpy = vi.fn(async () => {});
+		usbMock.transport.queryAll = querySpy;
 		setPrinterTransport(usbMock.transport);
 		await usePrinterStore.getState().connect({ transport: "usb" });
 		expect(usePrinterStore.getState().settings.printerId).toBe("pm241");
 		expect(usePrinterStore.getState().transportKind).toBe("usb");
+		expect(querySpy).toHaveBeenCalledWith("tspl");
 
 		await usePrinterStore.getState().printLabel([], {
 			mode: "preset",
@@ -173,8 +176,8 @@ describe("usePrinterStore & UsbTransport", () => {
 			autoWidth: false,
 		});
 		const textCommands = usbMock.sent.map(p => new TextDecoder().decode(p));
-		expect(textCommands).toContain("SIZE 50 mm, 25 mm\r\n");
-		expect(textCommands).toContain("BITMAP 0,0,50,200,0,");
+		expect(textCommands).toContain("SIZE 50 mm,25 mm\r\n");
+		expect(textCommands.some(cmd => /^BITMAP 0,0,50,200,3,\d+,$/.test(cmd))).toBe(true);
 	});
 
 	it("connects, chunks 512-byte bulk OUT transfers, and handles disconnect on UsbTransport", async () => {

@@ -219,6 +219,25 @@ describe("BleTransport notifications and queries", () => {
 		]);
 	});
 
+	it("sends TSPL SSS connect queries when queryAll is called in tspl mode", async () => {
+		const { writeChar } = installFakeBluetooth({});
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+
+		await transport.connect();
+		await transport.queryAll("tspl");
+
+		const decoder = new TextDecoder();
+		const sent = writeChar.writeValueWithoutResponse.mock.calls.map(c => decoder.decode(c[0] as ArrayBuffer));
+		expect(sent).toEqual([
+			"SSSGETBMAPMODE\r\n",
+			"SSSGETVERSION\r\n",
+			"SSSGETCAP\r\n",
+			"SSSGETSN\r\n",
+			"SSSGETPAPER\r\n",
+		]);
+	});
+
 	it("connects cleanly and preserves 0xFF03 notifications when 0xFF01 is absent", async () => {
 		const { notifyChar } = installFakeBluetooth({ flowChar: null });
 		const transport = new BleTransport();

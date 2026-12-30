@@ -11,7 +11,7 @@ import {
 import { BleTransport } from "@/core/printers/bleTransport";
 import { UsbTransport } from "@/core/printers/usbTransport";
 import { detectPrinterByDeviceName, getDefaultPrinter, getPrinterDriver } from "@/core/printers/registry";
-import type { PrinterDefinition, PrinterInfo, PrinterTransport, TransportKind } from "@/core/printers/types";
+import type { PrinterDefinition, PrinterInfo, PrinterTransport, QueryMode, TransportKind } from "@/core/printers/types";
 import { rasterizeLabel } from "@/core/rendering/rasterizer";
 import { useDesignStore } from "./useDesignStore";
 
@@ -19,6 +19,10 @@ const bleTransport = new BleTransport();
 const usbTransport = new UsbTransport();
 let customTransport: PrinterTransport | null = null;
 let activeTransport: PrinterTransport = bleTransport;
+
+function getQueryMode(printerId: string): QueryMode {
+	return getPrinterDriver(printerId).definition.protocol === "tspl" ? "tspl" : "binary";
+}
 
 export function setPrinterTransport(transport: PrinterTransport | null) {
 	customTransport = transport;
@@ -177,7 +181,7 @@ export const usePrinterStore = create<PrinterState>()(
 							get().selectPrinter(detected.definition.id, { syncLabelSize: "if-incompatible" });
 						}
 
-						void activeTransport.queryAll?.();
+						void activeTransport.queryAll?.(getQueryMode(get().settings.printerId));
 					} else {
 						set({ connecting: false });
 					}
@@ -202,7 +206,7 @@ export const usePrinterStore = create<PrinterState>()(
 
 			refreshPrinterInfo: async () => {
 				if (!activeTransport.isConnected()) return;
-				await activeTransport.queryAll?.();
+				await activeTransport.queryAll?.(getQueryMode(get().settings.printerId));
 			},
 
 			printLabel: async (elements, labelSize) => {
