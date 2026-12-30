@@ -102,8 +102,8 @@ export function SettingsPage() {
 	const clampedDensity = Math.min(maxDensity, Math.max(1, settings.density));
 	const densityLabel = activeDef.densityLabels?.[clampedDensity - 1];
 
-	const supportsLeadMargin = activeDef.protocol === "p12" || activeDef.protocol === "d-series";
-	const supportsFeedControl = activeDef.protocol !== "tspl" && activeDef.protocol !== "m110";
+	const supportsLeadMargin = activeDef.supportsLeadMargin;
+	const supportsFeedControl = activeDef.supportsFeedControl;
 
 	const handleDensityTest = async () => {
 		try {

@@ -1,0 +1,222 @@
+import type { LabelPreset, PrinterAlignment, PrinterDefinition, TransportKind } from "../types";
+
+interface DensityPreset {
+	readonly densityLevels: number;
+	readonly defaultDensity: number;
+	readonly densityLabels: readonly string[];
+}
+
+const DENSITY_3: DensityPreset = {
+	densityLevels: 3,
+	defaultDensity: 2,
+	densityLabels: ["Light", "Normal", "Dark"],
+};
+
+const DENSITY_4: DensityPreset = {
+	densityLevels: 4,
+	defaultDensity: 2,
+	densityLabels: ["Light", "Normal", "Dark", "Extra Dark"],
+};
+
+const DENSITY_8: DensityPreset = {
+	densityLevels: 8,
+	defaultDensity: 6,
+	densityLabels: ["Very Light", "Light", "Light-Medium", "Medium", "Medium-Dark", "Dark", "Very Dark", "Maximum"],
+};
+
+function expandDensity(preset: DensityPreset) {
+	return {
+		densityLevels: preset.densityLevels,
+		defaultDensity: preset.defaultDensity,
+		densityLabels: [...preset.densityLabels],
+	};
+}
+
+interface BasePrinterInput {
+	id: string;
+	name: string;
+	group?: string;
+	description: string;
+	dpi?: number;
+	namePatterns: string[];
+	presets: LabelPreset[];
+	defaultPresetId: string;
+	density?: DensityPreset;
+	transports?: TransportKind[];
+}
+
+interface TapePrinterInput extends BasePrinterInput {
+	widthBytes: number;
+	maxPrintWidthMm: number;
+	tapeWidthsMm: number[];
+	defaultTapeWidthMm: number;
+}
+
+export function defineTapePrinter(input: TapePrinterInput): PrinterDefinition {
+	return {
+		id: input.id,
+		name: input.name,
+		group: input.group ?? "Tape Printers",
+		description: input.description,
+		protocol: "p12",
+		dpi: input.dpi ?? 203,
+		widthBytes: input.widthBytes,
+		maxPrintWidthMm: input.maxPrintWidthMm,
+		alignment: "center",
+		...expandDensity(input.density ?? DENSITY_3),
+		rotated: true,
+		supportsContinuous: true,
+		supportsAutoWidth: true,
+		supportsLeadMargin: true,
+		supportsFeedControl: true,
+		alignRasterToHead: false,
+		transports: input.transports ?? ["ble"],
+		tapeWidthsMm: input.tapeWidthsMm,
+		defaultTapeWidthMm: input.defaultTapeWidthMm,
+		namePatterns: input.namePatterns,
+		defaultPresetId: input.defaultPresetId,
+		presets: input.presets,
+	};
+}
+
+interface DSeriesPrinterInput extends BasePrinterInput {
+	widthBytes: number | null;
+	maxPrintWidthMm: number;
+	tapeWidthsMm: number[];
+	defaultTapeWidthMm: number;
+	dSeries: NonNullable<PrinterDefinition["dSeries"]>;
+}
+
+export function defineDSeriesPrinter(input: DSeriesPrinterInput): PrinterDefinition {
+	return {
+		id: input.id,
+		name: input.name,
+		group: input.group ?? "D-Series",
+		description: input.description,
+		protocol: "d-series",
+		dpi: input.dpi ?? 203,
+		widthBytes: input.widthBytes,
+		maxPrintWidthMm: input.maxPrintWidthMm,
+		alignment: "center",
+		...expandDensity(input.density ?? DENSITY_3),
+		rotated: true,
+		supportsContinuous: true,
+		supportsAutoWidth: true,
+		supportsLeadMargin: true,
+		supportsFeedControl: true,
+		alignRasterToHead: false,
+		transports: input.transports ?? ["ble"],
+		tapeWidthsMm: input.tapeWidthsMm,
+		defaultTapeWidthMm: input.defaultTapeWidthMm,
+		namePatterns: input.namePatterns,
+		defaultPresetId: input.defaultPresetId,
+		presets: input.presets,
+		dSeries: input.dSeries,
+	};
+}
+
+interface MSeriesPrinterInput extends BasePrinterInput {
+	group: string;
+	widthBytes: number;
+	maxPrintWidthMm: number;
+	alignment: PrinterAlignment;
+	mSeries: NonNullable<PrinterDefinition["mSeries"]>;
+}
+
+export function defineMSeriesPrinter(input: MSeriesPrinterInput): PrinterDefinition {
+	return {
+		id: input.id,
+		name: input.name,
+		group: input.group,
+		description: input.description,
+		protocol: "m110",
+		dpi: input.dpi ?? 203,
+		widthBytes: input.widthBytes,
+		maxPrintWidthMm: input.maxPrintWidthMm,
+		alignment: input.alignment,
+		...expandDensity(input.density ?? DENSITY_3),
+		rotated: false,
+		supportsContinuous: true,
+		supportsAutoWidth: false,
+		supportsLeadMargin: false,
+		supportsFeedControl: false,
+		alignRasterToHead: !input.mSeries.useLeftOffset,
+		transports: input.transports ?? ["ble", "usb"],
+		tapeWidthsMm: null,
+		defaultTapeWidthMm: null,
+		namePatterns: input.namePatterns,
+		defaultPresetId: input.defaultPresetId,
+		presets: input.presets,
+		mSeries: input.mSeries,
+	};
+}
+
+interface PocketPrinterInput extends BasePrinterInput {
+	widthBytes: number;
+	maxPrintWidthMm: number;
+	alignment: PrinterAlignment;
+	pocket: NonNullable<PrinterDefinition["pocket"]>;
+}
+
+export function definePocketPrinter(input: PocketPrinterInput): PrinterDefinition {
+	return {
+		id: input.id,
+		name: input.name,
+		group: input.group ?? "M02 / Mini Printers",
+		description: input.description,
+		protocol: "m02",
+		dpi: input.dpi ?? 203,
+		widthBytes: input.widthBytes,
+		maxPrintWidthMm: input.maxPrintWidthMm,
+		alignment: input.alignment,
+		...expandDensity(input.density ?? DENSITY_4),
+		rotated: false,
+		supportsContinuous: true,
+		supportsAutoWidth: false,
+		supportsLeadMargin: false,
+		supportsFeedControl: true,
+		alignRasterToHead: true,
+		transports: input.transports ?? ["ble"],
+		tapeWidthsMm: null,
+		defaultTapeWidthMm: null,
+		namePatterns: input.namePatterns,
+		defaultPresetId: input.defaultPresetId,
+		presets: input.presets,
+		pocket: input.pocket,
+	};
+}
+
+interface TsplPrinterInput extends BasePrinterInput {
+	widthBytes: number;
+	maxPrintWidthMm: number;
+	tspl: NonNullable<PrinterDefinition["tspl"]>;
+}
+
+export function defineTsplPrinter(input: TsplPrinterInput): PrinterDefinition {
+	return {
+		id: input.id,
+		name: input.name,
+		group: input.group ?? "Shipping Printers",
+		description: input.description,
+		protocol: "tspl",
+		queryMode: "tspl",
+		dpi: input.dpi ?? 203,
+		widthBytes: input.widthBytes,
+		maxPrintWidthMm: input.maxPrintWidthMm,
+		alignment: "center",
+		...expandDensity(input.density ?? DENSITY_8),
+		rotated: false,
+		supportsContinuous: false,
+		supportsAutoWidth: false,
+		supportsLeadMargin: false,
+		supportsFeedControl: false,
+		alignRasterToHead: false,
+		transports: input.transports ?? ["ble", "usb"],
+		tapeWidthsMm: null,
+		defaultTapeWidthMm: null,
+		namePatterns: input.namePatterns,
+		defaultPresetId: input.defaultPresetId,
+		presets: input.presets,
+		tspl: input.tspl,
+	};
+}

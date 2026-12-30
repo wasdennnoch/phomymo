@@ -32,8 +32,9 @@ export function usePrinterControls(options: UsePrinterControlsOptions = {}) {
 	const printerSupportsBle = activeDef.transports.includes("ble");
 	const printerSupportsUsb = activeDef.transports.includes("usb");
 
+	const maxPresetHeightMm = Math.max(200, ...presets.map(p => p.heightMm));
 	const customMaxWidthMm = activeDef.rotated ? 500 : activeDef.maxPrintWidthMm;
-	const customMaxHeightMm = activeDef.rotated ? activeDef.maxPrintWidthMm : 200;
+	const customMaxHeightMm = activeDef.rotated ? activeDef.maxPrintWidthMm : maxPresetHeightMm;
 
 	const printerOptions = definitions.map(d => ({
 		value: d.id,

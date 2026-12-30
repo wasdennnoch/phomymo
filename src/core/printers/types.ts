@@ -65,6 +65,10 @@ export interface PrinterDefinition {
 	rotated: boolean;
 	supportsContinuous: boolean;
 	supportsAutoWidth: boolean;
+	supportsLeadMargin: boolean;
+	supportsFeedControl: boolean;
+	alignRasterToHead: boolean;
+	queryMode?: QueryMode;
 	transports: TransportKind[];
 	tapeWidthsMm: number[] | null;
 	defaultTapeWidthMm: number | null;

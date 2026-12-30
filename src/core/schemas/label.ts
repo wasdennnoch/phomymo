@@ -6,7 +6,7 @@ export const LABEL_LIMITS = {
 	minWidthMm: 10,
 	maxWidthMm: 500,
 	minHeightMm: 6,
-	maxHeightMm: 200,
+	maxHeightMm: 400,
 } as const;
 
 export const ELEMENT_MIN_SIZES = {
@@ -119,7 +119,7 @@ export const LabelSizeSchema = v.object({
 
 export const PrintSettingsSchema = v.object({
 	printerId: v.string(),
-	density: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)),
+	density: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(15)),
 	copies: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(99)),
 	feedAfterPrint: v.optional(v.boolean(), true),
 	leadMarginMm: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),

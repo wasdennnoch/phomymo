@@ -21,7 +21,7 @@ let customTransport: PrinterTransport | null = null;
 let activeTransport: PrinterTransport = bleTransport;
 
 function getQueryMode(printerId: string): QueryMode {
-	return getPrinterDriver(printerId).definition.protocol === "tspl" ? "tspl" : "binary";
+	return getPrinterDriver(printerId).definition.queryMode ?? "binary";
 }
 
 export function setPrinterTransport(transport: PrinterTransport | null) {
@@ -229,8 +229,7 @@ export const usePrinterStore = create<PrinterState>()(
 						? def.presets.find(preset => preset.id === labelSize.presetId)
 						: undefined;
 					const effectiveWidthBytes = activePreset?.widthBytes ?? def.widthBytes;
-					const shouldAlignWidth =
-						!def.rotated && def.protocol !== "tspl" && !def.mSeries?.useLeftOffset && effectiveWidthBytes !== null;
+					const shouldAlignWidth = def.alignRasterToHead && effectiveWidthBytes !== null;
 
 					const raster = await rasterizeLabel(elements, widthPx, heightPx, labelSize.shape, {
 						dpi: def.dpi,
