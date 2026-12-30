@@ -75,11 +75,11 @@ describe("React UI components (jsdom)", () => {
 		expect(el.type === "text" && el.text).toBe("SPICES");
 	});
 
-	it("shows P12 1-4 density scale, density test, label size, mm margins, and updates store", () => {
+	it("shows P12 1-3 density scale, density test, label size, mm margins, and updates store", () => {
 		render(<SettingsPage />);
 
-		expect(screen.getByTestId("density-value")).toHaveTextContent("3 / 4");
-		expect(screen.getByTestId("density-value")).toHaveTextContent("Dark");
+		expect(screen.getByTestId("density-value")).toHaveTextContent("2 / 3");
+		expect(screen.getByTestId("density-value")).toHaveTextContent("Normal");
 		expect(screen.getByTestId("density-test-btn")).toBeInTheDocument();
 		expect(screen.getByRole("switch", { name: /feed after print/i })).toHaveAttribute("aria-checked", "true");
 
