@@ -200,6 +200,11 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("QR380A-241-1234")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("PM-241Z-BT")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("PM-246S-BT")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("PM-245-BT")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("Label Printer 242BT")?.definition.id).toBe("pm241");
+		expect(detectPrinterByDeviceName("OUO-T08FD")?.definition.id).toBe("tp81");
+		expect(detectPrinterByDeviceName("AM-X7")?.definition.id).toBe("tp81");
+		expect(detectPrinterByDeviceName("A88")?.definition.id).toBe("tp81");
 		expect(detectPrinterByDeviceName("Munbyn ITPP129S")?.definition.id).toBe("pm241");
 		expect(detectPrinterByDeviceName("D520-BT")?.definition.id).toBe("d520");
 		expect(detectPrinterByDeviceName("D520BT-Z-01")?.definition.id).toBe("d520");
