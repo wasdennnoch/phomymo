@@ -1,4 +1,4 @@
-type PrinterProtocol = "p12" | "d-series" | "m-series" | "m02" | "m04" | "m110" | "tspl";
+type PrinterProtocol = "p12" | "d-series" | "m110" | "m02" | "tspl";
 
 export type PrinterAlignment = "left" | "center" | "right";
 export type TransportKind = "ble" | "usb";
@@ -85,6 +85,10 @@ export interface PrinterDefinition {
 		headBytes: number;
 		useLeftOffset?: boolean;
 		useHardwareCopies?: boolean;
+		useMiniLzo?: boolean;
+	};
+	pocket?: {
+		feedCount: number;
 		useMiniLzo?: boolean;
 	};
 }

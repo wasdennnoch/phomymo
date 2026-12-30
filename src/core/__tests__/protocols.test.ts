@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectPrinterByDeviceName, getPrinterDriver, listPrinterDefinitions } from "../printers/registry";
-import { D_SERIES_CMD, ESCPOS_CMD, M02_CMD, M04_CMD, PHOMEMO_CMD } from "../printers/protocols";
+import { D_SERIES_CMD, ESCPOS_CMD, PHOMEMO_CMD, POCKET_CMD } from "../printers/protocols";
 import { encodeEscPosMiniLzo } from "../printers/minilzo";
 import type { PrinterTransport, RasterData } from "../printers/types";
 
@@ -60,8 +60,12 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(m04s.presets.find(p => p.id === "80x50")?.widthBytes).toBe(112);
 		expect(m04s.presets.find(p => p.id === "110x60")?.widthBytes).toBe(154);
 
+		expect(getPrinterDriver("m02-pro").definition.dpi).toBe(300);
+		expect(getPrinterDriver("m02-pro").definition.widthBytes).toBe(72);
 		expect(getPrinterDriver("m02-pro").definition.presets.some(p => p.widthMm === 15)).toBe(true);
 		expect(getPrinterDriver("m02-pro").definition.presets.some(p => p.widthMm === 25)).toBe(true);
+		expect(getPrinterDriver("m03").definition.widthBytes).toBe(72);
+		expect(getPrinterDriver("m04s").definition.widthBytes).toBe(154);
 		expect(getPrinterDriver("pm241").definition.presets.some(p => p.id === "50x25")).toBe(true);
 
 		// Fixed / die-cut / shipping printers must NOT offer infinite horizontal auto-width
@@ -102,7 +106,8 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("P50-3335")?.definition.id).toBe("d50");
 		expect(detectPrinterByDeviceName("Q30S-4444")?.definition.id).toBe("d-series");
 		expect(detectPrinterByDeviceName("M02 PRO-5555")?.definition.id).toBe("m02-pro");
-		expect(detectPrinterByDeviceName("M02S-6666")?.definition.id).toBe("m02");
+		expect(detectPrinterByDeviceName("M02S-6666")?.definition.id).toBe("m02-pro");
+		expect(detectPrinterByDeviceName("Mr.in-1234")?.definition.id).toBe("m02");
 		expect(detectPrinterByDeviceName("M04S-7777")?.definition.id).toBe("m04s");
 		expect(detectPrinterByDeviceName("M110S-8888")?.definition.id).toBe("m110s");
 		expect(detectPrinterByDeviceName("M110-9999")?.definition.id).toBe("m110");
@@ -262,35 +267,58 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(Array.from(m221.sent.at(-1)!)).toEqual([0x1f, 0x11, 0x35, 0]);
 	});
 
-	it("sends M02 prefix, M04 300 DPI sequence, M-series ESC/POS, and TSPL inverted bitmap", async () => {
-		// M02
+	it("sends Phomemo 4.3.3 pocket protocols for M02, T02, M02S/Pro, M03, and MiniLZO M04S", async () => {
+		// M02: 1B 40, paired density+heat, 1F 11 0B, 1F 11 35 00, GS v 0, 18x 1B 64 02; no 10 FF FE 01 or ESC 7/J
 		const m02 = createMockTransport("ble");
 		await getPrinterDriver("m02").print(m02.transport, sampleRaster, {
-			density: 5,
+			density: 4, // Extra Dark -> [0x04, 0x96]
+			copies: 2,
 			feedAfterPrint: true,
 			leadMarginMm: 0,
-			trailMarginMm: 1,
+			trailMarginMm: 0,
 			continuous: true,
 		});
-		expect(Array.from(m02.sent[0])).toEqual(Array.from(M02_CMD.PREFIX));
-		expect(Array.from(m02.sent[1])).toEqual(Array.from(ESCPOS_CMD.INIT));
-		expect(Array.from(m02.sent[2])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(9)));
+		expect(Array.from(m02.sent[0])).toEqual(Array.from(ESCPOS_CMD.INIT));
+		expect(Array.from(m02.sent[1])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(0x04)));
+		expect(Array.from(m02.sent[2])).toEqual(Array.from(POCKET_CMD.HEAT(0x96)));
+		expect(Array.from(m02.sent[3])).toEqual([0x1f, 0x11, 0x0b]);
+		expect(Array.from(m02.sent[4])).toEqual([0x1f, 0x11, 0x35, 0x00]);
+		expect(m02.sent.some(p => p[0] === 0x10 && p[1] === 0xff)).toBe(false);
+		expect(m02.sent.some(p => p[0] === 0x1b && (p[1] === 0x37 || p[1] === 0x4a))).toBe(false);
+		const m02Feeds = m02.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64 && p[2] === 0x02);
+		expect(m02Feeds).toHaveLength(1 + 18); // 1 between copies + 18 trailing
 
-		// M04S
+		// T02: uses 11 trailing 1B 64 02 feeds
+		const t02 = createMockTransport("ble");
+		await getPrinterDriver("t02").print(t02.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		expect(t02.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64 && p[2] === 0x02)).toHaveLength(11);
+
+		// M04S: enables ESC/POS MiniLZO (1F 11 35 01) + 16 trailing 1B 64 02 feeds
 		const m04 = createMockTransport("ble");
 		await getPrinterDriver("m04s").print(m04.transport, sampleRaster, {
-			density: 8,
+			density: 3, // Dark -> [0x04, 0x64]
 			feedAfterPrint: true,
 			leadMarginMm: 0,
-			trailMarginMm: 4,
+			trailMarginMm: 0,
 			continuous: true,
 		});
-		expect(Array.from(m04.sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(15)));
-		expect(Array.from(m04.sent[2])).toEqual(Array.from(M04_CMD.INIT));
-		expect(Array.from(m04.sent[3])).toEqual(Array.from(M04_CMD.COMPRESSION(0x00)));
-		expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
+		expect(Array.from(m04.sent[0])).toEqual(Array.from(ESCPOS_CMD.INIT));
+		expect(Array.from(m04.sent[1])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(0x04)));
+		expect(Array.from(m04.sent[2])).toEqual(Array.from(POCKET_CMD.HEAT(0x64)));
+		expect(Array.from(m04.sent[3])).toEqual([0x1f, 0x11, 0x0b]);
+		expect(Array.from(m04.sent[4])).toEqual([0x1f, 0x11, 0x35, 0x01]);
+		expect(Array.from(m04.sent[5])).toEqual(Array.from(ESCPOS_CMD.RASTER_HEADER(4, 8)));
+		expect(Array.from(m04.sent[6])).toEqual(Array.from(encodeEscPosMiniLzo(sampleRaster.data)));
+		expect(m04.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64 && p[2] === 0x02)).toHaveLength(16);
+	});
 
-		// TSPL (PM-241)
+	it("sends TSPL inverted bitmap for PM-241 and D520", async () => {
 		const tspl = createMockTransport("usb");
 		await getPrinterDriver("pm241").print(tspl.transport, sampleRaster, {
 			density: 8,
@@ -352,7 +380,10 @@ describe("multi-printer catalog, detection, and protocols", () => {
 
 		const m04 = createMockTransport("ble");
 		await getPrinterDriver("m04s").printDensityTest!(m04.transport);
-		expect(Array.from(m04.sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(2)));
-		expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(M04_CMD.FEED));
+		const m04Pairs = m04.sent
+			.filter(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && (p[2] === 0x02 || p[2] === 0x37))
+			.map(p => p[3]);
+		expect(m04Pairs).toEqual([0x01, 0x64, 0x02, 0x64, 0x04, 0x64, 0x04, 0x96]);
+		expect(Array.from(m04.sent.at(-1)!)).toEqual(Array.from(POCKET_CMD.FEED_STEP));
 	});
 });

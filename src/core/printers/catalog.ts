@@ -11,16 +11,11 @@ import {
 	M04S_PRESETS,
 	PM241_PRESETS,
 } from "./presets";
-import {
-	createDSeriesDriver,
-	createM02Driver,
-	createM04Driver,
-	createM110Driver,
-	createMSeriesDriver,
-	createTsplDriver,
-} from "./protocols";
+import { createDSeriesDriver, createM02Driver, createM110Driver, createTsplDriver } from "./protocols";
 import type { PrinterDefinition, PrinterDriver } from "./types";
 
+const DENSITY_LABELS_3 = ["Light", "Normal", "Dark"] as const;
+const DENSITY_LABELS_4 = ["Light", "Normal", "Dark", "Extra Dark"] as const;
 const DENSITY_LABELS_8 = [
 	"Very Light",
 	"Light",
@@ -40,19 +35,12 @@ function makeDriver(def: PrinterDefinition): PrinterDriver {
 			return createDSeriesDriver(def);
 		case "m02":
 			return createM02Driver(def);
-		case "m04":
-			return createM04Driver(def);
 		case "m110":
 			return createM110Driver(def);
 		case "tspl":
 			return createTsplDriver(def);
-		case "m-series":
-		default:
-			return createMSeriesDriver(def);
 	}
 }
-
-const DENSITY_LABELS_3 = ["Light", "Normal", "Dark"] as const;
 
 const OTHER_DEFINITIONS: PrinterDefinition[] = [
 	{
@@ -273,7 +261,7 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
 	},
 	{
 		id: "m02",
-		name: "M02 / M02S / M02X",
+		name: "M02 / M02X",
 		group: "M02 / Mini Printers",
 		description: "Mini pocket printers, 48mm printable continuous paper (203 DPI)",
 		protocol: "m02",
@@ -281,55 +269,57 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
 		widthBytes: 48,
 		maxPrintWidthMm: 48,
 		alignment: "center",
-		densityLevels: 8,
-		defaultDensity: 6,
-		densityLabels: [...DENSITY_LABELS_8],
+		densityLevels: 4,
+		defaultDensity: 2,
+		densityLabels: [...DENSITY_LABELS_4],
 		rotated: false,
 		supportsContinuous: true,
 		supportsAutoWidth: false,
 		transports: ["ble"],
 		tapeWidthsMm: null,
 		defaultTapeWidthMm: null,
-		namePatterns: ["M02X", "M02S", "M02"],
+		namePatterns: ["M02X", "M02", "Mr.in"],
 		defaultPresetId: "48x50",
 		presets: buildRollPaperPresets(48, [30, 50, 80, 100]),
+		pocket: { feedCount: 18, useMiniLzo: false },
 	},
 	{
 		id: "m02-pro",
-		name: "M02 Pro",
+		name: "M02S / M02 Pro",
 		group: "M02 / Mini Printers",
-		description: "300 DPI high-resolution mini printer, 15/25/53mm continuous paper",
+		description: "300 DPI high-resolution mini printers, 15/25/53mm continuous paper",
 		protocol: "m02",
 		dpi: 300,
-		widthBytes: 78,
+		widthBytes: 72,
 		maxPrintWidthMm: 53,
 		alignment: "left",
-		densityLevels: 8,
-		defaultDensity: 6,
-		densityLabels: [...DENSITY_LABELS_8],
+		densityLevels: 4,
+		defaultDensity: 2,
+		densityLabels: [...DENSITY_LABELS_4],
 		rotated: false,
 		supportsContinuous: true,
 		supportsAutoWidth: false,
 		transports: ["ble"],
 		tapeWidthsMm: null,
 		defaultTapeWidthMm: null,
-		namePatterns: ["M02 PRO", "M02PRO"],
+		namePatterns: ["M02 PRO", "M02PRO", "M02S"],
 		defaultPresetId: "53x50",
 		presets: M02_PRO_PRESETS,
+		pocket: { feedCount: 20, useMiniLzo: false },
 	},
 	{
 		id: "m03",
 		name: "M03",
 		group: "M02 / Mini Printers",
 		description: "Dual-width pocket printer, 53mm & 80mm continuous rolls (203 DPI)",
-		protocol: "m-series",
+		protocol: "m02",
 		dpi: 203,
-		widthBytes: 54,
+		widthBytes: 72,
 		maxPrintWidthMm: 72,
 		alignment: "center",
-		densityLevels: 8,
-		defaultDensity: 6,
-		densityLabels: [...DENSITY_LABELS_8],
+		densityLevels: 4,
+		defaultDensity: 2,
+		densityLabels: [...DENSITY_LABELS_4],
 		rotated: false,
 		supportsContinuous: true,
 		supportsAutoWidth: false,
@@ -339,20 +329,21 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
 		namePatterns: ["M03"],
 		defaultPresetId: "53x50",
 		presets: M03_PRESETS,
+		pocket: { feedCount: 20, useMiniLzo: false },
 	},
 	{
 		id: "t02",
 		name: "T02",
 		group: "M02 / Mini Printers",
 		description: "Mini sticker printer, 48mm continuous roll (203 DPI)",
-		protocol: "m-series",
+		protocol: "m02",
 		dpi: 203,
 		widthBytes: 48,
 		maxPrintWidthMm: 48,
 		alignment: "center",
-		densityLevels: 8,
-		defaultDensity: 6,
-		densityLabels: [...DENSITY_LABELS_8],
+		densityLevels: 4,
+		defaultDensity: 2,
+		densityLabels: [...DENSITY_LABELS_4],
 		rotated: false,
 		supportsContinuous: true,
 		supportsAutoWidth: false,
@@ -362,20 +353,21 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
 		namePatterns: ["T02"],
 		defaultPresetId: "48x50",
 		presets: buildRollPaperPresets(48, [30, 50, 80, 100]),
+		pocket: { feedCount: 11, useMiniLzo: false },
 	},
 	{
 		id: "m04s",
 		name: "M04S / M04AS",
 		group: "M04 Series",
 		description: "300 DPI multi-width printer, 15/53/80/110mm continuous paper",
-		protocol: "m04",
+		protocol: "m02",
 		dpi: 300,
-		widthBytes: 75,
+		widthBytes: 154,
 		maxPrintWidthMm: 110,
 		alignment: "left",
-		densityLevels: 8,
-		defaultDensity: 6,
-		densityLabels: [...DENSITY_LABELS_8],
+		densityLevels: 4,
+		defaultDensity: 2,
+		densityLabels: [...DENSITY_LABELS_4],
 		rotated: false,
 		supportsContinuous: true,
 		supportsAutoWidth: false,
@@ -385,6 +377,7 @@ const OTHER_DEFINITIONS: PrinterDefinition[] = [
 		namePatterns: ["M04A", "M04S", "M04"],
 		defaultPresetId: "53x50",
 		presets: M04S_PRESETS,
+		pocket: { feedCount: 16, useMiniLzo: true },
 	},
 	{
 		id: "pm241",

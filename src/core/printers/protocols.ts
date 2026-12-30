@@ -10,21 +10,23 @@ import {
 	rotateRaster90CW,
 	sendChunked,
 } from "./protocolUtils";
-import type { PrinterDefinition, PrinterDriver, PrinterTransport, RasterData, TransportKind } from "./types";
+import type { PrinterDefinition, PrinterDriver, PrinterTransport, RasterData } from "./types";
 
 export { PHOMEMO_CMD };
 
-const HEAT_TIMES = [40, 60, 80, 100, 120, 140, 160, 200] as const;
 const D_SERIES_DENSITY_VALUES = [1, 2, 4] as const;
 const M110_DENSITY_VALUES = [2, 6, 13] as const;
+// Phomemo 4.3.3 paired [1F 11 02 density, 1F 11 37 heat] values for Light/Normal/Dark/Extra Dark
+const POCKET_DENSITY_HEAT_PAIRS: readonly (readonly [number, number])[] = [
+	[0x01, 0x64],
+	[0x02, 0x64],
+	[0x04, 0x64],
+	[0x04, 0x96],
+];
 const DEFAULT_D_SERIES_HEAD_BYTES = 12;
 const DEFAULT_D_SERIES_FEED_LINES = 0x17;
 const DEFAULT_M110_HEAD_BYTES = 48;
-
-function densityToHeatTime(density: number): number {
-	const idx = Math.max(0, Math.min(HEAT_TIMES.length - 1, Math.round(density) - 1));
-	return HEAT_TIMES[idx];
-}
+const DEFAULT_POCKET_FEED_COUNT = 16;
 
 function map15StepDensity(density: number): number {
 	return Math.max(1, Math.round((density / 8) * 15));
@@ -40,17 +42,13 @@ function mapM110Density(density: number): number {
 	return M110_DENSITY_VALUES[idx];
 }
 
-function mapM04Heat(density: number): number {
-	return Math.round(100 + ((density - 1) * 50) / 3);
+function mapPocketDensityHeat(density: number): readonly [number, number] {
+	const idx = Math.min(POCKET_DENSITY_HEAT_PAIRS.length - 1, Math.max(0, Math.round(density) - 1));
+	return POCKET_DENSITY_HEAT_PAIRS[idx];
 }
 
 export const ESCPOS_CMD = {
 	INIT: new Uint8Array([0x1b, 0x40]),
-	FEED: (dots: number) => new Uint8Array([0x1b, 0x4a, Math.max(0, Math.min(255, Math.round(dots)))]),
-	DENSITY: (level: number) => new Uint8Array([0x1d, 0x7c, level]),
-	HEAT_SETTINGS: (maxDots: number, heatTime: number, heatInterval: number) =>
-		new Uint8Array([0x1b, 0x37, maxDots, heatTime, heatInterval]),
-	LINE_SPACING: (dots: number) => new Uint8Array([0x1b, 0x33, dots]),
 	RASTER_HEADER: (widthBytes: number, heightLines: number) =>
 		new Uint8Array([
 			0x1d,
@@ -72,15 +70,9 @@ export const D_SERIES_CMD = {
 	FEED: PHOMEMO_CMD.FEED_LINES,
 } as const;
 
-export const M02_CMD = {
-	PREFIX: new Uint8Array([0x10, 0xff, 0xfe, 0x01]),
-} as const;
-
-export const M04_CMD = {
+export const POCKET_CMD = {
 	HEAT: (param: number) => new Uint8Array([0x1f, 0x11, 0x37, param]),
-	INIT: new Uint8Array([0x1f, 0x11, 0x0b]),
-	COMPRESSION: (mode: number) => new Uint8Array([0x1f, 0x11, 0x35, mode]),
-	FEED: new Uint8Array([0x1b, 0x64, 0x02]),
+	FEED_STEP: PHOMEMO_CMD.FEED_LINES(2),
 } as const;
 
 const encoder = new TextEncoder();
@@ -98,40 +90,6 @@ const TSPL_CMD = {
 	PRINT: (copies = 1) => encoder.encode(`PRINT ${copies}\r\n`),
 	END: () => encoder.encode("END\r\n"),
 } as const;
-
-async function printEscPosDensityTest(
-	transport: PrinterTransport,
-	onProgress?: (percent: number) => void,
-	transportKind?: TransportKind,
-): Promise<void> {
-	const isUsb = (transportKind ?? transport.kind) === "usb";
-	const stripHeight = 30;
-	const widthBytes = 40; // 320px = 40mm
-	const stripData = new Uint8Array(widthBytes * stripHeight).fill(0xff);
-
-	for (let density = 1; density <= 8; density++) {
-		onProgress?.(Math.round(((density - 1) / 8) * 100));
-		await transport.send(ESCPOS_CMD.INIT);
-		await transport.delay(50);
-		await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(density), 2));
-		await transport.delay(30);
-		await transport.send(ESCPOS_CMD.DENSITY(density));
-		await transport.delay(30);
-		await transport.send(ESCPOS_CMD.RASTER_HEADER(widthBytes, stripHeight));
-		await sendChunked(transport, stripData, isUsb ? 512 : 128, isUsb ? 10 : 20);
-
-		if (density < 8) {
-			await transport.delay(200);
-			await transport.send(ESCPOS_CMD.FEED(8));
-			await transport.delay(300);
-		}
-	}
-
-	await transport.delay(300);
-	await transport.send(ESCPOS_CMD.FEED(48));
-	await transport.delay(500);
-	onProgress?.(100);
-}
 
 async function sendDSeriesSetup(transport: PrinterTransport, density: number, continuous: boolean): Promise<void> {
 	await transport.send(PHOMEMO_CMD.DENSITY(mapDSeriesDensity(density)));
@@ -227,118 +185,92 @@ export function createDSeriesDriver(definition: PrinterDefinition): PrinterDrive
 	};
 }
 
-/** Standard M-series ESC/POS (M03, T02) over BLE or USB. */
-export function createMSeriesDriver(definition: PrinterDefinition): PrinterDriver {
-	return {
-		definition,
-		async print(transport, raster, options) {
-			const isUsb = (options.transportKind ?? transport.kind) === "usb";
-			const feedDots = options.feedAfterPrint ? Math.min(255, Math.round(options.trailMarginMm * PX_PER_MM)) : 0;
-
-			await transport.send(ESCPOS_CMD.INIT);
-			await transport.delay(100);
-			await transport.send(PHOMEMO_CMD.DENSITY(map15StepDensity(options.density)));
-			await transport.delay(30);
-
-			if (isUsb) {
-				await transport.send(ESCPOS_CMD.DENSITY(options.density));
-				await transport.send(ESCPOS_CMD.LINE_SPACING(0));
-				await transport.send(ESCPOS_CMD.FEED(12));
-				await transport.delay(50);
-			} else {
-				await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(options.density), 2));
-				await transport.delay(30);
-				await transport.send(ESCPOS_CMD.DENSITY(options.density));
-				await transport.delay(50);
-			}
-
-			await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
-			await sendChunked(transport, raster.data, isUsb ? 512 : 128, 20, options.onProgress);
-
-			if (feedDots > 0) {
-				await transport.delay(isUsb ? 100 : 300);
-				await transport.send(ESCPOS_CMD.FEED(feedDots));
-				if (!isUsb) await transport.delay(500);
-			}
-		},
-		printDensityTest: printEscPosDensityTest,
-	};
+async function sendPocketPage(
+	transport: PrinterTransport,
+	raster: RasterData,
+	density: number,
+	useMiniLzo: boolean,
+	chunkSize: number,
+	onProgress?: (percent: number) => void,
+): Promise<void> {
+	const [densityByte, heatByte] = mapPocketDensityHeat(density);
+	await transport.send(ESCPOS_CMD.INIT);
+	await transport.delay(20);
+	await transport.send(PHOMEMO_CMD.DENSITY(densityByte));
+	await transport.delay(20);
+	await transport.send(POCKET_CMD.HEAT(heatByte));
+	await transport.delay(20);
+	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(MEDIA_TYPE_CONTINUOUS));
+	await transport.delay(20);
+	await transport.send(PHOMEMO_CMD.COMPRESSION(useMiniLzo));
+	await transport.delay(20);
+	await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
+	const payload = useMiniLzo ? encodeEscPosMiniLzo(raster.data) : raster.data;
+	await sendChunked(transport, payload, chunkSize, 20, onProgress);
 }
 
-/** M02 series (M02 / M02S / M02X / M02 Pro): prefix + ESC/POS + 1F 11 02 density + minimal feed. */
+async function sendPocketFeeds(transport: PrinterTransport, count: number): Promise<void> {
+	for (let i = 0; i < count; i++) {
+		await transport.send(POCKET_CMD.FEED_STEP);
+		await transport.delay(20);
+	}
+}
+
+/** Phomemo 4.3.3 pocket/mini roll printers (M02, M02S, M02 Pro, M03, T02, M04S/M04AS). */
 export function createM02Driver(definition: PrinterDefinition): PrinterDriver {
+	const feedCount = definition.pocket?.feedCount ?? DEFAULT_POCKET_FEED_COUNT;
+	const useMiniLzo = definition.pocket?.useMiniLzo ?? false;
+	const dotsPerMm = definition.dpi / 25.4;
+	const chunkSize = definition.dpi >= 300 || useMiniLzo ? 256 : 128;
+
 	return {
 		definition,
+		handlesCopies: true,
 		async print(transport, raster, options) {
-			await transport.send(M02_CMD.PREFIX);
-			await transport.delay(50);
-			await transport.send(ESCPOS_CMD.INIT);
-			await transport.delay(100);
-			await transport.send(PHOMEMO_CMD.DENSITY(map15StepDensity(options.density)));
-			await transport.delay(30);
-			await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(options.density), 2));
-			await transport.delay(30);
-			await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
-			await sendChunked(transport, raster.data, 128, 20, options.onProgress);
+			const copies = Math.max(1, Math.round(options.copies ?? 1));
+			const trailRows = Math.round(options.trailMarginMm * dotsPerMm);
+			const printRaster = padRasterRows(raster, 0, trailRows);
 
-			if (options.feedAfterPrint) {
-				await transport.delay(300);
-				const feedDots = Math.max(8, Math.min(255, Math.round(options.trailMarginMm * PX_PER_MM)));
-				await transport.send(ESCPOS_CMD.FEED(feedDots));
-				await transport.delay(300);
-			}
-		},
-		printDensityTest: printEscPosDensityTest,
-	};
-}
+			for (let copy = 0; copy < copies; copy++) {
+				await sendPocketPage(transport, printRaster, options.density, useMiniLzo, chunkSize, pct => {
+					options.onProgress?.(Math.round(((copy + pct / 100) / copies) * 100));
+				});
 
-async function sendM04Setup(transport: PrinterTransport, density: number): Promise<void> {
-	await transport.send(PHOMEMO_CMD.DENSITY(map15StepDensity(density)));
-	await transport.delay(30);
-	await transport.send(M04_CMD.HEAT(mapM04Heat(density)));
-	await transport.delay(30);
-	await transport.send(M04_CMD.INIT);
-	await transport.delay(30);
-	await transport.send(M04_CMD.COMPRESSION(0x00));
-	await transport.delay(30);
-}
-
-/** M04 series (M04S 53/80/110mm, 300 DPI): proprietary 1F 11 init & raw raster. */
-export function createM04Driver(definition: PrinterDefinition): PrinterDriver {
-	return {
-		definition,
-		async print(transport, raster, options) {
-			await sendM04Setup(transport, options.density);
-			await transport.send(ESCPOS_CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
-			await sendChunked(transport, raster.data, 256, 20, options.onProgress);
-
-			if (options.feedAfterPrint) {
-				await transport.delay(300);
-				const feedDots = Math.round(options.trailMarginMm * PX_PER_MM);
-				const feedCount = Math.max(1, Math.round(feedDots / 16));
-				for (let i = 0; i < feedCount; i++) {
-					await transport.send(M04_CMD.FEED);
-					await transport.delay(30);
+				if (copy + 1 < copies) {
+					await sendPocketFeeds(transport, 1);
 				}
-				await transport.delay(300);
+
+				if (transport.waitForPrintComplete) {
+					const timeoutMs = Math.max(3000, Math.ceil((printRaster.heightLines / 120) * 1000) + 1500);
+					await transport.waitForPrintComplete(timeoutMs);
+				}
+			}
+
+			if (options.feedAfterPrint) {
+				await transport.delay(100);
+				await sendPocketFeeds(transport, feedCount);
 			}
 		},
 		async printDensityTest(transport, onProgress) {
-			const widthBytes = definition.widthBytes ?? 75;
-			const stripHeight = 36; // ~3mm at 300 DPI
-			const stripData = new Uint8Array(widthBytes * stripHeight).fill(0xff);
-			const gapData = new Uint8Array(widthBytes * 12);
-			for (let density = 1; density <= 8; density++) {
-				onProgress?.(Math.round(((density - 1) / 8) * 100));
-				await sendM04Setup(transport, density);
-				const payload = density < 8 ? new Uint8Array([...stripData, ...gapData]) : stripData;
-				await transport.send(ESCPOS_CMD.RASTER_HEADER(widthBytes, density < 8 ? stripHeight + 12 : stripHeight));
-				await sendChunked(transport, payload, 256, 20);
-				await transport.delay(100);
+			const defaultPreset = definition.presets.find(p => p.id === definition.defaultPresetId);
+			const widthBytes = defaultPreset?.widthBytes ?? definition.widthBytes ?? 48;
+			const stripHeight = Math.round(3 * dotsPerMm);
+			const gapHeight = Math.round(1.5 * dotsPerMm);
+			const barData = new Uint8Array(widthBytes * stripHeight).fill(0xff);
+			const gapData = new Uint8Array(widthBytes * gapHeight);
+			const totalLevels = POCKET_DENSITY_HEAT_PAIRS.length;
+
+			for (let idx = 0; idx < totalLevels; idx++) {
+				const uiLevel = idx + 1;
+				onProgress?.(Math.round((idx / totalLevels) * 100));
+				const isLast = idx === totalLevels - 1;
+				const data = isLast ? barData : new Uint8Array([...barData, ...gapData]);
+				const heightLines = isLast ? stripHeight : stripHeight + gapHeight;
+				await sendPocketPage(transport, { data, widthBytes, heightLines }, uiLevel, useMiniLzo, chunkSize);
+				await transport.delay(80);
 			}
-			await transport.send(M04_CMD.FEED);
-			await transport.delay(30);
-			await transport.send(M04_CMD.FEED);
+
+			await sendPocketFeeds(transport, feedCount);
 			onProgress?.(100);
 		},
 	};
