@@ -83,6 +83,7 @@ export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 	const endFeedRepeats = tape?.endFeedRepeats ?? 1;
 	const cutBetweenCopies = tape?.cutBetweenCopies ?? false;
 	const useP12CalibrationStrip = tape?.useP12CalibrationStrip ?? false;
+	const supportsCutterModes = tape?.supportsCutterModes ?? false;
 	const dotsPerMm = definition.dpi / 25.4;
 	const headBytes = definition.widthBytes ?? 12;
 	const handlesCopies = cutBetweenCopies || endFeedLines !== undefined || perCopyFeedLines !== undefined;
@@ -107,6 +108,15 @@ export function createTapeDriver(definition: PrinterDefinition): PrinterDriver {
 
 			await transport.send(PHOMEMO_CMD.DENSITY(mapDensityFromTable(options.density, densityValues)));
 			await transport.delay(50);
+
+			if (supportsCutterModes) {
+				await transport.send(PHOMEMO_CMD.AUTO_CUT(options.autoCut ?? true));
+				await transport.delay(20);
+				await transport.send(PHOMEMO_CMD.HALF_CUT(options.halfCut ?? false));
+				await transport.delay(20);
+				await transport.send(PHOMEMO_CMD.CHAIN_PRINT(options.chainPrint ?? false));
+				await transport.delay(20);
+			}
 
 			for (let copy = 0; copy < copies; copy++) {
 				await sendTapeRaster(transport, padded, isUsb, pct => {

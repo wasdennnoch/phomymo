@@ -10,7 +10,7 @@ import {
 } from "@/core/schemas/label";
 import { BleTransport } from "@/core/printers/bleTransport";
 import { TSPL_CALIBRATE_CMD, TSPL_SELFTEST_CMD } from "@/core/printers/drivers/tspl";
-import { shiftRaster } from "@/core/printers/protocolUtils";
+import { PHOMEMO_CMD, shiftRaster } from "@/core/printers/protocolUtils";
 import { UsbTransport } from "@/core/printers/usbTransport";
 import { detectPrinterByDeviceName, getDefaultPrinter, getPrinterDriver } from "@/core/printers/registry";
 import type { PrinterDefinition, PrinterInfo, PrinterTransport, QueryMode, TransportKind } from "@/core/printers/types";
@@ -60,6 +60,13 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
 	offsetXMm: 0,
 	offsetYMm: 0,
 	feedOffsetMm: 0,
+	autoCut: true,
+	halfCut: false,
+	chainPrint: false,
+	tsplAfterPrint: "default",
+	tsplPrintMethod: "default",
+	antiCrease: "off",
+	paperSensorEnabled: true,
 };
 
 interface ConnectOptions {
@@ -88,6 +95,7 @@ export interface PrinterState {
 	printDensityTest: () => Promise<void>;
 	calibratePrinter: () => Promise<void>;
 	printSelfTest: () => Promise<void>;
+	setAutoPowerOff: (minutes: number) => Promise<void>;
 }
 
 const EMPTY_INFO: PrinterInfo = {
@@ -277,6 +285,13 @@ export const usePrinterStore = create<PrinterState>()(
 						offsetXMm: settings.offsetXMm,
 						offsetYMm: settings.offsetYMm,
 						feedOffsetMm: settings.feedOffsetMm,
+						autoCut: settings.autoCut,
+						halfCut: settings.halfCut,
+						chainPrint: settings.chainPrint,
+						tsplAfterPrint: settings.tsplAfterPrint,
+						tsplPrintMethod: settings.tsplPrintMethod,
+						antiCrease: settings.antiCrease,
+						paperSensorEnabled: settings.paperSensorEnabled,
 						labelWidthMm: labelSize.widthMm,
 						labelHeightMm: labelSize.heightMm,
 						labelShape: labelSize.shape,
@@ -364,6 +379,20 @@ export const usePrinterStore = create<PrinterState>()(
 					throw new Error(`Self-test is not supported for ${def.name}`);
 				}
 				await activeTransport.send(TSPL_SELFTEST_CMD);
+			},
+
+			setAutoPowerOff: async minutes => {
+				const { settings, printing } = get();
+				if (printing) throw new Error("A print job is already in progress");
+				if (!activeTransport.isConnected()) throw new Error("Printer is not connected");
+				if (getQueryMode(settings.printerId) !== "binary") {
+					throw new Error("Auto power-off configuration is not supported for this printer");
+				}
+				const clamped = Math.max(0, Math.min(255, Math.round(minutes)));
+				await activeTransport.send(PHOMEMO_CMD.AUTO_POWER_OFF(clamped));
+				set(state => ({
+					printerInfo: { ...state.printerInfo, autoPowerOffMinutes: clamped },
+				}));
 			},
 		}),
 		{

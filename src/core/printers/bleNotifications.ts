@@ -12,6 +12,7 @@ const OPCODE_COVER = 0x05;
 const OPCODE_PAPER = 0x06;
 const OPCODE_FIRMWARE = 0x07;
 const OPCODE_SERIAL = 0x08;
+const OPCODE_AUTO_POWER_OFF = 0x09;
 const OPCODE_RIBBON = 0x20;
 const OPCODE_CHARGING = 0x35;
 const OPCODE_CAPABILITIES = 0x3b;
@@ -35,7 +36,6 @@ const SERIAL_BYTE_LENGTH = 15;
 const CAPABILITIES_MIN_FRAME_LENGTH = 6;
 
 const FIXED_SKIP_FRAME_LENGTHS: Record<number, number | undefined> = {
-	0x09: 3, // Auto power-off
 	0x0b: 3, // Print cancelled
 	0x0c: 3, // Media type
 	0x0e: 3, // Cutter switch
@@ -146,6 +146,12 @@ export function parseBinaryNotifications(data: Uint8Array): NotificationUpdate[]
 				const serial = rawSerial.replace(/[^\x20-\x7e]/g, "").trim();
 				updates.push({ field: "serial", value: serial });
 				offset += 2 + SERIAL_BYTE_LENGTH;
+				break;
+			}
+			case OPCODE_AUTO_POWER_OFF: {
+				if (payloadStart >= data.length) return updates;
+				updates.push({ field: "autoPowerOffMinutes", value: data[payloadStart] });
+				offset += 3;
 				break;
 			}
 			case OPCODE_CAPABILITIES: {

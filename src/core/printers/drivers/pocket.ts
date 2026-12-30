@@ -1,4 +1,4 @@
-import type { MediaTrackingMode } from "@/core/schemas/label";
+import type { AntiCreaseLevel, MediaTrackingMode } from "@/core/schemas/label";
 import { encodeEscPosMiniLzo } from "../minilzo";
 import {
 	ESCPOS_CMD,
@@ -53,6 +53,8 @@ interface PocketPageConfig {
 	density: number;
 	continuous: boolean;
 	mediaTracking?: MediaTrackingMode;
+	antiCrease?: AntiCreaseLevel;
+	paperSensorEnabled?: boolean;
 	sheetMediaType: number;
 	useMiniLzo: boolean;
 	sendPaperSize: boolean;
@@ -82,6 +84,15 @@ async function sendPocketPage(
 	await transport.delay(20);
 	await transport.send(PHOMEMO_CMD.MEDIA_TYPE(mediaType));
 	await transport.delay(20);
+
+	if (config.antiCrease && config.antiCrease !== "off") {
+		await transport.send(PHOMEMO_CMD.ANTI_CREASE(config.antiCrease));
+		await transport.delay(20);
+	}
+	if (config.paperSensorEnabled === false) {
+		await transport.send(PHOMEMO_CMD.PAPER_SENSOR(false));
+		await transport.delay(20);
+	}
 
 	if (config.sendPaperSize && !config.continuous) {
 		await transport.send(
@@ -120,6 +131,8 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 	const sheetBottomPadMm = cfg?.sheetBottomPadMm ?? 0;
 	const sheetHeightDots = cfg?.sheetHeightDots;
 	const rotateA5 = cfg?.rotateA5 ?? false;
+	const supportsAntiCrease = cfg?.supportsAntiCrease ?? false;
+	const supportsSensorToggle = cfg?.supportsSensorToggle ?? false;
 	const dotsPerMm = definition.dpi / 25.4;
 	const chunkSize = definition.dpi >= 300 || useMiniLzo ? 256 : 128;
 
@@ -148,6 +161,8 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 					density: options.density,
 					continuous: options.continuous,
 					mediaTracking: options.mediaTracking,
+					antiCrease: supportsAntiCrease ? options.antiCrease : undefined,
+					paperSensorEnabled: supportsSensorToggle ? options.paperSensorEnabled : undefined,
 					sheetMediaType,
 					useMiniLzo,
 					sendPaperSize,

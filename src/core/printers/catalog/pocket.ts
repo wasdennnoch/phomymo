@@ -282,6 +282,7 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 			useMiniLzo: false,
 			sheetMediaType: 0x38,
 			sheetHeightDots: { a4: 2320, letter: 2208 },
+			supportsAntiCrease: true,
 		},
 	}),
 	definePocketPrinter({
@@ -450,6 +451,7 @@ export const POCKET_PRINTERS: PrinterDefinition[] = [
 			sendRollSheetMode: true,
 			sheetBottomPadMm: 20,
 			sheetHeightDots: { a4: 3483, letter: 3294 },
+			supportsAntiCrease: true,
 		},
 	}),
 	definePocketPrinter({

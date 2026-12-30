@@ -967,4 +967,73 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(tsplText).toContain("REFERENCE 16,-8\r\n");
 		expect(tsplText).toContain("OFFSET 1.5 mm\r\n");
 	});
+
+	it("emits model-specific hardware commands (laminated cutter, TSPL ribbon/after-print, A4 anti-crease/sensor)", async () => {
+		// D480BT cutter / half-cut / chain print
+		const d480 = createMockTransport("ble");
+		await getPrinterDriver("d480bt").print(d480.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+			autoCut: false,
+			halfCut: true,
+			chainPrint: true,
+		});
+		expect(d480.sent.some(p => p.length === 3 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0xa3)).toBe(true);
+		expect(d480.sent.some(p => p.length === 3 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0xa1)).toBe(true);
+		expect(d480.sent.some(p => p.length === 3 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0xa2)).toBe(true);
+
+		// T200 TSPL ribbon & after-print modes
+		const t200 = createMockTransport("usb", "T200");
+		await getPrinterDriver("t200").print(t200.transport, sampleRaster, {
+			density: 6,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 100,
+			labelHeightMm: 150,
+			tsplPrintMethod: "transfer",
+			tsplAfterPrint: "cut",
+		});
+		const t200Text = t200.sent.map(p => new TextDecoder().decode(p));
+		expect(t200Text).toContain("SET RIBBON ON\r\n");
+		expect(t200Text).toContain("SET CUTTER 1\r\n");
+
+		const t200Peel = createMockTransport("usb", "T200");
+		await getPrinterDriver("t200").print(t200Peel.transport, sampleRaster, {
+			density: 6,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			labelWidthMm: 100,
+			labelHeightMm: 150,
+			tsplPrintMethod: "thermal",
+			tsplAfterPrint: "peel",
+		});
+		const t200PeelText = t200Peel.sent.map(p => new TextDecoder().decode(p));
+		expect(t200PeelText).toContain("SET RIBBON OFF\r\n");
+		expect(t200PeelText).toContain("SET PEEL ON\r\n");
+
+		// TP81 anti-crease & paper sensor disable
+		const tp81 = createMockTransport("ble");
+		await getPrinterDriver("tp81").print(tp81.transport, sampleRaster, {
+			density: 2,
+			feedAfterPrint: false,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			antiCrease: "high",
+			paperSensorEnabled: false,
+		});
+		expect(
+			tp81.sent.some(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x88 && p[3] === 0x02),
+		).toBe(true);
+		expect(
+			tp81.sent.some(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x75 && p[3] === 0x01),
+		).toBe(true);
+	});
 });

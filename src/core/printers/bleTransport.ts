@@ -95,9 +95,19 @@ const QUERY_COMMANDS: Record<string, readonly number[]> = {
 	temperature: [0x1f, 0x11, 0x13],
 	battery: [0x1f, 0x11, 0x08],
 	firmware: [0x1f, 0x11, 0x07],
+	autoPowerOff: [0x1f, 0x11, 0x0e],
 };
 
-const CONNECT_QUERY_ORDER = ["capabilities", "paper", "cover", "serial", "temperature", "battery", "firmware"] as const;
+const CONNECT_QUERY_ORDER = [
+	"capabilities",
+	"paper",
+	"cover",
+	"serial",
+	"temperature",
+	"battery",
+	"firmware",
+	"autoPowerOff",
+] as const;
 
 const TSPL_QUERY_COMMANDS = [
 	"SSSGETBMAPMODE\r\n",

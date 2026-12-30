@@ -118,6 +118,9 @@ export const LabelSizeSchema = v.object({
 });
 
 const MediaTrackingSchema = v.picklist(["auto", "gap", "black-mark", "continuous", "transparent"]);
+const TsplAfterPrintSchema = v.picklist(["default", "none", "tear", "peel", "cut"]);
+const TsplPrintMethodSchema = v.picklist(["default", "thermal", "transfer"]);
+const AntiCreaseSchema = v.picklist(["off", "low", "high"]);
 
 export const PrintSettingsSchema = v.object({
 	printerId: v.string(),
@@ -133,6 +136,13 @@ export const PrintSettingsSchema = v.object({
 	offsetXMm: v.optional(v.pipe(v.number(), v.minValue(-10), v.maxValue(10)), 0),
 	offsetYMm: v.optional(v.pipe(v.number(), v.minValue(-10), v.maxValue(10)), 0),
 	feedOffsetMm: v.optional(v.pipe(v.number(), v.minValue(-10), v.maxValue(10)), 0),
+	autoCut: v.optional(v.boolean(), true),
+	halfCut: v.optional(v.boolean(), false),
+	chainPrint: v.optional(v.boolean(), false),
+	tsplAfterPrint: v.optional(TsplAfterPrintSchema, "default"),
+	tsplPrintMethod: v.optional(TsplPrintMethodSchema, "default"),
+	antiCrease: v.optional(AntiCreaseSchema, "off"),
+	paperSensorEnabled: v.optional(v.boolean(), true),
 });
 
 const SavedDesignSchema = v.object({
@@ -162,6 +172,9 @@ export type DitherAlgorithm = v.InferOutput<typeof DitherAlgorithmSchema>;
 export type BarcodeFormat = v.InferOutput<typeof BarcodeFormatSchema>;
 export type LabelSize = v.InferOutput<typeof LabelSizeSchema>;
 export type MediaTrackingMode = v.InferOutput<typeof MediaTrackingSchema>;
+export type TsplAfterPrintMode = v.InferOutput<typeof TsplAfterPrintSchema>;
+export type TsplPrintMethod = v.InferOutput<typeof TsplPrintMethodSchema>;
+export type AntiCreaseLevel = v.InferOutput<typeof AntiCreaseSchema>;
 export type PrintSettings = v.InferOutput<typeof PrintSettingsSchema>;
 export type SavedDesign = v.InferOutput<typeof SavedDesignSchema>;
 export type ExportedDesign = v.InferOutput<typeof ExportedDesignSchema>;

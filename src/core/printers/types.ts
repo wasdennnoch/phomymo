@@ -1,4 +1,4 @@
-import type { MediaTrackingMode } from "@/core/schemas/label";
+import type { AntiCreaseLevel, MediaTrackingMode, TsplAfterPrintMode, TsplPrintMethod } from "@/core/schemas/label";
 
 type PrinterProtocol = "p12" | "d-series" | "m110" | "m02" | "tspl" | "labelife-escpos" | "m660";
 
@@ -24,6 +24,7 @@ export interface PrinterInfo {
 	noPrintWhileCharging?: boolean | null;
 	supportsGrayscale?: boolean | null;
 	bitmapMode?: number | null;
+	autoPowerOffMinutes?: number | null;
 }
 
 export interface PrinterTransport {
@@ -92,6 +93,7 @@ export interface PrinterDefinition {
 		bitmapX?: number;
 		densityValues?: readonly number[];
 		printEndLine?: string;
+		supportsPostPrintModes?: boolean;
 	};
 	labelifeEscPos?: {
 		headBytes: number;
@@ -106,6 +108,7 @@ export interface PrinterDefinition {
 		endFeedRepeats?: number;
 		cutBetweenCopies?: boolean;
 		useP12CalibrationStrip?: boolean;
+		supportsCutterModes?: boolean;
 	};
 	dSeries?: {
 		headBytes: number;
@@ -134,6 +137,8 @@ export interface PrinterDefinition {
 		sheetBottomPadMm?: number;
 		sheetHeightDots?: { a4: number; letter?: number };
 		rotateA5?: boolean;
+		supportsAntiCrease?: boolean;
+		supportsSensorToggle?: boolean;
 	};
 }
 
@@ -149,6 +154,13 @@ export interface PrintJobOptions {
 	offsetXMm?: number;
 	offsetYMm?: number;
 	feedOffsetMm?: number;
+	autoCut?: boolean;
+	halfCut?: boolean;
+	chainPrint?: boolean;
+	tsplAfterPrint?: TsplAfterPrintMode;
+	tsplPrintMethod?: TsplPrintMethod;
+	antiCrease?: AntiCreaseLevel;
+	paperSensorEnabled?: boolean;
 	labelWidthMm?: number;
 	labelHeightMm?: number;
 	labelShape?: "rect" | "round";

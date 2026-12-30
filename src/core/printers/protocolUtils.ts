@@ -26,6 +26,14 @@ export const PHOMEMO_CMD = {
 	LEFT_OFFSET: (bytes: number) => new Uint8Array([0x1f, 0x11, 0x24, Math.max(0, Math.min(255, Math.round(bytes)))]),
 	COMPRESSION: (enabled: boolean) => new Uint8Array([0x1f, 0x11, 0x35, enabled ? 0x01 : 0x00]),
 	CUT: new Uint8Array([0x1f, 0x11, 0x3c]),
+	AUTO_CUT: (enabled: boolean) => new Uint8Array([0x1f, 0x11, enabled ? 0xa0 : 0xa3]),
+	HALF_CUT: (enabled: boolean) => new Uint8Array([0x1f, 0x11, enabled ? 0xa1 : 0xa4]),
+	CHAIN_PRINT: (enabled: boolean) => new Uint8Array([0x1f, 0x11, enabled ? 0xa2 : 0xa5]),
+	ANTI_CREASE: (level: "off" | "low" | "high") =>
+		new Uint8Array([0x1f, 0x11, 0x88, level === "low" ? 0x01 : level === "high" ? 0x02 : 0x03]),
+	PAPER_SENSOR: (enabled: boolean) => new Uint8Array([0x1f, 0x11, 0x75, enabled ? 0x00 : 0x01]),
+	AUTO_POWER_OFF: (minutes: number) =>
+		new Uint8Array([0x1b, 0x4e, 0x07, Math.max(0, Math.min(255, Math.round(minutes)))]),
 	FEED_LINES: (lines: number) => new Uint8Array([0x1b, 0x64, Math.max(0, Math.min(255, Math.round(lines)))]),
 	// ESC @ + GS v 0 \0 + 16-bit LE widthBytes + 16-bit LE rows
 	RASTER_INIT_HEADER: (widthBytes: number, rows: number) =>

@@ -263,4 +263,49 @@ describe("React UI components (jsdom)", () => {
 		await user.click(mirrorSwitch);
 		expect(usePrinterStore.getState().settings.mirrorPrint).toBe(true);
 	});
+
+	it("conditionally shows laminated cutter, TSPL post-print, A4 anti-crease, and auto power-off controls", () => {
+		usePrinterStore.getState().selectPrinter("p12");
+		const { rerender } = render(<SettingsPage />);
+		expect(screen.queryByRole("switch", { name: "Auto-cut" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("combobox", { name: "Print method" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("combobox", { name: "Anti-crease" })).not.toBeInTheDocument();
+
+		act(() => {
+			usePrinterStore.getState().selectPrinter("d480bt");
+		});
+		rerender(<SettingsPage />);
+		expect(screen.getByRole("switch", { name: "Auto-cut" })).toBeInTheDocument();
+		expect(screen.getByRole("switch", { name: "Half-cut" })).toBeInTheDocument();
+		expect(screen.getByRole("switch", { name: "Chain print" })).toBeInTheDocument();
+
+		act(() => {
+			usePrinterStore.getState().selectPrinter("t200");
+		});
+		rerender(<SettingsPage />);
+		expect(screen.getByRole("combobox", { name: "Print method" })).toBeInTheDocument();
+		expect(screen.getByRole("combobox", { name: "After print" })).toBeInTheDocument();
+
+		act(() => {
+			usePrinterStore.getState().selectPrinter("tp81");
+			usePrinterStore.setState({
+				connected: true,
+				deviceName: "TP81-1234",
+				transportKind: "ble",
+				printerInfo: {
+					battery: 80,
+					paper: "ok",
+					firmware: "1.0.0",
+					serial: "Q26212345678901",
+					cover: "closed",
+					overheat: false,
+					autoPowerOffMinutes: 30,
+				},
+			});
+		});
+		rerender(<SettingsPage />);
+		expect(screen.getByRole("combobox", { name: "Anti-crease" })).toBeInTheDocument();
+		expect(screen.getByRole("switch", { name: "Paper sensor" })).toBeInTheDocument();
+		expect(screen.getByRole("combobox", { name: "Auto power-off" })).toBeInTheDocument();
+	});
 });

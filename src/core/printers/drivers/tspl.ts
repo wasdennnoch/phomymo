@@ -23,6 +23,10 @@ const TSPL_CMD = {
 	GAP: (gapMm: number, offsetMm = 0) => encoder.encode(`GAP ${gapMm.toFixed(2)} mm,${offsetMm.toFixed(2)} mm\r\n`),
 	BLINE: (markMm: number, offsetMm = 0) =>
 		encoder.encode(`BLINE ${markMm.toFixed(2)} mm,${offsetMm.toFixed(2)} mm\r\n`),
+	SET_RIBBON: (enabled: boolean) => encoder.encode(`SET RIBBON ${enabled ? "ON" : "OFF"}\r\n`),
+	SET_TEAR: (enabled: boolean) => encoder.encode(`SET TEAR ${enabled ? "ON" : "OFF"}\r\n`),
+	SET_PEEL: (enabled: boolean) => encoder.encode(`SET PEEL ${enabled ? "ON" : "OFF"}\r\n`),
+	SET_CUTTER: (count: number) => encoder.encode(`SET CUTTER ${count}\r\n`),
 	DIRECTION: (dir: number, mirror = 0) => encoder.encode(`DIRECTION ${dir},${mirror}\r\n`),
 	CLS: () => encoder.encode("CLS\r\n"),
 	BITMAP_HEADER: (
@@ -132,6 +136,28 @@ export function createTsplDriver(definition: PrinterDefinition): PrinterDriver {
 			await transport.delay(20);
 			await transport.send(isBlackMark ? TSPL_CMD.BLINE(defaultGapMm, 0) : TSPL_CMD.GAP(gapMm, gapOffsetMm));
 			await transport.delay(20);
+			if (definition.tspl?.supportsPostPrintModes) {
+				if (options.tsplPrintMethod === "thermal") {
+					await transport.send(TSPL_CMD.SET_RIBBON(false));
+					await transport.delay(20);
+				} else if (options.tsplPrintMethod === "transfer") {
+					await transport.send(TSPL_CMD.SET_RIBBON(true));
+					await transport.delay(20);
+				}
+				if (options.tsplAfterPrint === "none") {
+					await transport.send(TSPL_CMD.SET_TEAR(false));
+					await transport.delay(20);
+				} else if (options.tsplAfterPrint === "tear") {
+					await transport.send(TSPL_CMD.SET_TEAR(true));
+					await transport.delay(20);
+				} else if (options.tsplAfterPrint === "peel") {
+					await transport.send(TSPL_CMD.SET_PEEL(true));
+					await transport.delay(20);
+				} else if (options.tsplAfterPrint === "cut") {
+					await transport.send(TSPL_CMD.SET_CUTTER(1));
+					await transport.delay(20);
+				}
+			}
 			await transport.send(TSPL_CMD.DIRECTION(0, 0));
 			await transport.delay(20);
 			await transport.send(TSPL_CMD.CLS());

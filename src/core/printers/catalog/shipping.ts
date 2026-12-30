@@ -194,7 +194,7 @@ export const SHIPPING_PRINTERS: PrinterDefinition[] = [
 		],
 		defaultPresetId: "102x152",
 		presets: PM241_PRESETS,
-		tspl: { gapMm: 3, bitmapMode: "auto" },
+		tspl: { gapMm: 3, bitmapMode: "auto", supportsPostPrintModes: true },
 	}),
 	defineTsplPrinter({
 		id: "t300",
@@ -217,7 +217,7 @@ export const SHIPPING_PRINTERS: PrinterDefinition[] = [
 		],
 		defaultPresetId: "102x152",
 		presets: PM241_PRESETS,
-		tspl: { gapMm: 3, bitmapMode: "auto" },
+		tspl: { gapMm: 3, bitmapMode: "auto", supportsPostPrintModes: true },
 	}),
 	defineTsplPrinter({
 		id: "ct610",
@@ -229,7 +229,7 @@ export const SHIPPING_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["CT610-BT", "CT610", "T600", "T460"],
 		defaultPresetId: "100x150",
 		presets: PM241_PRESETS,
-		tspl: { gapMm: 3, bitmapMode: "auto" },
+		tspl: { gapMm: 3, bitmapMode: "auto", supportsPostPrintModes: true },
 	}),
 	defineTsplPrinter({
 		id: "qf238b",

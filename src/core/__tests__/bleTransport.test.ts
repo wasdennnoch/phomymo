@@ -185,6 +185,9 @@ describe("parseBinaryNotifications", () => {
 		expect(parseBinaryNotifications(new Uint8Array([0xaa, 0x1a, 0x05, 0x99]))).toEqual([
 			{ field: "cover", value: "open" },
 		]);
+		expect(parseBinaryNotifications(new Uint8Array([0x1a, 0x09, 30]))).toEqual([
+			{ field: "autoPowerOffMinutes", value: 30 },
+		]);
 	});
 });
 
@@ -234,6 +237,7 @@ describe("BleTransport notifications and queries", () => {
 			[0x1f, 0x11, 0x13],
 			[0x1f, 0x11, 0x08],
 			[0x1f, 0x11, 0x07],
+			[0x1f, 0x11, 0x0e],
 		]);
 	});
 

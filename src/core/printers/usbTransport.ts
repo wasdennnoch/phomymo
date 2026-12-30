@@ -70,6 +70,7 @@ const BINARY_QUERY_COMMANDS: readonly Uint8Array[] = [
 	new Uint8Array([0x1f, 0x11, 0x13]), // temperature
 	new Uint8Array([0x1f, 0x11, 0x08]), // battery
 	new Uint8Array([0x1f, 0x11, 0x07]), // firmware
+	new Uint8Array([0x1f, 0x11, 0x0e]), // auto power-off
 ];
 
 const TSPL_QUERY_COMMANDS = [

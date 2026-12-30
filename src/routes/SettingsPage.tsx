@@ -1,7 +1,7 @@
 import { Bluetooth, FileCheck2, FlaskConical, Printer, Scale, SlidersHorizontal, Target, Usb } from "lucide-react";
 import { toast } from "sonner";
 import type { NewElementPlacement } from "@/core/geometry/snapping";
-import type { MediaTrackingMode } from "@/core/schemas/label";
+import type { AntiCreaseLevel, MediaTrackingMode, TsplAfterPrintMode, TsplPrintMethod } from "@/core/schemas/label";
 import { getPrinterDriver } from "@/core/printers/registry";
 import { usePrinterControls } from "@/hooks/usePrinterControls";
 import { useDesignStore } from "@/stores/useDesignStore";
@@ -20,6 +20,28 @@ const MEDIA_TRACKING_LABELS: Record<Exclude<MediaTrackingMode, "auto">, string> 
 	continuous: "Continuous Roll",
 	transparent: "Transparent",
 };
+
+const TSPL_PRINT_METHOD_OPTIONS: { value: TsplPrintMethod; label: string }[] = [
+	{ value: "default", label: "Printer default" },
+	{ value: "thermal", label: "Direct Thermal (No Ribbon)" },
+	{ value: "transfer", label: "Thermal Transfer (Ribbon)" },
+];
+
+const TSPL_AFTER_PRINT_OPTIONS: { value: TsplAfterPrintMode; label: string }[] = [
+	{ value: "default", label: "Printer default" },
+	{ value: "none", label: "None (Tear Off Disabled)" },
+	{ value: "tear", label: "Tear Off" },
+	{ value: "peel", label: "Peel Off" },
+	{ value: "cut", label: "Auto Cutter" },
+];
+
+const ANTI_CREASE_OPTIONS: { value: AntiCreaseLevel; label: string }[] = [
+	{ value: "off", label: "Off" },
+	{ value: "low", label: "Low" },
+	{ value: "high", label: "High" },
+];
+
+const AUTO_POWER_OFF_PRESETS = [0, 5, 10, 15, 30, 60, 120] as const;
 
 const PLACEMENT_OPTIONS: { value: NewElementPlacement; label: string }[] = [
 	{ value: "auto", label: "Auto (right on tape, below on tall labels)" },
@@ -83,6 +105,7 @@ export function SettingsPage() {
 	const printDensityTest = usePrinterStore(s => s.printDensityTest);
 	const calibratePrinter = usePrinterStore(s => s.calibratePrinter);
 	const printSelfTest = usePrinterStore(s => s.printSelfTest);
+	const setAutoPowerOff = usePrinterStore(s => s.setAutoPowerOff);
 
 	const labelSize = useDesignStore(s => s.labelSize);
 	const setCustomLabelSize = useDesignStore(s => s.setCustomLabelSize);
@@ -153,6 +176,25 @@ export function SettingsPage() {
 			toast.error(err instanceof Error ? err.message : "Self-test failed");
 		}
 	};
+
+	const handleAutoPowerOffChange = async (value: string) => {
+		const minutes = Number(value);
+		if (Number.isNaN(minutes)) return;
+		try {
+			await setAutoPowerOff(minutes);
+			toast.success(minutes === 0 ? "Auto power-off disabled" : `Auto power-off set to ${minutes} min`);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Failed to update auto power-off");
+		}
+	};
+
+	const reportedAutoOff = printerInfo.autoPowerOffMinutes;
+	const autoPowerOffValues =
+		reportedAutoOff !== null &&
+		reportedAutoOff !== undefined &&
+		!AUTO_POWER_OFF_PRESETS.includes(reportedAutoOff as (typeof AUTO_POWER_OFF_PRESETS)[number])
+			? [...AUTO_POWER_OFF_PRESETS, reportedAutoOff].sort((a, b) => a - b)
+			: [...AUTO_POWER_OFF_PRESETS];
 
 	return (
 		<div className="flex-1 overflow-y-auto p-4 sm:p-6">
@@ -367,6 +409,108 @@ export function SettingsPage() {
 							/>
 						</div>
 
+						{activeDef.tape?.supportsCutterModes && (
+							<div className="space-y-2.5 border-t border-neutral-100 pt-3">
+								<div className="flex items-center justify-between gap-3">
+									<div>
+										<Label htmlFor="settings-auto-cut">Auto-cut</Label>
+										<p className="text-[11px] text-neutral-500">Automatically cuts the tape after each label.</p>
+									</div>
+									<AppSwitch
+										id="settings-auto-cut"
+										ariaLabel="Auto-cut"
+										checked={settings.autoCut}
+										onCheckedChange={autoCut => updateSettings({ autoCut })}
+									/>
+								</div>
+								<div className="flex items-center justify-between gap-3">
+									<div>
+										<Label htmlFor="settings-half-cut">Half-cut</Label>
+										<p className="text-[11px] text-neutral-500">Scores the label face without cutting the backing.</p>
+									</div>
+									<AppSwitch
+										id="settings-half-cut"
+										ariaLabel="Half-cut"
+										checked={settings.halfCut}
+										onCheckedChange={halfCut => updateSettings({ halfCut })}
+									/>
+								</div>
+								<div className="flex items-center justify-between gap-3">
+									<div>
+										<Label htmlFor="settings-chain-print">Chain print</Label>
+										<p className="text-[11px] text-neutral-500">
+											Keeps the last label inside the cutter to reduce tape waste between prints.
+										</p>
+									</div>
+									<AppSwitch
+										id="settings-chain-print"
+										ariaLabel="Chain print"
+										checked={settings.chainPrint}
+										onCheckedChange={chainPrint => updateSettings({ chainPrint })}
+									/>
+								</div>
+							</div>
+						)}
+
+						{activeDef.tspl?.supportsPostPrintModes && (
+							<div className="grid grid-cols-1 gap-3 border-t border-neutral-100 pt-3 sm:grid-cols-2">
+								<div className="space-y-1">
+									<Label htmlFor="settings-tspl-method">Print Method</Label>
+									<AppSelect
+										id="settings-tspl-method"
+										ariaLabel="Print method"
+										value={settings.tsplPrintMethod}
+										options={TSPL_PRINT_METHOD_OPTIONS}
+										onValueChange={val => updateSettings({ tsplPrintMethod: val as TsplPrintMethod })}
+									/>
+								</div>
+								<div className="space-y-1">
+									<Label htmlFor="settings-tspl-after-print">After Print</Label>
+									<AppSelect
+										id="settings-tspl-after-print"
+										ariaLabel="After print"
+										value={settings.tsplAfterPrint}
+										options={TSPL_AFTER_PRINT_OPTIONS}
+										onValueChange={val => updateSettings({ tsplAfterPrint: val as TsplAfterPrintMode })}
+									/>
+								</div>
+							</div>
+						)}
+
+						{activeDef.pocket &&
+							(activeDef.pocket.supportsAntiCrease === true || activeDef.pocket.supportsSensorToggle === true) && (
+								<div className="space-y-3 border-t border-neutral-100 pt-3">
+									{activeDef.pocket.supportsAntiCrease && (
+										<div className="max-w-52 space-y-1">
+											<Label htmlFor="settings-anti-crease">Anti-Crease</Label>
+											<AppSelect
+												id="settings-anti-crease"
+												ariaLabel="Anti-crease"
+												value={settings.antiCrease}
+												options={ANTI_CREASE_OPTIONS}
+												onValueChange={val => updateSettings({ antiCrease: val as AntiCreaseLevel })}
+											/>
+										</div>
+									)}
+									{activeDef.pocket.supportsSensorToggle && (
+										<div className="flex items-center justify-between gap-3">
+											<div>
+												<Label htmlFor="settings-paper-sensor">Paper sensor</Label>
+												<p className="text-[11px] text-neutral-500">
+													Turn off when feeding non-standard or pre-cut sheets that trigger false out-of-paper alerts.
+												</p>
+											</div>
+											<AppSwitch
+												id="settings-paper-sensor"
+												ariaLabel="Paper sensor"
+												checked={settings.paperSensorEnabled}
+												onCheckedChange={paperSensorEnabled => updateSettings({ paperSensorEnabled })}
+											/>
+										</div>
+									)}
+								</div>
+							)}
+
 						<div className="space-y-2 border-t border-neutral-100 pt-3">
 							<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 								<div className="space-y-1">
@@ -547,6 +691,29 @@ export function SettingsPage() {
 							{printerInfo.noPrintWhileCharging && printerInfo.charging && (
 								<div className="col-span-2 font-medium text-amber-700">Unplug the charger before printing</div>
 							)}
+						</div>
+					)}
+
+					{connected && activeDef.queryMode !== "tspl" && (
+						<div className="max-w-56 space-y-1 border-t border-neutral-100 pt-3">
+							<Label htmlFor="settings-auto-power-off">Auto Power-Off</Label>
+							<AppSelect
+								id="settings-auto-power-off"
+								ariaLabel="Auto power-off"
+								value={reportedAutoOff !== null && reportedAutoOff !== undefined ? String(reportedAutoOff) : "unknown"}
+								options={[
+									...(reportedAutoOff === null || reportedAutoOff === undefined
+										? [{ value: "unknown", label: "Not reported" }]
+										: []),
+									...autoPowerOffValues.map(mins => ({
+										value: String(mins),
+										label: mins === 0 ? "Off (Never)" : `${mins} min`,
+									})),
+								]}
+								onValueChange={val => {
+									if (val !== "unknown") void handleAutoPowerOffChange(val);
+								}}
+							/>
 						</div>
 					)}
 

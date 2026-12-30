@@ -220,7 +220,10 @@ export function definePocketPrinter(input: PocketPrinterInput): PrinterDefinitio
 		namePatterns: input.namePatterns,
 		defaultPresetId: input.defaultPresetId,
 		presets: input.presets,
-		pocket: input.pocket,
+		pocket: {
+			...input.pocket,
+			supportsSensorToggle: input.pocket.supportsSensorToggle ?? input.group === "Portable A4 Printers",
+		},
 	};
 }
 

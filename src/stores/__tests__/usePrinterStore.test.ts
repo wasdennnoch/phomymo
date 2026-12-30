@@ -532,4 +532,19 @@ describe("usePrinterStore & UsbTransport", () => {
 			printSpy.mockRestore();
 		}
 	});
+
+	it("sends 1B 4E 07 auto power-off command on binary printers and rejects TSPL", async () => {
+		const m110Mock = createFakeTransport("M110-1234", "ble");
+		setPrinterTransport(m110Mock.transport);
+		await usePrinterStore.getState().connect();
+
+		await usePrinterStore.getState().setAutoPowerOff(15);
+		expect(m110Mock.sent.some(p => Array.from(p).join(",") === "27,78,7,15")).toBe(true);
+		expect(usePrinterStore.getState().printerInfo.autoPowerOffMinutes).toBe(15);
+
+		const tsplMock = createFakeTransport("PM-241-BT", "usb");
+		setPrinterTransport(tsplMock.transport);
+		await usePrinterStore.getState().connect({ transport: "usb" });
+		await expect(usePrinterStore.getState().setAutoPowerOff(15)).rejects.toThrow(/not supported/i);
+	});
 });

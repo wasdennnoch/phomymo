@@ -181,7 +181,7 @@ export const TAPE_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["D480BT PRO", "D480BT", "Q215", "Q486"],
 		defaultPresetId: "continuous-12",
 		presets: TAPE_6_24_PRESETS,
-		tape: { cutPadMm: 23, endFeedLines: 0x1f },
+		tape: { cutPadMm: 23, endFeedLines: 0x1f, supportsCutterModes: true },
 	}),
 	defineTapePrinter({
 		id: "d680bt",
@@ -196,7 +196,7 @@ export const TAPE_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["D680BT", "Q216"],
 		defaultPresetId: "continuous-12",
 		presets: TAPE_6_24_PRESETS,
-		tape: { cutPadMm: 1.5, endFeedLines: 0x21 },
+		tape: { cutPadMm: 1.5, endFeedLines: 0x21, supportsCutterModes: true },
 	}),
 	defineTapePrinter({
 		id: "p780bt",
@@ -211,7 +211,7 @@ export const TAPE_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["P780BT", "P780", "P24", "P580", "Q217"],
 		defaultPresetId: "continuous-12",
 		presets: TAPE_6_24_PRESETS,
-		tape: { cutPadMm: 1.5, cutBetweenCopies: true, endFeedLines: 0x00 },
+		tape: { cutPadMm: 1.5, cutBetweenCopies: true, endFeedLines: 0x00, supportsCutterModes: true },
 	}),
 	defineTapePrinter({
 		id: "p780bt-pro",
@@ -226,6 +226,6 @@ export const TAPE_PRINTERS: PrinterDefinition[] = [
 		namePatterns: ["P780BT PRO", "P780BTPRO", "Q419"],
 		defaultPresetId: "continuous-12",
 		presets: TAPE_6_24_PRESETS,
-		tape: { cutPadMm: 1.5, cutBetweenCopies: true, endFeedLines: 0x00 },
+		tape: { cutPadMm: 1.5, cutBetweenCopies: true, endFeedLines: 0x00, supportsCutterModes: true },
 	}),
 ];
