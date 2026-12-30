@@ -71,6 +71,7 @@ const BINARY_QUERY_COMMANDS: readonly Uint8Array[] = [
 	new Uint8Array([0x1f, 0x11, 0x08]), // battery
 	new Uint8Array([0x1f, 0x11, 0x07]), // firmware
 	new Uint8Array([0x1f, 0x11, 0x0e]), // auto power-off
+	new Uint8Array([0x1f, 0x11, 0x22]), // RFID remaining labels
 ];
 
 const TSPL_QUERY_COMMANDS = [
@@ -79,6 +80,7 @@ const TSPL_QUERY_COMMANDS = [
 	"SSSGETCAP\r\n",
 	"SSSGETSN\r\n",
 	"SSSGETPAPER\r\n",
+	"SSSGETPAPERCAPACITY\r\n",
 ] as const;
 
 const UNAMBIGUOUS_TSPL_PID_NAMES: Record<number, string | undefined> = {
@@ -491,6 +493,40 @@ export class UsbTransport implements PrinterTransport {
 					}
 				}
 			}
+		}
+		return "timeout";
+	}
+
+	async waitForNextSheet(options?: {
+		timeoutMs?: number;
+		signal?: AbortSignal;
+		pollIntervalMs?: number;
+	}): Promise<"ready" | "cancelled" | "timeout"> {
+		if (!this.isConnected() || !this.device?.transferIn || this.endpointIn === null) {
+			return "ready";
+		}
+		const timeoutMs = options?.timeoutMs ?? 120_000;
+		const pollIntervalMs = options?.pollIntervalMs ?? 500;
+		const deadline = Date.now() + timeoutMs;
+
+		while (Date.now() < deadline) {
+			if (options?.signal?.aborted || !this.isConnected()) return "cancelled";
+			this.printerInfo.paper = null;
+			this.abortError = null;
+			try {
+				await this.send(new Uint8Array([0x1f, 0x11, 0x11]));
+				const reply = await this.readPacket(USB_QUERY_TIMEOUT_MS);
+				if (reply) this.handleBinaryReply(reply);
+			} catch {
+				return "cancelled";
+			}
+			if (options?.signal?.aborted || !this.isConnected()) return "cancelled";
+			const info = this.getPrinterInfo();
+			if (info.paper === "ok" && info.cover !== "open") {
+				this.abortError = null;
+				return "ready";
+			}
+			await this.delay(pollIntervalMs);
 		}
 		return "timeout";
 	}

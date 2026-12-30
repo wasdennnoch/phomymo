@@ -681,12 +681,38 @@ export function SettingsPage() {
 								<div className="text-neutral-400">Serial</div>
 								<div className="font-medium text-neutral-900">{printerInfo.serial ?? "-"}</div>
 							</div>
+							{printerInfo.remainingLabels !== null && printerInfo.remainingLabels !== undefined && (
+								<div>
+									<div className="text-neutral-400">Labels Left</div>
+									<div
+										className={`font-medium ${
+											printerInfo.remainingLabels === 0
+												? "text-red-600"
+												: printerInfo.remainingLabels <= 5
+													? "text-amber-700"
+													: "text-neutral-900"
+										}`}>
+										{printerInfo.remainingLabels}
+									</div>
+								</div>
+							)}
+							{printerInfo.consumableId && (
+								<div>
+									<div className="text-neutral-400">Roll ID</div>
+									<div className="font-medium text-neutral-900">{printerInfo.consumableId}</div>
+								</div>
+							)}
 							{printerInfo.cover === "open" && <div className="col-span-2 font-medium text-red-600">Cover is open</div>}
 							{printerInfo.overheat === true && (
 								<div className="col-span-2 font-medium text-red-600">Print head overheated</div>
 							)}
 							{printerInfo.ribbonError === true && (
 								<div className="col-span-2 font-medium text-red-600">Ribbon error detected</div>
+							)}
+							{printerInfo.consumableError === true && (
+								<div className="col-span-2 font-medium text-red-600">
+									Consumable error detected: check or replace label roll
+								</div>
 							)}
 							{printerInfo.noPrintWhileCharging && printerInfo.charging && (
 								<div className="col-span-2 font-medium text-amber-700">Unplug the charger before printing</div>

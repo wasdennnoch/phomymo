@@ -96,6 +96,7 @@ const QUERY_COMMANDS: Record<string, readonly number[]> = {
 	battery: [0x1f, 0x11, 0x08],
 	firmware: [0x1f, 0x11, 0x07],
 	autoPowerOff: [0x1f, 0x11, 0x0e],
+	remainingLabels: [0x1f, 0x11, 0x22],
 };
 
 const CONNECT_QUERY_ORDER = [
@@ -107,6 +108,7 @@ const CONNECT_QUERY_ORDER = [
 	"battery",
 	"firmware",
 	"autoPowerOff",
+	"remainingLabels",
 ] as const;
 
 const TSPL_QUERY_COMMANDS = [
@@ -115,6 +117,7 @@ const TSPL_QUERY_COMMANDS = [
 	"SSSGETCAP\r\n",
 	"SSSGETSN\r\n",
 	"SSSGETPAPER\r\n",
+	"SSSGETPAPERCAPACITY\r\n",
 ] as const;
 
 const FLOW_OPCODE_CREDITS = 0x01;
@@ -600,6 +603,37 @@ export class BleTransport implements PrinterTransport {
 
 	delay(ms: number): Promise<void> {
 		return new Promise(resolve => setTimeout(resolve, ms));
+	}
+
+	async waitForNextSheet(options?: {
+		timeoutMs?: number;
+		signal?: AbortSignal;
+		pollIntervalMs?: number;
+	}): Promise<"ready" | "cancelled" | "timeout"> {
+		if (!this.isConnected() || !this.notifyChar) return "ready";
+		const timeoutMs = options?.timeoutMs ?? 120_000;
+		const pollIntervalMs = options?.pollIntervalMs ?? 500;
+		const deadline = Date.now() + timeoutMs;
+
+		while (Date.now() < deadline) {
+			if (options?.signal?.aborted || !this.isConnected()) return "cancelled";
+			this.printerInfo.paper = null;
+			this.abortError = null;
+			try {
+				await this.send(new Uint8Array(QUERY_COMMANDS.paper));
+			} catch {
+				return "cancelled";
+			}
+			await this.delay(pollIntervalMs);
+			if (options?.signal?.aborted || !this.isConnected()) return "cancelled";
+			const info = this.getPrinterInfo();
+			if (info.paper === "ok" && info.cover !== "open") {
+				this.abortError = null;
+				return "ready";
+			}
+		}
+
+		return "timeout";
 	}
 
 	async queryAll(mode: QueryMode = "binary"): Promise<void> {

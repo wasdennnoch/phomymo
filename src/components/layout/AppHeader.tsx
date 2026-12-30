@@ -40,6 +40,7 @@ export function AppHeader() {
 	const connecting = usePrinterStore(s => s.connecting);
 	const printing = usePrinterStore(s => s.printing);
 	const printProgress = usePrinterStore(s => s.printProgress);
+	const waitingForSheet = usePrinterStore(s => s.waitingForSheet);
 	const deviceName = usePrinterStore(s => s.deviceName);
 	const transportKind = usePrinterStore(s => s.transportKind);
 	const printerInfo = usePrinterStore(s => s.printerInfo);
@@ -47,6 +48,7 @@ export function AppHeader() {
 	const disconnect = usePrinterStore(s => s.disconnect);
 	const refreshPrinterInfo = usePrinterStore(s => s.refreshPrinterInfo);
 	const printLabel = usePrinterStore(s => s.printLabel);
+	const cancelSheetWait = usePrinterStore(s => s.cancelSheetWait);
 
 	const {
 		activeDef,
@@ -284,6 +286,27 @@ export function AppHeader() {
 										<span className="font-medium text-red-600">Ribbon error</span>
 									</div>
 								)}
+								{printerInfo.consumableError === true && (
+									<div className="flex justify-between">
+										<span>Consumable</span>
+										<span className="font-medium text-red-600">Check or replace roll</span>
+									</div>
+								)}
+								{printerInfo.remainingLabels !== null && printerInfo.remainingLabels !== undefined && (
+									<div className="flex justify-between">
+										<span>Labels left</span>
+										<span
+											className={`font-medium ${
+												printerInfo.remainingLabels === 0
+													? "text-red-600"
+													: printerInfo.remainingLabels <= 5
+														? "text-amber-700"
+														: "text-neutral-900"
+											}`}>
+											{printerInfo.remainingLabels}
+										</span>
+									</div>
+								)}
 								{printerInfo.paper && (
 									<div className="flex justify-between">
 										<span>Paper</span>
@@ -350,6 +373,22 @@ export function AppHeader() {
 					</div>
 				</AppPopover>
 
+				{waitingForSheet && (
+					<div
+						data-testid="sheet-feed-prompt"
+						className="flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+						<span>
+							Insert sheet {waitingForSheet.nextCopy}/{waitingForSheet.totalCopies}
+						</span>
+						<button
+							type="button"
+							onClick={cancelSheetWait}
+							className="cursor-pointer rounded bg-amber-200/80 px-1.5 py-0.5 text-[11px] font-medium hover:bg-amber-300">
+							Cancel
+						</button>
+					</div>
+				)}
+
 				<Button
 					variant="default"
 					size="sm"
@@ -357,7 +396,15 @@ export function AppHeader() {
 					disabled={printing || connecting}
 					onClick={() => void handlePrint()}>
 					<Printer className="h-3.5 w-3.5" />
-					<span>{connecting ? "Pairing…" : printing ? `${printProgress}%` : "Print"}</span>
+					<span>
+						{connecting
+							? "Pairing…"
+							: waitingForSheet
+								? `Sheet ${waitingForSheet.nextCopy}/${waitingForSheet.totalCopies}`
+								: printing
+									? `${printProgress}%`
+									: "Print"}
+					</span>
 				</Button>
 			</div>
 

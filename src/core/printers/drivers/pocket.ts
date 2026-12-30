@@ -185,6 +185,21 @@ export function createPocketDriver(definition: PrinterDefinition): PrinterDriver
 					const timeoutMs = Math.max(3000, Math.ceil((printRaster.heightLines / 120) * 1000) + 1500);
 					await transport.waitForPrintComplete(timeoutMs);
 				}
+
+				if (!options.continuous && copy + 1 < copies && transport.waitForNextSheet) {
+					options.onWaitingForSheet?.(copy + 2, copies);
+					try {
+						const sheetState = await transport.waitForNextSheet({ signal: options.signal });
+						if (sheetState === "cancelled") {
+							throw new Error("Print job cancelled while waiting for next sheet");
+						}
+						if (sheetState === "timeout") {
+							throw new Error("Timed out waiting for next sheet to be loaded");
+						}
+					} finally {
+						options.onWaitingForSheet?.(0, copies);
+					}
+				}
 			}
 
 			if (options.continuous && options.feedAfterPrint && feedCount > 0) {

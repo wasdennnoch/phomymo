@@ -1035,5 +1035,37 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(
 			tp81.sent.some(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x75 && p[3] === 0x01),
 		).toBe(true);
+
+		// Multi-copy sheet-fed A4 waits for next sheet between copies and reports progress callbacks
+		const sheetStates: [number, number][] = [];
+		const m08f = createMockTransport("ble");
+		m08f.transport.waitForNextSheet = async () => "ready";
+		await getPrinterDriver("m08f").print(m08f.transport, sampleRaster, {
+			density: 2,
+			copies: 2,
+			feedAfterPrint: false,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+			onWaitingForSheet: (nextCopy, total) => sheetStates.push([nextCopy, total]),
+		});
+		expect(sheetStates).toEqual([
+			[2, 2],
+			[0, 2],
+		]);
+
+		// Cancelled sheet wait aborts multi-copy job cleanly
+		const m08fCancel = createMockTransport("ble");
+		m08fCancel.transport.waitForNextSheet = async () => "cancelled";
+		await expect(
+			getPrinterDriver("m08f").print(m08fCancel.transport, sampleRaster, {
+				density: 2,
+				copies: 2,
+				feedAfterPrint: false,
+				leadMarginMm: 0,
+				trailMarginMm: 0,
+				continuous: false,
+			}),
+		).rejects.toThrow(/cancelled while waiting for next sheet/i);
 	});
 });

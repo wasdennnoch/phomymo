@@ -188,6 +188,24 @@ describe("parseBinaryNotifications", () => {
 		expect(parseBinaryNotifications(new Uint8Array([0x1a, 0x09, 30]))).toEqual([
 			{ field: "autoPowerOffMinutes", value: 30 },
 		]);
+		expect(parseBinaryNotifications(new Uint8Array([0x1a, 0x15, 0x01, 0x01, 0x2c]))).toEqual([
+			{ field: "remainingLabels", value: 300 },
+		]);
+		expect(parseBinaryNotifications(new Uint8Array([0x1a, 0x31, 0x00, 0x00, 0x2a]))).toEqual([
+			{ field: "consumableId", value: "00042" },
+		]);
+		const zeroEncrypted = new Uint8Array(16);
+		zeroEncrypted[0] = 0x1a;
+		zeroEncrypted[1] = 0x40;
+		expect(parseBinaryNotifications(zeroEncrypted)).toEqual([{ field: "consumableError", value: true }]);
+		const validEncrypted = new Uint8Array(16);
+		validEncrypted[0] = 0x1a;
+		validEncrypted[1] = 0x64;
+		validEncrypted[15] = 0x01;
+		expect(parseBinaryNotifications(validEncrypted)).toEqual([{ field: "consumableError", value: false }]);
+		expect(parseTsplNotificationLine("SSSGETPAPERCAPACITY:45")).toEqual({ field: "remainingLabels", value: 45 });
+		expect(parseTsplNotificationLine("SSSGETPAPERCAPACITY:ERR")).toEqual({ field: "consumableError", value: true });
+		expect(parseTsplNotificationLine("SSSGETPAPERCAPACITY:0")).toEqual({ field: "consumableError", value: true });
 	});
 });
 
@@ -238,6 +256,7 @@ describe("BleTransport notifications and queries", () => {
 			[0x1f, 0x11, 0x08],
 			[0x1f, 0x11, 0x07],
 			[0x1f, 0x11, 0x0e],
+			[0x1f, 0x11, 0x22],
 		]);
 	});
 
@@ -257,7 +276,34 @@ describe("BleTransport notifications and queries", () => {
 			"SSSGETCAP\r\n",
 			"SSSGETSN\r\n",
 			"SSSGETPAPER\r\n",
+			"SSSGETPAPERCAPACITY\r\n",
 		]);
+	});
+
+	it("polls 1F 11 11 in waitForNextSheet until paper is loaded or cancelled", async () => {
+		const { writeChar, notifyChar } = installFakeBluetooth({});
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+		await transport.connect();
+
+		let pollCount = 0;
+		vi.spyOn(transport, "delay").mockImplementation(async () => {
+			pollCount++;
+			if (pollCount === 1) {
+				notifyChar.emit(new Uint8Array([0x1a, 0x06, 0x88])); // still out of paper
+			} else {
+				notifyChar.emit(new Uint8Array([0x1a, 0x06, 0x89])); // next sheet loaded
+			}
+		});
+
+		const res = await transport.waitForNextSheet({ timeoutMs: 5000, pollIntervalMs: 1 });
+		expect(res).toBe("ready");
+		expect(transport.getAbortError()).toBeNull();
+		expect(writeChar.writeValueWithoutResponse).toHaveBeenCalledTimes(2);
+
+		const abort = new AbortController();
+		abort.abort();
+		expect(await transport.waitForNextSheet({ signal: abort.signal })).toBe("cancelled");
 	});
 
 	it("connects cleanly and preserves 0xFF03 notifications when 0xFF01 is absent", async () => {

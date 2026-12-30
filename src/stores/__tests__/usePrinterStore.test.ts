@@ -547,4 +547,36 @@ describe("usePrinterStore & UsbTransport", () => {
 		await usePrinterStore.getState().connect({ transport: "usb" });
 		await expect(usePrinterStore.getState().setAutoPowerOff(15)).rejects.toThrow(/not supported/i);
 	});
+
+	it("tracks waitingForSheet during multi-copy A4 sheet jobs and supports cancelSheetWait", async () => {
+		mockCanvas2DContext();
+		const m08fMock = createFakeTransport("M08F-1234", "ble");
+		let observedWaiting: { nextCopy: number; totalCopies: number } | null = null;
+		m08fMock.transport.waitForNextSheet = async opts => {
+			observedWaiting = usePrinterStore.getState().waitingForSheet;
+			return new Promise(resolve => {
+				opts?.signal?.addEventListener("abort", () => resolve("cancelled"), { once: true });
+				usePrinterStore.getState().cancelSheetWait();
+			});
+		};
+		setPrinterTransport(m08fMock.transport);
+		await usePrinterStore.getState().connect();
+		usePrinterStore.getState().updateSettings({ copies: 2 });
+
+		await expect(
+			usePrinterStore.getState().printLabel([], {
+				mode: "preset",
+				presetId: "a4",
+				widthMm: 210,
+				heightMm: 297,
+				shape: "rect",
+				continuous: false,
+				autoWidth: false,
+			}),
+		).rejects.toThrow(/cancelled while waiting for next sheet/i);
+
+		expect(observedWaiting).toEqual({ nextCopy: 2, totalCopies: 2 });
+		expect(usePrinterStore.getState().waitingForSheet).toBeNull();
+		expect(usePrinterStore.getState().printing).toBe(false);
+	});
 });

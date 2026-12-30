@@ -13,9 +13,13 @@ const OPCODE_PAPER = 0x06;
 const OPCODE_FIRMWARE = 0x07;
 const OPCODE_SERIAL = 0x08;
 const OPCODE_AUTO_POWER_OFF = 0x09;
+const OPCODE_REMAINING_LABELS = 0x15;
 const OPCODE_RIBBON = 0x20;
+const OPCODE_CONSUMABLE_ID = 0x31;
 const OPCODE_CHARGING = 0x35;
 const OPCODE_CAPABILITIES = 0x3b;
+const OPCODE_ENCRYPTED_CONSUMABLE_1 = 0x40;
+const OPCODE_ENCRYPTED_CONSUMABLE_2 = 0x64;
 
 const TSPL_SEPARATOR_REGEX = /[: ]/;
 
@@ -34,17 +38,17 @@ const CHARGING_ACTIVE = 0x02;
 const FIRMWARE_BYTE_LENGTH = 3;
 const SERIAL_BYTE_LENGTH = 15;
 const CAPABILITIES_MIN_FRAME_LENGTH = 6;
+const RFID_COUNT_FRAME_LENGTH = 5;
+const ENCRYPTED_CONSUMABLE_FRAME_LENGTH = 16;
 
 const FIXED_SKIP_FRAME_LENGTHS: Record<number, number | undefined> = {
 	0x0b: 3, // Print cancelled
 	0x0c: 3, // Media type
 	0x0e: 3, // Cutter switch
 	0x0f: 3, // Print result
-	0x15: 5, // RFID remaining count
 	0x16: 3, // Chip type (T02)
 	0x17: 3, // Chip type
 	0x1d: 3, // Work state
-	0x31: 5, // RFID consumable ID
 	0x34: 3, // AT mode status
 	0x36: 3, // BLE packets per credit token
 	0x3c: 2, // Capability ack
@@ -154,6 +158,29 @@ export function parseBinaryNotifications(data: Uint8Array): NotificationUpdate[]
 				offset += 3;
 				break;
 			}
+			case OPCODE_REMAINING_LABELS: {
+				if (offset + RFID_COUNT_FRAME_LENGTH > data.length) return updates;
+				const remaining = (data[payloadStart + 1] << 8) | data[payloadStart + 2];
+				updates.push({ field: "remainingLabels", value: remaining });
+				offset += RFID_COUNT_FRAME_LENGTH;
+				break;
+			}
+			case OPCODE_CONSUMABLE_ID: {
+				if (offset + RFID_COUNT_FRAME_LENGTH > data.length) return updates;
+				const rawId = (data[payloadStart + 1] << 8) | data[payloadStart + 2];
+				updates.push({ field: "consumableId", value: String(rawId).padStart(5, "0") });
+				offset += RFID_COUNT_FRAME_LENGTH;
+				break;
+			}
+			case OPCODE_ENCRYPTED_CONSUMABLE_1:
+			case OPCODE_ENCRYPTED_CONSUMABLE_2: {
+				if (offset + ENCRYPTED_CONSUMABLE_FRAME_LENGTH > data.length) return updates;
+				const payload = data.subarray(payloadStart, offset + ENCRYPTED_CONSUMABLE_FRAME_LENGTH);
+				const isAllZero = payload.every(byte => byte === 0);
+				updates.push({ field: "consumableError", value: isAllZero });
+				offset += ENCRYPTED_CONSUMABLE_FRAME_LENGTH;
+				break;
+			}
 			case OPCODE_CAPABILITIES: {
 				if (offset + CAPABILITIES_MIN_FRAME_LENGTH > data.length) return updates;
 				const d0 = data[payloadStart];
@@ -223,6 +250,14 @@ export function parseTsplNotificationLine(rawLine: string): NotificationUpdate |
 		case "GETBMAPMODE": {
 			const mode = Number.parseInt(val, 10);
 			return Number.isNaN(mode) ? null : { field: "bitmapMode", value: mode };
+		}
+		case "GETPAPERCAPACITY": {
+			if (val.toUpperCase() === "ERR") {
+				return { field: "consumableError", value: true };
+			}
+			const count = Number.parseInt(val, 10);
+			if (Number.isNaN(count)) return null;
+			return count <= 0 ? { field: "consumableError", value: true } : { field: "remainingLabels", value: count };
 		}
 		default:
 			return null;

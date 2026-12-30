@@ -25,6 +25,9 @@ export interface PrinterInfo {
 	supportsGrayscale?: boolean | null;
 	bitmapMode?: number | null;
 	autoPowerOffMinutes?: number | null;
+	remainingLabels?: number | null;
+	consumableId?: string | null;
+	consumableError?: boolean | null;
 }
 
 export interface PrinterTransport {
@@ -39,6 +42,11 @@ export interface PrinterTransport {
 	clearAbortError?(): void;
 	waitForResponse?(timeoutMs?: number): Promise<DataView | null>;
 	waitForPrintComplete?(timeoutMs?: number): Promise<"complete" | "cancelled" | "timeout">;
+	waitForNextSheet?(options?: {
+		timeoutMs?: number;
+		signal?: AbortSignal;
+		pollIntervalMs?: number;
+	}): Promise<"ready" | "cancelled" | "timeout">;
 	delay(ms: number): Promise<void>;
 	queryAll?(mode?: QueryMode): Promise<void>;
 	getPrinterInfo?(): PrinterInfo;
@@ -165,7 +173,9 @@ export interface PrintJobOptions {
 	labelHeightMm?: number;
 	labelShape?: "rect" | "round";
 	transportKind?: TransportKind;
+	signal?: AbortSignal;
 	onProgress?: (percent: number) => void;
+	onWaitingForSheet?: (nextCopy: number, totalCopies: number) => void;
 }
 
 export interface PrinterDriver {

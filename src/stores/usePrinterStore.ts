@@ -21,6 +21,7 @@ const bleTransport = new BleTransport();
 const usbTransport = new UsbTransport();
 let customTransport: PrinterTransport | null = null;
 let activeTransport: PrinterTransport = bleTransport;
+let activeSheetAbortController: AbortController | null = null;
 
 function getQueryMode(printerId: string): QueryMode {
 	return getPrinterDriver(printerId).definition.queryMode ?? "binary";
@@ -80,6 +81,7 @@ export interface PrinterState {
 	connecting: boolean;
 	printing: boolean;
 	printProgress: number;
+	waitingForSheet: { nextCopy: number; totalCopies: number } | null;
 	deviceName: string;
 	transportKind: TransportKind | null;
 	detectedPrinterId: string | null;
@@ -92,6 +94,7 @@ export interface PrinterState {
 	disconnect: () => Promise<void>;
 	refreshPrinterInfo: () => Promise<void>;
 	printLabel: (elements: LabelElement[], labelSize: LabelSize) => Promise<void>;
+	cancelSheetWait: () => void;
 	printDensityTest: () => Promise<void>;
 	calibratePrinter: () => Promise<void>;
 	printSelfTest: () => Promise<void>;
@@ -115,6 +118,7 @@ export const usePrinterStore = create<PrinterState>()(
 			connecting: false,
 			printing: false,
 			printProgress: 0,
+			waitingForSheet: null,
 			deviceName: "",
 			transportKind: null,
 			detectedPrinterId: null,
@@ -251,7 +255,8 @@ export const usePrinterStore = create<PrinterState>()(
 				const driver = getPrinterDriver(settings.printerId);
 				const def = driver.definition;
 				activeTransport.clearAbortError?.();
-				set({ printing: true, printProgress: 0, lastError: null });
+				activeSheetAbortController = new AbortController();
+				set({ printing: true, printProgress: 0, waitingForSheet: null, lastError: null });
 
 				try {
 					const widthPx = labelSize.widthMm * PX_PER_MM;
@@ -296,6 +301,9 @@ export const usePrinterStore = create<PrinterState>()(
 						labelHeightMm: labelSize.heightMm,
 						labelShape: labelSize.shape,
 						transportKind: activeTransport.kind ?? transportKind ?? "ble",
+						signal: activeSheetAbortController.signal,
+						onWaitingForSheet: (nextCopy: number, totalCopies: number) =>
+							set({ waitingForSheet: nextCopy > 0 ? { nextCopy, totalCopies } : null }),
 					};
 
 					if (driver.handlesCopies) {
@@ -320,12 +328,18 @@ export const usePrinterStore = create<PrinterState>()(
 						}
 					}
 
-					set({ printing: false, printProgress: 100 });
+					set({ printing: false, printProgress: 100, waitingForSheet: null });
 				} catch (err) {
 					const message = err instanceof Error ? err.message : "Print failed";
-					set({ printing: false, lastError: message });
+					set({ printing: false, waitingForSheet: null, lastError: message });
 					throw err;
+				} finally {
+					activeSheetAbortController = null;
 				}
+			},
+
+			cancelSheetWait: () => {
+				activeSheetAbortController?.abort();
 			},
 
 			printDensityTest: async () => {

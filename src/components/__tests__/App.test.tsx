@@ -308,4 +308,28 @@ describe("React UI components (jsdom)", () => {
 		expect(screen.getByRole("switch", { name: "Paper sensor" })).toBeInTheDocument();
 		expect(screen.getByRole("combobox", { name: "Auto power-off" })).toBeInTheDocument();
 	});
+
+	it("renders RFID remaining label count, roll ID, and consumable error in Settings", () => {
+		usePrinterStore.setState({
+			connected: true,
+			deviceName: "M110-1234",
+			transportKind: "ble",
+			printerInfo: {
+				battery: 90,
+				paper: "ok",
+				firmware: "1.0.0",
+				serial: "Q75912345678901",
+				cover: "closed",
+				overheat: false,
+				remainingLabels: 42,
+				consumableId: "00123",
+				consumableError: true,
+			},
+		});
+
+		render(<SettingsPage />);
+		expect(screen.getByText("42")).toBeInTheDocument();
+		expect(screen.getByText("00123")).toBeInTheDocument();
+		expect(screen.getByText(/consumable error detected/i)).toBeInTheDocument();
+	});
 });
