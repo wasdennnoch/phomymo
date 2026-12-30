@@ -1,5 +1,38 @@
 import type { PrinterInfo, PrinterTransport } from "./types";
 
+const BLE_NAME_PREFIXES = [
+	"P",
+	"A",
+	"D",
+	"M",
+	"Q",
+	"T",
+	"Phomemo",
+	"B246",
+	"B821",
+	"CNL-",
+	"CT",
+	"E50",
+	"E600",
+	"E800",
+	"E900",
+	"F12",
+	"G100",
+	"H83",
+	"ITPP",
+	"KT",
+	"LM",
+	"LT12",
+	"Mr.in",
+	"NABOTE",
+	"R831",
+	"S821",
+	"V30D",
+	"Y02",
+	"650",
+	"6XL",
+] as const;
+
 const BLE_CONFIG = {
 	SERVICE_UUID: 0xff00,
 	FLOW_CONTROL_CHAR_UUID: 0xff01,
@@ -317,15 +350,7 @@ export class BleTransport implements PrinterTransport {
 			} else {
 				try {
 					this.device = await bluetooth.requestDevice({
-						filters: [
-							{ namePrefix: "P" },
-							{ namePrefix: "A" },
-							{ namePrefix: "D" },
-							{ namePrefix: "M" },
-							{ namePrefix: "Q" },
-							{ namePrefix: "T" },
-							{ namePrefix: "Phomemo" },
-						],
+						filters: BLE_NAME_PREFIXES.map(namePrefix => ({ namePrefix })),
 						optionalServices,
 					});
 				} catch {

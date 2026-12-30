@@ -299,6 +299,18 @@ describe("BleTransport notifications and queries", () => {
 			cover: "open",
 		});
 	});
+
+	it("passes expanded Phomemo/Labelife name prefixes to requestDevice", async () => {
+		const { requestDevice } = installFakeBluetooth({});
+		const transport = new BleTransport();
+		vi.spyOn(transport, "delay").mockResolvedValue(undefined);
+
+		await transport.connect();
+
+		const callArgs = requestDevice.mock.calls[0]?.[0] as { filters?: { namePrefix: string }[] };
+		const prefixes = callArgs.filters?.map(f => f.namePrefix) ?? [];
+		expect(prefixes).toEqual(expect.arrayContaining(["P", "Q", "B246", "CNL-", "CT", "E600", "LT12", "Mr.in", "6XL"]));
+	});
 });
 
 describe("parseTsplNotificationLine", () => {

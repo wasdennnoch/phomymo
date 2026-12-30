@@ -115,9 +115,12 @@ describe("P12 driver & printer registry", () => {
 		expect(progressValues.at(-1)).toBe(100);
 	});
 
-	it("detects P12 devices from BLE names", () => {
+	it("detects P12 devices from BLE names and serial-number prefixes", () => {
 		expect(detectPrinterByDeviceName("P12 PRO-1234")?.definition.id).toBe("p12");
 		expect(detectPrinterByDeviceName("P12-ABCD")?.definition.id).toBe("p12");
+		expect(detectPrinterByDeviceName("Q037A1234567890")?.definition.id).toBe("p12");
+		expect(detectPrinterByDeviceName("Q113B0001234567")?.definition.id).toBe("p12");
+		expect(detectPrinterByDeviceName("Q905C9999999999")?.definition.id).toBe("p12");
 		expect(getPrinterDriver("p12").definition.maxPrintWidthMm).toBe(12);
 	});
 });
