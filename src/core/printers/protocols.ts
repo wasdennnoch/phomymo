@@ -1,10 +1,21 @@
 import { PX_PER_MM } from "@/core/schemas/label";
-import { PHOMEMO_CMD, padRasterRows, rotateRaster90CW, sendChunked } from "./protocolUtils";
+import {
+	MEDIA_TYPE_CONTINUOUS,
+	MEDIA_TYPE_GAP,
+	PHOMEMO_CMD,
+	clampRasterWidth,
+	padRasterRows,
+	rotateRaster90CW,
+	sendChunked,
+} from "./protocolUtils";
 import type { PrinterDefinition, PrinterDriver, PrinterTransport, TransportKind } from "./types";
 
 export { PHOMEMO_CMD };
 
 const HEAT_TIMES = [40, 60, 80, 100, 120, 140, 160, 200] as const;
+const D_SERIES_DENSITY_VALUES = [1, 2, 4] as const;
+const DEFAULT_D_SERIES_HEAD_BYTES = 12;
+const DEFAULT_D_SERIES_FEED_LINES = 0x17;
 
 function densityToHeatTime(density: number): number {
 	const idx = Math.max(0, Math.min(HEAT_TIMES.length - 1, Math.round(density) - 1));
@@ -20,7 +31,8 @@ function map15StepDensity(density: number): number {
 }
 
 function mapDSeriesDensity(density: number): number {
-	return Math.min(4, Math.max(1, Math.ceil(density / 2)));
+	const idx = Math.min(D_SERIES_DENSITY_VALUES.length - 1, Math.max(0, Math.round(density) - 1));
+	return D_SERIES_DENSITY_VALUES[idx];
 }
 
 function mapM04Heat(density: number): number {
@@ -48,9 +60,11 @@ export const ESCPOS_CMD = {
 } as const;
 
 export const D_SERIES_CMD = {
-	MEDIA_TYPE: (continuous: boolean) => new Uint8Array([0x1f, 0x11, continuous ? 0x0b : 0x0a]),
+	MEDIA_TYPE: (continuous: boolean) => PHOMEMO_CMD.MEDIA_TYPE(continuous ? MEDIA_TYPE_CONTINUOUS : MEDIA_TYPE_GAP),
 	HEADER: PHOMEMO_CMD.RASTER_INIT_HEADER,
-	END: new Uint8Array([0x1b, 0x64, 0x00]),
+	OFFSET: PHOMEMO_CMD.LEFT_OFFSET,
+	COPIES: PHOMEMO_CMD.COPIES,
+	FEED: PHOMEMO_CMD.FEED_LINES,
 } as const;
 
 export const M02_CMD = {
@@ -122,55 +136,94 @@ async function printEscPosDensityTest(
 }
 
 async function sendDSeriesSetup(transport: PrinterTransport, density: number, continuous: boolean): Promise<void> {
-	// Send both confirmed 1F 11 02 (clamped to safe 1..4 range) and ESC 7 heat timing.
 	await transport.send(PHOMEMO_CMD.DENSITY(mapDSeriesDensity(density)));
-	await transport.delay(30);
-	await transport.send(ESCPOS_CMD.HEAT_SETTINGS(7, densityToHeatTime(density), 2));
 	await transport.delay(30);
 	await transport.send(D_SERIES_CMD.MEDIA_TYPE(continuous));
 	await transport.delay(30);
 }
 
-/** D-series (D30, D35, D50, Q30, Q30S): rotated 90° CW with continuous/die-cut media flag. */
+/** D-series & A30 (D30, D35, Q30, Q30S, D50, A30): rotated 90 deg CW with dual continuous/die-cut protocol. */
 export function createDSeriesDriver(definition: PrinterDefinition): PrinterDriver {
+	const headBytes = definition.dSeries?.headBytes ?? DEFAULT_D_SERIES_HEAD_BYTES;
+	const continuousFeedLines = definition.dSeries?.continuousFeedLines ?? DEFAULT_D_SERIES_FEED_LINES;
+	const continuousPadMm = definition.dSeries?.continuousPadMm ?? 0;
+	const feedOnceAtEnd = definition.dSeries?.feedOnceAtEnd ?? false;
+	const dotsPerMm = definition.dpi / 25.4;
+
 	return {
 		definition,
+		handlesCopies: true,
 		async print(transport, raster, options) {
-			const rotated = rotateRaster90CW(raster);
-			let printRaster = rotated;
-
-			if (options.continuous) {
-				// D30 has ~7mm (56 dots) head-to-cutter offset; ESC J is ignored in continuous mode.
-				const leadRows = Math.round(options.leadMarginMm * PX_PER_MM);
-				const cutterOffset = options.feedAfterPrint ? 56 : 0;
-				const trailRows = cutterOffset + Math.round(options.trailMarginMm * PX_PER_MM);
-				printRaster = padRasterRows(rotated, leadRows, trailRows);
-			}
+			const copies = Math.max(1, Math.round(options.copies ?? 1));
+			const rotated = clampRasterWidth(rotateRaster90CW(raster), headBytes);
 
 			await sendDSeriesSetup(transport, options.density, options.continuous);
-			await transport.send(D_SERIES_CMD.HEADER(printRaster.widthBytes, printRaster.heightLines));
-			await sendChunked(transport, printRaster.data, 128, 20, options.onProgress);
-			await transport.delay(100);
-			await transport.send(D_SERIES_CMD.END);
+
+			if (options.continuous) {
+				const leadRows = Math.round(options.leadMarginMm * dotsPerMm);
+				const padMm = options.feedAfterPrint ? continuousPadMm : 0;
+				const trailRows = Math.round((options.trailMarginMm + padMm) * dotsPerMm);
+				const printRaster = padRasterRows(rotated, leadRows, trailRows);
+
+				if (feedOnceAtEnd) {
+					await transport.send(ESCPOS_CMD.INIT);
+					for (let copy = 0; copy < copies; copy++) {
+						await transport.send(ESCPOS_CMD.RASTER_HEADER(printRaster.widthBytes, printRaster.heightLines));
+						await sendChunked(transport, printRaster.data, 128, 20, pct => {
+							options.onProgress?.(Math.round(((copy + pct / 100) / copies) * 100));
+						});
+					}
+					if (options.feedAfterPrint) {
+						await transport.delay(100);
+						await transport.send(D_SERIES_CMD.FEED(continuousFeedLines));
+					}
+				} else {
+					for (let copy = 0; copy < copies; copy++) {
+						await transport.send(D_SERIES_CMD.HEADER(printRaster.widthBytes, printRaster.heightLines));
+						await sendChunked(transport, printRaster.data, 128, 20, pct => {
+							options.onProgress?.(Math.round(((copy + pct / 100) / copies) * 100));
+						});
+						if (options.feedAfterPrint) {
+							await transport.delay(100);
+							await transport.send(D_SERIES_CMD.FEED(continuousFeedLines));
+						}
+					}
+				}
+				return;
+			}
+
+			// Die-cut mode: hardware left offset + init + optional hardware copies + raster (no ESC d footer)
+			const leftOffsetBytes = Math.max(0, headBytes - rotated.widthBytes);
+			await transport.send(D_SERIES_CMD.OFFSET(leftOffsetBytes));
+			await transport.delay(20);
+			await transport.send(ESCPOS_CMD.INIT);
+			if (copies > 1 || feedOnceAtEnd) {
+				await transport.send(D_SERIES_CMD.COPIES(copies));
+			}
+			await transport.send(ESCPOS_CMD.RASTER_HEADER(rotated.widthBytes, rotated.heightLines));
+			await sendChunked(transport, rotated.data, 128, 20, options.onProgress);
 		},
 		async printDensityTest(transport, onProgress) {
-			const tapeBytes = definition.defaultTapeWidthMm ?? 12;
-			const stripRows = 32; // 4mm bar per density level
-			const gapRows = 16; // 2mm gap between bars
-			for (let density = 1; density <= 8; density++) {
-				onProgress?.(Math.round(((density - 1) / 8) * 100));
+			const stripBytes = Math.min(definition.defaultTapeWidthMm ?? headBytes, headBytes);
+			const stripRows = Math.round(4 * dotsPerMm);
+			const gapRows = Math.round(2 * dotsPerMm);
+			const totalLevels = D_SERIES_DENSITY_VALUES.length;
+
+			for (let idx = 0; idx < totalLevels; idx++) {
+				const uiLevel = idx + 1;
+				onProgress?.(Math.round((idx / totalLevels) * 100));
 				const bar = {
-					data: new Uint8Array(tapeBytes * stripRows).fill(0xff),
-					widthBytes: tapeBytes,
+					data: new Uint8Array(stripBytes * stripRows).fill(0xff),
+					widthBytes: stripBytes,
 					heightLines: stripRows,
 				};
-				const padded = padRasterRows(bar, 0, density === 8 ? 56 : gapRows);
-				await sendDSeriesSetup(transport, density, true);
+				const padded = padRasterRows(bar, 0, idx < totalLevels - 1 ? gapRows : 0);
+				await sendDSeriesSetup(transport, uiLevel, true);
 				await transport.send(D_SERIES_CMD.HEADER(padded.widthBytes, padded.heightLines));
 				await sendChunked(transport, padded.data, 128, 20);
 				await transport.delay(80);
 			}
-			await transport.send(D_SERIES_CMD.END);
+			await transport.send(D_SERIES_CMD.FEED(continuousFeedLines));
 			onProgress?.(100);
 		},
 	};

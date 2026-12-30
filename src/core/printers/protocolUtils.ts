@@ -1,8 +1,13 @@
 import type { PrinterTransport, RasterData } from "./types";
 
 export const PHOMEMO_CMD = {
-	// 1F 11 02 nn (shared hardware density command across P12/A30/D-series/M02/M03/T02/M04)
+	// 1F 11 02 nn (shared hardware density command across QuinPrinter & Phomemo models)
 	DENSITY: (level: number) => new Uint8Array([0x1f, 0x11, 0x02, level]),
+	MEDIA_TYPE: (type: number) => new Uint8Array([0x1f, 0x11, type]),
+	COPIES: (copies: number) => new Uint8Array([0x1f, 0x11, 0x21, Math.max(1, Math.min(255, Math.round(copies)))]),
+	LEFT_OFFSET: (bytes: number) => new Uint8Array([0x1f, 0x11, 0x24, Math.max(0, Math.min(255, Math.round(bytes)))]),
+	COMPRESSION: (enabled: boolean) => new Uint8Array([0x1f, 0x11, 0x35, enabled ? 0x01 : 0x00]),
+	FEED_LINES: (lines: number) => new Uint8Array([0x1b, 0x64, Math.max(0, Math.min(255, Math.round(lines)))]),
 	// ESC @ + GS v 0 \0 + 16-bit LE widthBytes + 16-bit LE rows
 	RASTER_INIT_HEADER: (widthBytes: number, rows: number) =>
 		new Uint8Array([
@@ -18,6 +23,23 @@ export const PHOMEMO_CMD = {
 			(rows >> 8) & 0xff,
 		]),
 } as const;
+
+export const MEDIA_TYPE_GAP = 0x0a;
+export const MEDIA_TYPE_CONTINUOUS = 0x0b;
+
+/**
+ * Center-crop raster rows horizontally if widthBytes exceeds the printer's physical head width.
+ */
+export function clampRasterWidth(raster: RasterData, maxWidthBytes: number): RasterData {
+	if (raster.widthBytes <= maxWidthBytes) return raster;
+	const srcOffset = Math.floor((raster.widthBytes - maxWidthBytes) / 2);
+	const out = new Uint8Array(maxWidthBytes * raster.heightLines);
+	for (let row = 0; row < raster.heightLines; row++) {
+		const srcStart = row * raster.widthBytes + srcOffset;
+		out.set(raster.data.subarray(srcStart, srcStart + maxWidthBytes), row * maxWidthBytes);
+	}
+	return { data: out, widthBytes: maxWidthBytes, heightLines: raster.heightLines };
+}
 
 /**
  * Rotate 1-bit packed raster data 90 degrees clockwise.

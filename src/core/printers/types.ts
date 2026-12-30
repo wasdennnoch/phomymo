@@ -75,6 +75,12 @@ export interface PrinterDefinition {
 		offsetMm?: number;
 		sendEnd?: boolean;
 	};
+	dSeries?: {
+		headBytes: number;
+		continuousFeedLines: number;
+		continuousPadMm?: number;
+		feedOnceAtEnd?: boolean;
+	};
 }
 
 export interface PrintJobOptions {

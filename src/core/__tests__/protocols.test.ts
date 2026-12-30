@@ -43,6 +43,9 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(getPrinterDriver("d-series").definition.presets.some(p => p.heightMm === 6)).toBe(true);
 		expect(getPrinterDriver("d50").definition.supportsAutoWidth).toBe(true);
 		expect(getPrinterDriver("d50").definition.maxPrintWidthMm).toBe(24);
+		expect(getPrinterDriver("d50").definition.dpi).toBe(180);
+		expect(getPrinterDriver("a30").definition.protocol).toBe("d-series");
+		expect(getPrinterDriver("a30").definition.widthBytes).toBe(12);
 		expect(getPrinterDriver("p12").definition.presets.some(p => p.autoWidth)).toBe(true);
 
 		// M03 and M04S carry per-preset widthBytes instead of duplicate printer entries
@@ -84,8 +87,12 @@ describe("multi-printer catalog, detection, and protocols", () => {
 	it("auto-detects printers by BLE/USB device name with longest-pattern specificity", () => {
 		expect(detectPrinterByDeviceName("P12 PRO-1111")?.definition.id).toBe("p12");
 		expect(detectPrinterByDeviceName("A30-2222")?.definition.id).toBe("a30");
+		expect(detectPrinterByDeviceName("Q294A123456")?.definition.id).toBe("a30");
 		expect(detectPrinterByDeviceName("D30-3333")?.definition.id).toBe("d-series");
+		expect(detectPrinterByDeviceName("Q018X00001")?.definition.id).toBe("d-series");
+		expect(detectPrinterByDeviceName("CNL-D35-01")?.definition.id).toBe("d-series");
 		expect(detectPrinterByDeviceName("D50-3334")?.definition.id).toBe("d50");
+		expect(detectPrinterByDeviceName("P50-3335")?.definition.id).toBe("d50");
 		expect(detectPrinterByDeviceName("Q30S-4444")?.definition.id).toBe("d-series");
 		expect(detectPrinterByDeviceName("M02 PRO-5555")?.definition.id).toBe("m02-pro");
 		expect(detectPrinterByDeviceName("M02S-6666")?.definition.id).toBe("m02");
@@ -100,22 +107,72 @@ describe("multi-printer catalog, detection, and protocols", () => {
 		expect(detectPrinterByDeviceName("UnknownPrinter")).toBeNull();
 	});
 
-	it("sends D-series rotated protocol with continuous media flag and cutter padding", async () => {
-		const { transport, sent } = createMockTransport("ble");
-		const driver = getPrinterDriver("d-series");
-		await driver.print(transport, sampleRaster, {
-			density: 6,
+	it("sends D30, D50, and A30 dual-mode protocols with verified density, offsets, and feeds", async () => {
+		// D30 continuous: density [1,2,4], 1F 11 0B, no ESC 7, 1B 64 17 per copy
+		const d30Cont = createMockTransport("ble");
+		await getPrinterDriver("d-series").print(d30Cont.transport, sampleRaster, {
+			density: 3, // Dark -> 4
+			copies: 1,
 			feedAfterPrint: true,
 			leadMarginMm: 0,
-			trailMarginMm: 2, // 16 dots + 56 cutter offset = 72 extra rows + 32 rotated = 104 rows
+			trailMarginMm: 2, // round(2 * 203/25.4) = 16 rows + 32 rotated = 48 rows
 			continuous: true,
 		});
+		expect(Array.from(d30Cont.sent[0])).toEqual([0x1f, 0x11, 0x02, 4]);
+		expect(Array.from(d30Cont.sent[1])).toEqual([0x1f, 0x11, 0x0b]);
+		expect(d30Cont.sent.some(p => p[0] === 0x1b && p[1] === 0x37)).toBe(false);
+		expect(Array.from(d30Cont.sent[2])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 48, 0]);
+		expect(Array.from(d30Cont.sent.at(-1)!)).toEqual([0x1b, 0x64, 0x17]);
 
-		expect(Array.from(sent[0])).toEqual(Array.from(PHOMEMO_CMD.DENSITY(3)));
-		expect(Array.from(sent[2])).toEqual(Array.from(D_SERIES_CMD.MEDIA_TYPE(true)));
-		// Header: ESC @ GS v 0 \0, widthBytes=1 (8px), rows=104 (0x68, 0x00)
-		expect(Array.from(sent[3])).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, 1, 0, 104, 0]);
-		expect(Array.from(sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
+		// D30 die-cut: 1F 11 0A, 1F 11 24 <12 - wB>, 1B 40, 1F 11 21 <copies>, GS v 0, no ESC d
+		const d30DieCut = createMockTransport("ble");
+		await getPrinterDriver("d-series").print(d30DieCut.transport, sampleRaster, {
+			density: 2,
+			copies: 3,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: false,
+		});
+		expect(Array.from(d30DieCut.sent[0])).toEqual([0x1f, 0x11, 0x02, 2]);
+		expect(Array.from(d30DieCut.sent[1])).toEqual([0x1f, 0x11, 0x0a]);
+		expect(Array.from(d30DieCut.sent[2])).toEqual([0x1f, 0x11, 0x24, 11]); // 12 - 1 byte
+		expect(Array.from(d30DieCut.sent[3])).toEqual([0x1b, 0x40]);
+		expect(Array.from(d30DieCut.sent[4])).toEqual([0x1f, 0x11, 0x21, 3]);
+		expect(d30DieCut.sent.some(p => p[0] === 0x1b && p[1] === 0x64)).toBe(false);
+
+		// D50 continuous (180 DPI): uses 1B 64 11 feed
+		const d50 = createMockTransport("ble");
+		await getPrinterDriver("d50").print(d50.transport, sampleRaster, {
+			density: 1,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		expect(Array.from(d50.sent[0])).toEqual([0x1f, 0x11, 0x02, 1]);
+		expect(Array.from(d50.sent.at(-1)!)).toEqual([0x1b, 0x64, 0x11]);
+
+		// A30 continuous: clamps >12B rotated width to 12B head, sends 1B 64 0C once after final copy
+		const a30Cont = createMockTransport("ble");
+		const wideTapeRaster: RasterData = {
+			data: new Uint8Array(4 * 120), // rotated -> 15 bytes wide (120px) x 32 rows
+			widthBytes: 4,
+			heightLines: 120,
+		};
+		await getPrinterDriver("a30").print(a30Cont.transport, wideTapeRaster, {
+			density: 2,
+			copies: 2,
+			feedAfterPrint: true,
+			leadMarginMm: 0,
+			trailMarginMm: 0,
+			continuous: true,
+		});
+		const a30Headers = a30Cont.sent.filter(p => p.length === 8 && p[0] === 0x1d && p[1] === 0x76);
+		expect(a30Headers).toHaveLength(2);
+		expect(a30Headers[0][4]).toBe(12); // clamped from 15B to 12B head
+		const a30Feeds = a30Cont.sent.filter(p => p.length === 3 && p[0] === 0x1b && p[1] === 0x64);
+		expect(a30Feeds.map(p => p[2])).toEqual([0x0c]); // sent once after last copy
 	});
 
 	it("sends M110 phomemo-tools protocol with speed, density, media type, and footer", async () => {
@@ -219,7 +276,11 @@ describe("multi-printer catalog, detection, and protocols", () => {
 
 		const dSeries = createMockTransport("ble");
 		await getPrinterDriver("d-series").printDensityTest!(dSeries.transport);
-		expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.END));
+		const dDensities = dSeries.sent
+			.filter(p => p.length === 4 && p[0] === 0x1f && p[1] === 0x11 && p[2] === 0x02)
+			.map(p => p[3]);
+		expect(dDensities).toEqual([1, 2, 4]);
+		expect(Array.from(dSeries.sent.at(-1)!)).toEqual(Array.from(D_SERIES_CMD.FEED(0x17)));
 
 		const m04 = createMockTransport("ble");
 		await getPrinterDriver("m04s").printDensityTest!(m04.transport);
