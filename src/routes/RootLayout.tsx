@@ -14,7 +14,7 @@ export function RootLayout() {
 			<main className="flex min-h-0 flex-1 overflow-hidden">
 				<Outlet />
 			</main>
-			<Toaster position="bottom-center" richColors />
+			<Toaster position="bottom-center" richColors closeButton swipeDirections={["bottom", "left", "right"]} />
 		</div>
 	);
 }
