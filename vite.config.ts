@@ -10,7 +10,8 @@ export default defineConfig({
 		react(),
 		tailwindcss(),
 		VitePWA({
-			registerType: "autoUpdate",
+			registerType: "prompt",
+			injectRegister: false,
 			includeAssets: ["icon.svg"],
 			manifest: {
 				name: "Phomymo Label Designer",

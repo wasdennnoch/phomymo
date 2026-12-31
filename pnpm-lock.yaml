@@ -336,6 +336,9 @@ importers:
       vitest:
         specifier: ^4.0.0
         version: 4.1.12(@types/node@22.20.8)(jsdom@26.1.0)(vite@8.4.2(@types/node@22.20.8)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
+      workbox-window:
+        specifier: ^7.4.1
+        version: 7.4.1
 
 packages:
 
