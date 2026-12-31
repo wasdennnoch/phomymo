@@ -616,4 +616,26 @@ describe("usePrinterStore & UsbTransport", () => {
 		usePrinterStore.getState().updateSettings({ paperSensorEnabled: false });
 		await expect(usePrinterStore.getState().printLabel([], size)).resolves.toBeUndefined();
 	});
+
+	it("returns false cleanly when the user cancels the USB device picker", async () => {
+		const prevUsb = (navigator as unknown as { usb?: unknown }).usb;
+		const requestDevice = vi.fn().mockRejectedValue(new DOMException("No device selected.", "NotFoundError"));
+		Object.defineProperty(navigator, "usb", {
+			value: Object.assign(new EventTarget(), { requestDevice, getDevices: vi.fn(async () => []) }),
+			configurable: true,
+			writable: true,
+		});
+
+		try {
+			const transport = new UsbTransport();
+			await expect(transport.connect()).resolves.toBe(false);
+			expect(requestDevice).toHaveBeenCalledTimes(1);
+		} finally {
+			Object.defineProperty(navigator, "usb", {
+				value: prevUsb,
+				configurable: true,
+				writable: true,
+			});
+		}
+	});
 });

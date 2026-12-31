@@ -56,6 +56,14 @@ export const MEDIA_TYPE_CONTINUOUS = 0x0b;
 const MEDIA_TYPE_BLACK_MARK = 0x26;
 const MEDIA_TYPE_TRANSPARENT = 0x4e;
 
+export function isDevicePickerCancelled(err: unknown): boolean {
+	if (typeof err !== "object" || err === null) return false;
+	const { name, message } = err as { name?: unknown; message?: unknown };
+	if (typeof name !== "string") return false;
+	if (name === "AbortError") return true;
+	return name === "NotFoundError" && typeof message === "string" && /cancel|no device selected/i.test(message);
+}
+
 export function resolveEscPosMediaByte(mediaTracking: MediaTrackingMode | undefined, defaultByte: number): number {
 	switch (mediaTracking) {
 		case "gap":

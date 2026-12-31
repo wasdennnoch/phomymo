@@ -10,6 +10,7 @@ import {
 	parseTsplPrintState,
 	type NotificationUpdate,
 } from "./bleNotifications";
+import { isDevicePickerCancelled } from "./protocolUtils";
 import type { PrinterInfo, PrinterTransport, QueryMode } from "./types";
 
 // Official WebUSB VID/PID table from Labelife ChromeOS extension v2.9.0
@@ -292,7 +293,13 @@ export class UsbTransport implements PrinterTransport {
 		if (this.isConnected()) return true;
 		if (await this.tryReconnect()) return true;
 
-		const device = await usb.requestDevice({ filters: USB_DEVICE_FILTERS });
+		let device: WebUsbDevice;
+		try {
+			device = await usb.requestDevice({ filters: USB_DEVICE_FILTERS });
+		} catch (err) {
+			if (isDevicePickerCancelled(err)) return false;
+			throw err;
+		}
 		await this.openDevice(usb, device);
 		return true;
 	}

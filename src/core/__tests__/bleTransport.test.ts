@@ -528,3 +528,28 @@ describe("getBlockingPrinterFault & getPrinterAlertLevel", () => {
 		expect(getBlockingPrinterFault({ ...okInfo, paper: "out" }, { ignorePaperOut: true })).toBeNull();
 	});
 });
+
+describe("device picker cancellation", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("returns false cleanly without reopening a second picker when the user cancels BLE pairing", async () => {
+		const requestDevice = vi
+			.fn()
+			.mockRejectedValue(new DOMException("User cancelled the requestDevice() chooser.", "NotFoundError"));
+		Object.defineProperty(navigator, "bluetooth", {
+			value: { requestDevice },
+			configurable: true,
+			writable: true,
+		});
+
+		const transport = new BleTransport();
+		await expect(transport.connect()).resolves.toBe(false);
+		expect(requestDevice).toHaveBeenCalledTimes(1);
+
+		requestDevice.mockClear();
+		await expect(transport.connect({ showAllDevices: true })).resolves.toBe(false);
+		expect(requestDevice).toHaveBeenCalledTimes(1);
+	});
+});

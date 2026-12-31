@@ -11,6 +11,7 @@ import {
 	parseTsplPrintState,
 	type NotificationUpdate,
 } from "./bleNotifications";
+import { isDevicePickerCancelled } from "./protocolUtils";
 import type { PrinterInfo, PrinterTransport, QueryMode } from "./types";
 
 const BLE_NAME_PREFIXES = [
@@ -219,17 +220,23 @@ export class BleTransport implements PrinterTransport {
 
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const optionalServices = BLE_CONFIG.ALT_SERVICE_UUIDS;
-			if (options.showAllDevices) {
-				this.device = await bluetooth.requestDevice({ acceptAllDevices: true, optionalServices });
-			} else {
-				try {
-					this.device = await bluetooth.requestDevice({
-						filters: BLE_NAME_PREFIXES.map(namePrefix => ({ namePrefix })),
-						optionalServices,
-					});
-				} catch {
+			try {
+				if (options.showAllDevices) {
 					this.device = await bluetooth.requestDevice({ acceptAllDevices: true, optionalServices });
+				} else {
+					try {
+						this.device = await bluetooth.requestDevice({
+							filters: BLE_NAME_PREFIXES.map(namePrefix => ({ namePrefix })),
+							optionalServices,
+						});
+					} catch (err) {
+						if (isDevicePickerCancelled(err)) return false;
+						this.device = await bluetooth.requestDevice({ acceptAllDevices: true, optionalServices });
+					}
 				}
+			} catch (err) {
+				if (isDevicePickerCancelled(err)) return false;
+				throw err;
 			}
 
 			await this.waitForDeviceReady();
