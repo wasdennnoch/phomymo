@@ -67,6 +67,7 @@ export interface DesignState {
 	currentDesignName: string;
 	constrainToBounds: boolean;
 	newElementPlacement: NewElementPlacement;
+	persistCurrentDesign: boolean;
 
 	addText: (overrides?: Partial<Omit<TextElement, "id" | "type">>) => string;
 	addShape: (shapeType?: ShapeType, overrides?: Partial<Omit<ShapeElement, "id" | "type" | "shapeType">>) => string;
@@ -84,6 +85,7 @@ export interface DesignState {
 	setCustomLabelSize: (widthMm: number, heightMm: number, continuous?: boolean) => void;
 	setConstrainToBounds: (enabled: boolean) => void;
 	setNewElementPlacement: (placement: NewElementPlacement) => void;
+	setPersistCurrentDesign: (enabled: boolean) => void;
 	loadDesign: (name: string, labelSize: LabelSize, elements: LabelElement[]) => void;
 	remeasureAutoWidthText: () => void;
 	clearDesign: () => void;
@@ -272,6 +274,7 @@ export const useDesignStore = create<DesignState>()(
 					currentDesignName: "Untitled Label",
 					constrainToBounds: true,
 					newElementPlacement: "auto",
+					persistCurrentDesign: true,
 
 					addText: overrides => {
 						const { elements, labelSize, newElementPlacement } = get();
@@ -552,6 +555,8 @@ export const useDesignStore = create<DesignState>()(
 
 					setNewElementPlacement: newElementPlacement => set({ newElementPlacement }),
 
+					setPersistCurrentDesign: persistCurrentDesign => set({ persistCurrentDesign }),
+
 					loadDesign: (name, labelSize, elements) => {
 						const normalized = normalizeElementFonts(elements);
 						set({
@@ -597,11 +602,16 @@ export const useDesignStore = create<DesignState>()(
 			name: "phomymo-label-size-v2",
 			storage: createJSONStorage(() => safeLocalStorage),
 			partialize: state => ({
-				elements: state.elements,
-				currentDesignName: state.currentDesignName,
+				...(state.persistCurrentDesign
+					? {
+							elements: state.elements,
+							currentDesignName: state.currentDesignName,
+						}
+					: {}),
 				labelSize: state.labelSize,
 				constrainToBounds: state.constrainToBounds,
 				newElementPlacement: state.newElementPlacement,
+				persistCurrentDesign: state.persistCurrentDesign,
 			}),
 			merge: (persisted, current) => {
 				const raw = persisted as
@@ -611,13 +621,16 @@ export const useDesignStore = create<DesignState>()(
 							labelSize?: unknown;
 							constrainToBounds?: unknown;
 							newElementPlacement?: unknown;
+							persistCurrentDesign?: unknown;
 					  }
 					| undefined;
+				const persistCurrentDesign =
+					typeof raw?.persistCurrentDesign === "boolean" ? raw.persistCurrentDesign : current.persistCurrentDesign;
 				const parsedSize = v.safeParse(LabelSizeSchema, raw?.labelSize);
-				const parsedElements = v.safeParse(v.array(LabelElementSchema), raw?.elements);
-				const elements = parsedElements.success ? normalizeElementFonts(parsedElements.output) : current.elements;
+				const parsedElements = persistCurrentDesign ? v.safeParse(v.array(LabelElementSchema), raw?.elements) : null;
+				const elements = parsedElements?.success ? normalizeElementFonts(parsedElements.output) : current.elements;
 				const currentDesignName =
-					typeof raw?.currentDesignName === "string" && raw.currentDesignName.trim().length > 0
+					persistCurrentDesign && typeof raw?.currentDesignName === "string" && raw.currentDesignName.trim().length > 0
 						? raw.currentDesignName
 						: current.currentDesignName;
 				const constrainToBounds =
@@ -633,6 +646,7 @@ export const useDesignStore = create<DesignState>()(
 					currentDesignName,
 					constrainToBounds,
 					newElementPlacement,
+					persistCurrentDesign,
 					labelSize: syncAutoWidth(elements, nextLabelSize),
 				};
 			},

@@ -116,6 +116,8 @@ export function SettingsPage() {
 	const setConstrainToBounds = useDesignStore(s => s.setConstrainToBounds);
 	const newElementPlacement = useDesignStore(s => s.newElementPlacement);
 	const setNewElementPlacement = useDesignStore(s => s.setNewElementPlacement);
+	const persistCurrentDesign = useDesignStore(s => s.persistCurrentDesign);
+	const setPersistCurrentDesign = useDesignStore(s => s.setPersistCurrentDesign);
 
 	const {
 		activeDriver,
@@ -601,6 +603,21 @@ export function SettingsPage() {
 							ariaLabel="Keep elements within label bounds"
 							checked={constrainToBounds}
 							onCheckedChange={setConstrainToBounds}
+						/>
+					</div>
+
+					<div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-3">
+						<div>
+							<Label htmlFor="settings-persist-design">Keep current design across reloads</Label>
+							<p className="text-[11px] text-neutral-500">
+								Automatically saves your active label in this browser and restores it when you reopen the page.
+							</p>
+						</div>
+						<AppSwitch
+							id="settings-persist-design"
+							ariaLabel="Keep current design across reloads"
+							checked={persistCurrentDesign}
+							onCheckedChange={setPersistCurrentDesign}
 						/>
 					</div>
 

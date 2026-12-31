@@ -17,6 +17,7 @@ describe("React UI components (jsdom)", () => {
 			elements: [],
 			labelSize: getDefaultLabelSize(),
 			currentDesignName: "Untitled Label",
+			persistCurrentDesign: true,
 		});
 		useDesignStore.temporal.getState().clear();
 		useEditorStore.setState({
@@ -436,5 +437,16 @@ describe("React UI components (jsdom)", () => {
 		expect(screen.getByTestId("mobile-clear-btn")).toBeEnabled();
 		await user.click(screen.getByTestId("mobile-clear-btn"));
 		expect(useDesignStore.getState().elements).toHaveLength(0);
+	});
+
+	it("toggles persisting the current design across reloads from Settings", async () => {
+		const user = userEvent.setup();
+		render(<SettingsPage />);
+
+		const persistSwitch = screen.getByRole("switch", { name: /keep current design across reloads/i });
+		expect(persistSwitch).toHaveAttribute("aria-checked", "true");
+
+		await user.click(persistSwitch);
+		expect(useDesignStore.getState().persistCurrentDesign).toBe(false);
 	});
 });

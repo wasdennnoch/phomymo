@@ -13,6 +13,7 @@ describe("useDesignStore", () => {
 			labelSize: getDefaultLabelSize(),
 			currentDesignName: "Untitled Label",
 			newElementPlacement: "auto",
+			persistCurrentDesign: true,
 		});
 		useDesignStore.temporal.getState().clear();
 	});
@@ -233,5 +234,53 @@ describe("useDesignStore", () => {
 		await useDesignStore.persist.rehydrate();
 		expect(useDesignStore.getState().elements).toEqual([]);
 		expect(useDesignStore.getState().labelSize.widthMm).toBe(50);
+	});
+
+	it("clears persisted draft and skips restoring elements when persistCurrentDesign is disabled", async () => {
+		const readStoredState = () =>
+			(
+				JSON.parse(localStorage.getItem("phomymo-label-size-v2")!) as {
+					state: {
+						persistCurrentDesign?: boolean;
+						elements?: unknown[];
+						currentDesignName?: string;
+					};
+				}
+			).state;
+
+		useDesignStore.getState().setDesignName("Draft");
+		useDesignStore.getState().addText({ text: "Temp", width: 120 });
+		expect(readStoredState().elements).toHaveLength(1);
+
+		useDesignStore.getState().setPersistCurrentDesign(false);
+		const stored = readStoredState();
+		expect(stored.persistCurrentDesign).toBe(false);
+		expect(stored.elements).toBeUndefined();
+		expect(stored.currentDesignName).toBeUndefined();
+
+		// Even if localStorage still contains elements alongside persistCurrentDesign: false, rehydrate ignores them
+		useDesignStore.setState({
+			elements: [],
+			currentDesignName: "Untitled Label",
+			labelSize: getDefaultLabelSize(),
+			persistCurrentDesign: true,
+		});
+		localStorage.setItem(
+			"phomymo-label-size-v2",
+			JSON.stringify({
+				state: {
+					persistCurrentDesign: false,
+					currentDesignName: "Stale",
+					elements: [{ id: "1", type: "text", x: 0, y: 0, width: 100, height: 40, text: "Stale" }],
+					labelSize: { mode: "custom", widthMm: 60, heightMm: 20, continuous: false, autoWidth: false },
+				},
+				version: 0,
+			}),
+		);
+		await useDesignStore.persist.rehydrate();
+		expect(useDesignStore.getState().persistCurrentDesign).toBe(false);
+		expect(useDesignStore.getState().elements).toEqual([]);
+		expect(useDesignStore.getState().currentDesignName).toBe("Untitled Label");
+		expect(useDesignStore.getState().labelSize.widthMm).toBe(60);
 	});
 });
