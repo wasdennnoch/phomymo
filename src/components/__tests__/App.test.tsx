@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { usePrinterAlerts } from "@/hooks/usePrinterAlerts";
 import { useDesignStore, getDefaultLabelSize } from "@/stores/useDesignStore";
 import { useEditorStore } from "@/stores/useEditorStore";
 import { DEFAULT_PRINT_SETTINGS, usePrinterStore } from "@/stores/usePrinterStore";
+import { createAppRouter } from "@/router";
 import { ElementInspector } from "../inspector/ElementInspector";
 import { DesktopToolbar, MobileBottomBar } from "../toolbar/EditorToolbars";
 import { SettingsPage } from "@/routes/SettingsPage";
@@ -448,5 +450,15 @@ describe("React UI components (jsdom)", () => {
 
 		await user.click(persistSwitch);
 		expect(useDesignStore.getState().persistCurrentDesign).toBe(false);
+	});
+
+	it("renders styled 404 page with a link back to the editor for unknown routes", async () => {
+		const router = createAppRouter();
+		router.update({ history: createMemoryHistory({ initialEntries: ["/does-not-exist"] }) });
+		await router.load();
+
+		render(<RouterProvider router={router} />);
+		expect(screen.getByRole("heading", { name: /page not found/i })).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: /back to editor/i })).toHaveAttribute("href", "/");
 	});
 });

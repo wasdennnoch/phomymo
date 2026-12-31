@@ -3,9 +3,11 @@ import { RootLayout } from "./routes/RootLayout";
 import { EditorPage } from "./routes/EditorPage";
 import { DesignsPage } from "./routes/DesignsPage";
 import { SettingsPage } from "./routes/SettingsPage";
+import { NotFoundPage } from "./routes/NotFoundPage";
 
 const rootRoute = createRootRoute({
 	component: RootLayout,
+	notFoundComponent: NotFoundPage,
 });
 
 const editorRoute = createRoute({

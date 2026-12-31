@@ -249,12 +249,12 @@ export function AppHeader() {
 						)}
 						{!bleAvailable && usbAvailable && (
 							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
-								Bluetooth isn&apos;t available in this browser, but USB printing is available.
+								Bluetooth isn't available in this browser, but USB printing is available.
 							</p>
 						)}
 						{bleAvailable && !usbAvailable && printerSupportsUsb && (
 							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
-								USB isn&apos;t available in this browser, but Bluetooth printing is available.
+								USB isn't available in this browser, but Bluetooth printing is available.
 							</p>
 						)}
 
