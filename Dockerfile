@@ -6,7 +6,7 @@ WORKDIR /app
 RUN corepack enable
 
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY index.html tsconfig.json vite.config.ts LICENSE THIRD_PARTY_LICENSES.txt ./
 COPY public ./public
@@ -14,6 +14,7 @@ COPY src ./src
 RUN pnpm build
 
 FROM nginx/nginx-unprivileged:1-alpine AS runtime
+COPY docker/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 
