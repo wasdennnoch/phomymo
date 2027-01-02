@@ -80,7 +80,7 @@ function MarginField({ id, label, value, onChange }: MarginFieldProps) {
 						key={`${id}-${mm}`}
 						type="button"
 						onClick={() => onChange(mm)}
-						className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+						className={`cursor-pointer rounded border px-1.5 py-0.5 text-xs font-medium ${
 							value === mm
 								? "border-neutral-900 bg-neutral-900 text-white"
 								: "border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100"
@@ -240,7 +240,7 @@ export function SettingsPage() {
 								options={printerOptions}
 								onValueChange={handlePrinterChange}
 							/>
-							<p className="text-[11px] text-neutral-500" data-testid="printer-spec-summary">
+							<p className="text-xs text-neutral-500" data-testid="printer-spec-summary">
 								{activeDef.description} · {activeDef.transports.map(t => t.toUpperCase()).join(" / ")}
 							</p>
 						</div>
@@ -254,7 +254,7 @@ export function SettingsPage() {
 								options={sizeOptions}
 								onValueChange={handleSizeChange}
 							/>
-							<p className="text-[11px] text-neutral-500">
+							<p className="text-xs text-neutral-500">
 								{labelSize.autoWidth
 									? "Automatically resizes tape length to fit your design."
 									: `${labelSize.widthMm} × ${labelSize.heightMm} mm ${labelSize.shape === "round" ? "round" : "fixed"} label.`}
@@ -293,7 +293,7 @@ export function SettingsPage() {
 							<span data-testid="density-value" className="text-xs font-medium text-neutral-900 tabular-nums">
 								{clampedDensity} / {maxDensity}
 								{densityLabel && (
-									<span className="ml-1.5 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">
+									<span className="ml-1.5 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-600">
 										{densityLabel}
 									</span>
 								)}
@@ -328,7 +328,7 @@ export function SettingsPage() {
 								<div className="flex items-center justify-between gap-3">
 									<div>
 										<Label htmlFor="settings-feed-after-print">Feed after print</Label>
-										<p className="text-[11px] text-neutral-500">
+										<p className="text-xs text-neutral-500">
 											Ejects the finished label past the cutter blade. Turn off only when chaining multiple prints on
 											one strip.
 										</p>
@@ -415,7 +415,7 @@ export function SettingsPage() {
 						<div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-3">
 							<div>
 								<Label htmlFor="settings-mirror-print">Mirror print</Label>
-								<p className="text-[11px] text-neutral-500">
+								<p className="text-xs text-neutral-500">
 									Flips output horizontally for iron-on transfers and tattoo stencils.
 								</p>
 							</div>
@@ -432,7 +432,7 @@ export function SettingsPage() {
 								<div className="flex items-center justify-between gap-3">
 									<div>
 										<Label htmlFor="settings-auto-cut">Auto-cut</Label>
-										<p className="text-[11px] text-neutral-500">Automatically cuts the tape after each label.</p>
+										<p className="text-xs text-neutral-500">Automatically cuts the tape after each label.</p>
 									</div>
 									<AppSwitch
 										id="settings-auto-cut"
@@ -444,7 +444,7 @@ export function SettingsPage() {
 								<div className="flex items-center justify-between gap-3">
 									<div>
 										<Label htmlFor="settings-half-cut">Half-cut</Label>
-										<p className="text-[11px] text-neutral-500">Scores the label face without cutting the backing.</p>
+										<p className="text-xs text-neutral-500">Scores the label face without cutting the backing.</p>
 									</div>
 									<AppSwitch
 										id="settings-half-cut"
@@ -456,7 +456,7 @@ export function SettingsPage() {
 								<div className="flex items-center justify-between gap-3">
 									<div>
 										<Label htmlFor="settings-chain-print">Chain print</Label>
-										<p className="text-[11px] text-neutral-500">
+										<p className="text-xs text-neutral-500">
 											Keeps the last label inside the cutter to reduce tape waste between prints.
 										</p>
 									</div>
@@ -514,7 +514,7 @@ export function SettingsPage() {
 										<div className="flex items-center justify-between gap-3">
 											<div>
 												<Label htmlFor="settings-paper-sensor">Paper sensor</Label>
-												<p className="text-[11px] text-neutral-500">
+												<p className="text-xs text-neutral-500">
 													Turn off when feeding non-standard or pre-cut sheets that trigger false out-of-paper alerts.
 												</p>
 											</div>
@@ -605,7 +605,7 @@ export function SettingsPage() {
 					<div className="flex items-center justify-between gap-3">
 						<div>
 							<Label htmlFor="settings-clamp-bounds">Keep elements within label bounds</Label>
-							<p className="text-[11px] text-neutral-500">
+							<p className="text-xs text-neutral-500">
 								Prevents placing items past the top, bottom, or left edges (rightward still expands in Continuous mode;
 								rotated corners may extend slightly).
 							</p>
@@ -621,7 +621,7 @@ export function SettingsPage() {
 					<div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-3">
 						<div>
 							<Label htmlFor="settings-persist-design">Keep current design across reloads</Label>
-							<p className="text-[11px] text-neutral-500">
+							<p className="text-xs text-neutral-500">
 								Automatically saves your active label in this browser and restores it when you reopen the page.
 							</p>
 						</div>
@@ -642,7 +642,7 @@ export function SettingsPage() {
 							options={PLACEMENT_OPTIONS}
 							onValueChange={val => setNewElementPlacement(val as NewElementPlacement)}
 						/>
-						<p className="text-[11px] text-neutral-500">Controls where newly added elements are placed on the label.</p>
+						<p className="text-xs text-neutral-500">Controls where newly added elements are placed on the label.</p>
 					</div>
 
 					<div className="space-y-2 border-t border-neutral-100 pt-3">
@@ -664,7 +664,7 @@ export function SettingsPage() {
 									/>
 								);
 							})}
-							<label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-neutral-50 px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100">
+							<label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-neutral-50 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
 								<input
 									id="settings-label-bg"
 									type="color"
@@ -676,8 +676,8 @@ export function SettingsPage() {
 								<span className="font-mono uppercase">{labelBackgroundColor}</span>
 							</label>
 						</div>
-						<p className="text-[11px] text-neutral-500">
-							Matches colored thermal label stock on screen. Printed output is always black and white.
+						<p className="text-xs text-neutral-500">
+							Purely visual, in case colored thermal paper is used. Doesn't affect printing.
 						</p>
 					</div>
 				</section>
@@ -689,7 +689,7 @@ export function SettingsPage() {
 							<span>Printer Connection</span>
 						</div>
 						<span
-							className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+							className={`rounded-full px-2 py-0.5 text-xs font-medium ${
 								connected ? "bg-emerald-100 text-emerald-800" : "bg-neutral-100 text-neutral-600"
 							}`}>
 							{connected ? `Connected (${(transportKind ?? "ble").toUpperCase()}) · ${deviceName}` : "Not connected"}
@@ -699,7 +699,7 @@ export function SettingsPage() {
 					<div className="flex items-center justify-between gap-3">
 						<div>
 							<Label htmlFor="settings-auto-detect">Auto-detect printer on connect</Label>
-							<p className="text-[11px] text-neutral-500">
+							<p className="text-xs text-neutral-500">
 								Automatically selects the matching model and protocol from the connected printer name.
 							</p>
 						</div>

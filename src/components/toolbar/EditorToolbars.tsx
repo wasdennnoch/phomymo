@@ -230,7 +230,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						type="button"
 						onClick={() => setMobileInspectorOpen(true)}
 						data-testid="mobile-props-btn"
-						className="flex flex-col items-center gap-0.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 text-[11px] font-medium text-neutral-900 active:bg-neutral-200">
+						className="flex flex-col items-center gap-0.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 text-xs font-medium text-neutral-900 active:bg-neutral-200">
 						<SlidersHorizontal className="h-4 w-4" />
 						<span>Style</span>
 					</button>
@@ -239,7 +239,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						<button
 							type="button"
 							onClick={() => setEditingTextId(selectedSingle.id)}
-							className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-700 active:bg-neutral-100">
+							className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-700 active:bg-neutral-100">
 							<Pencil className="h-4 w-4" />
 							<span>Edit</span>
 						</button>
@@ -248,7 +248,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 					<button
 						type="button"
 						onClick={() => select(duplicateElements(selectedIds))}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-700 active:bg-neutral-100">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-700 active:bg-neutral-100">
 						<Copy className="h-4 w-4" />
 						<span>Copy</span>
 					</button>
@@ -259,7 +259,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 							deleteElements(selectedIds);
 							clearSelection();
 						}}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-red-600 active:bg-red-50">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 active:bg-red-50">
 						<Trash2 className="h-4 w-4" />
 						<span>Delete</span>
 					</button>
@@ -268,7 +268,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						type="button"
 						onClick={clearSelection}
 						aria-label="Done editing selection"
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-neutral-500 active:bg-neutral-100">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-500 active:bg-neutral-100">
 						<X className="h-4 w-4" />
 						<span>Done</span>
 					</button>
@@ -283,7 +283,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 							select([id]);
 							setEditingTextId(id);
 						}}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-xs font-medium text-neutral-800 active:bg-neutral-100">
 						<Type className="h-4 w-4" />
 						<span>Text</span>
 					</button>
@@ -291,7 +291,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 					<button
 						type="button"
 						onClick={() => select([addShape("polygon", { sides: 4, cornerRadius: 8 })])}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-800 active:bg-neutral-100">
 						<Square className="h-4 w-4" />
 						<span>Shape</span>
 					</button>
@@ -301,7 +301,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						side="top"
 						align="center"
 						items={mobileMoreItems}
-						triggerClassName="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100"
+						triggerClassName="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-800 active:bg-neutral-100"
 						trigger={
 							<>
 								<MoreHorizontal className="h-4 w-4" />
@@ -315,7 +315,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						data-testid="mobile-undo-btn"
 						disabled={!canUndo}
 						onClick={() => useDesignStore.temporal.getState().undo()}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
 						<Undo2 className="h-4 w-4" />
 						<span>Undo</span>
 					</button>
@@ -325,7 +325,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 						data-testid="mobile-redo-btn"
 						disabled={!canRedo}
 						onClick={() => useDesignStore.temporal.getState().redo()}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-600 active:bg-neutral-100 disabled:opacity-35">
 						<Redo2 className="h-4 w-4" />
 						<span>Redo</span>
 					</button>
@@ -338,7 +338,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 							clearDesign();
 							clearSelection();
 						}}
-						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-600 active:bg-red-50 active:text-red-600 disabled:opacity-35">
+						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-600 active:bg-red-50 active:text-red-600 disabled:opacity-35">
 						<Eraser className="h-4 w-4" />
 						<span>Clear</span>
 					</button>

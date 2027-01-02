@@ -90,9 +90,7 @@ export function DesignsPage() {
 										{design.labelSize.autoWidth ? " (Continuous)" : ""} · {design.elements.length} element
 										{design.elements.length === 1 ? "" : "s"}
 									</div>
-									<div className="text-[11px] text-neutral-400">
-										Updated {new Date(design.updatedAt).toLocaleString()}
-									</div>
+									<div className="text-xs text-neutral-400">Updated {new Date(design.updatedAt).toLocaleString()}</div>
 								</div>
 
 								<div className="flex items-center gap-2">

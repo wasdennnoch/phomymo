@@ -87,7 +87,7 @@ export function AppSelect({ value, onValueChange, options, ariaLabel, className,
 											<BaseSelect.Group
 												key={bucket.group}
 												className="not-first:mt-1 not-first:border-t not-first:border-neutral-100 not-first:pt-1">
-												<BaseSelect.GroupLabel className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
+												<BaseSelect.GroupLabel className="px-2.5 py-1 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
 													{bucket.group}
 												</BaseSelect.GroupLabel>
 												{bucket.items.map(renderSelectItem)}

@@ -220,7 +220,7 @@ export function AppHeader() {
 							</span>
 							{connected && printerInfo.battery !== null && (
 								<span
-									className={`hidden items-center gap-0.5 text-[11px] md:inline-flex ${
+									className={`hidden items-center gap-0.5 text-xs md:inline-flex ${
 										printerInfo.battery < 0 || printerInfo.battery <= 10 ? "text-red-600" : "text-emerald-700"
 									}`}>
 									<Battery className="h-3 w-3" />
@@ -234,7 +234,7 @@ export function AppHeader() {
 						<div className="flex items-center justify-between gap-2">
 							<div className="truncate text-xs font-semibold text-neutral-900">{activeDef.name}</div>
 							<span
-								className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+								className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
 									connected ? "bg-emerald-100 text-emerald-800" : "bg-neutral-100 text-neutral-600"
 								}`}>
 								{connected ? (transportKind === "usb" ? "USB" : "BLE") : "Disconnected"}
@@ -242,18 +242,18 @@ export function AppHeader() {
 						</div>
 
 						{!bleAvailable && !usbAvailable && (
-							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
+							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
 								Bluetooth and USB printing are unavailable in this browser. Use Chrome, Edge, or Chromium over HTTPS (or
 								localhost).
 							</p>
 						)}
 						{!bleAvailable && usbAvailable && (
-							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
+							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
 								Bluetooth isn't available in this browser, but USB printing is available.
 							</p>
 						)}
 						{bleAvailable && !usbAvailable && printerSupportsUsb && (
-							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
+							<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
 								USB isn't available in this browser, but Bluetooth printing is available.
 							</p>
 						)}
@@ -376,7 +376,7 @@ export function AppHeader() {
 									<Button
 										variant="ghost"
 										size="sm"
-										className="w-full text-[11px] text-neutral-500"
+										className="w-full text-xs text-neutral-500"
 										disabled={connecting}
 										onClick={() => void handleConnect("ble", true)}>
 										Show all Bluetooth devices…
@@ -397,7 +397,7 @@ export function AppHeader() {
 						<button
 							type="button"
 							onClick={cancelSheetWait}
-							className="cursor-pointer rounded bg-amber-200/80 px-1.5 py-0.5 text-[11px] font-medium hover:bg-amber-300">
+							className="cursor-pointer rounded bg-amber-200/80 px-1.5 py-0.5 text-xs font-medium hover:bg-amber-300">
 							Cancel
 						</button>
 					</div>
