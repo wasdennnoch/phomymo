@@ -196,7 +196,13 @@ export function AppHeader() {
 				)}
 
 				<AppPopover
-					ariaLabel="Printer connection status"
+					ariaLabel={
+						connecting
+							? "Connecting…"
+							: connected
+								? `${deviceName || "Connected"} – Printer connection status`
+								: "Connect – Printer connection status"
+					}
 					triggerTitle={printerAlert.summary ?? undefined}
 					triggerClassName={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors ${connectionTriggerStyle}`}
 					trigger={

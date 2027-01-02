@@ -118,7 +118,7 @@ export function EditorPage() {
 					<aside
 						aria-label="Element properties"
 						className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-neutral-200 bg-white p-3.5">
-						<div className="mb-3 text-xs font-semibold tracking-wider text-neutral-400 uppercase">Properties</div>
+						<div className="mb-3 text-xs font-semibold tracking-wider text-neutral-500 uppercase">Properties</div>
 						<ElementInspector />
 					</aside>
 				)}

@@ -79,7 +79,7 @@ export function ElementInspector() {
 					Select an element on the canvas to edit its properties, or use the toolbar to add text, shapes, images,
 					barcodes, or QR codes.
 				</p>
-				<p className="text-xs leading-relaxed text-neutral-400">
+				<p className="text-xs leading-relaxed text-neutral-500">
 					Tip: Drag empty space to pan, scroll or pinch with two fingers to zoom, and double-click text to edit inline.
 				</p>
 			</div>
