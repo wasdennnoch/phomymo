@@ -176,6 +176,9 @@ export function drawShapeElement(ctx: CanvasRenderingContext2D, el: ShapeElement
 		ctx.fill();
 	}
 	if (hasStroke) {
+		if (shapeType === "star" || (shapeType === "polygon" && el.sides !== 4)) {
+			ctx.lineJoin = "round";
+		}
 		ctx.strokeStyle = strokeStyle;
 		ctx.lineWidth = strokeWidth;
 		ctx.stroke();
