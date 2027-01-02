@@ -25,6 +25,18 @@ function useIsDesktop(): boolean {
 	return useSyncExternalStore(subscribeDesktopMedia, getDesktopSnapshot, () => true);
 }
 
+const TEXT_INPUT_TYPES = new Set(["text", "search", "url", "tel", "email", "password", "number"]);
+
+function isTextEditableTarget(target: HTMLElement | null): boolean {
+	if (!target) return false;
+	if (target.isContentEditable || target.tagName === "TEXTAREA") return true;
+	if (target.tagName === "INPUT") {
+		const inputType = (target as HTMLInputElement).type.toLowerCase();
+		return TEXT_INPUT_TYPES.has(inputType);
+	}
+	return false;
+}
+
 export function EditorPage() {
 	const isDesktop = useIsDesktop();
 	const { inputRef, openPicker, onFileChange } = useImageUploadInput();
@@ -38,9 +50,7 @@ export function EditorPage() {
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
 			const target = e.target as HTMLElement | null;
-			const isInput = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
-
-			if (isInput || editingTextId) return;
+			if (isTextEditableTarget(target) || editingTextId) return;
 
 			const mod = e.ctrlKey || e.metaKey;
 
