@@ -86,9 +86,9 @@ describe("useDesignStore", () => {
 	});
 
 	it("reorders layers cleanly", () => {
-		const a = useDesignStore.getState().addShape("rectangle");
+		const a = useDesignStore.getState().addShape("polygon", { sides: 4 });
 		const b = useDesignStore.getState().addShape("ellipse");
-		const c = useDesignStore.getState().addShape("triangle");
+		const c = useDesignStore.getState().addShape("polygon", { sides: 3, cornerRadius: 0 });
 
 		useDesignStore.getState().reorderElement(a, "forward");
 		expect(useDesignStore.getState().elements.map(e => e.id)).toEqual([b, a, c]);
@@ -118,11 +118,13 @@ describe("useDesignStore", () => {
 		expect(clamped.y).toBe(96 - clamped.height);
 	});
 
-	it("defaults rectangle shape to outlined no-fill with cornerRadius 8 and enforces locked image aspect ratio", () => {
-		const shapeId = useDesignStore.getState().addShape("rectangle");
+	it("defaults 4-sided polygon shape to outlined no-fill with cornerRadius 8 and enforces locked image aspect ratio", () => {
+		const shapeId = useDesignStore.getState().addShape("polygon", { sides: 4 });
 		const shape = useDesignStore.getState().elements.find(e => e.id === shapeId)!;
 		expect(shape.type).toBe("shape");
 		if (shape.type === "shape") {
+			expect(shape.shapeType).toBe("polygon");
+			expect(shape.sides).toBe(4);
 			expect(shape.fill).toBe("none");
 			expect(shape.stroke).toBe("black");
 			expect(shape.cornerRadius).toBe(8);
@@ -182,9 +184,10 @@ describe("useDesignStore", () => {
 
 		// Explicit 'right' mode places next element to the right even on tall labels
 		useDesignStore.getState().setNewElementPlacement("right");
-		const rightId = useDesignStore.getState().addShape("rectangle");
+		const rightId = useDesignStore.getState().addShape("polygon", { sides: 5 });
 		const rightEl = useDesignStore.getState().elements.find(e => e.id === rightId)!;
 		expect(rightEl.x).toBe(Math.round((102 * PX_PER_MM - 200) / 2) + 200);
+		expect(rightEl.type === "shape" && rightEl.shapeType === "polygon" && rightEl.sides === 5).toBe(true);
 	});
 
 	it("persists current design elements and name to localStorage and restores on rehydrate", async () => {

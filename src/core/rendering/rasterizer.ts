@@ -118,7 +118,7 @@ export function drawShapeElement(ctx: CanvasRenderingContext2D, el: ShapeElement
 	const innerH = Math.max(0, height - inset * 2);
 
 	ctx.beginPath();
-	if (shapeType === "rectangle") {
+	if (shapeType === "polygon" && el.sides === 4) {
 		const r = Math.max(0, Math.min(cornerRadius - inset / 2, innerW / 2, innerH / 2));
 		if (r > 0 && typeof ctx.roundRect === "function") {
 			ctx.roundRect(inset, inset, innerW, innerH, r);
@@ -134,10 +134,36 @@ export function drawShapeElement(ctx: CanvasRenderingContext2D, el: ShapeElement
 		}
 	} else if (shapeType === "ellipse") {
 		ctx.ellipse(width / 2, height / 2, innerW / 2, innerH / 2, 0, 0, Math.PI * 2);
+	} else if (shapeType === "polygon") {
+		const sides = Math.max(3, Math.min(12, Math.round(el.sides)));
+		const cx = width / 2;
+		const cy = height / 2;
+		const rx = innerW / 2;
+		const ry = innerH / 2;
+		for (let i = 0; i < sides; i++) {
+			const angle = -Math.PI / 2 + (i * Math.PI * 2) / sides;
+			const px = cx + Math.cos(angle) * rx;
+			const py = cy + Math.sin(angle) * ry;
+			if (i === 0) ctx.moveTo(px, py);
+			else ctx.lineTo(px, py);
+		}
+		ctx.closePath();
 	} else {
-		ctx.moveTo(width / 2, inset);
-		ctx.lineTo(width - inset, height - inset);
-		ctx.lineTo(inset, height - inset);
+		const points = Math.max(4, Math.min(12, Math.round(el.points)));
+		const total = points * 2;
+		const cx = width / 2;
+		const cy = height / 2;
+		const outerRx = innerW / 2;
+		const outerRy = innerH / 2;
+		const innerRatio = 0.45;
+		for (let i = 0; i < total; i++) {
+			const angle = -Math.PI / 2 + (i * Math.PI * 2) / total;
+			const rScale = i % 2 === 0 ? 1 : innerRatio;
+			const px = cx + Math.cos(angle) * outerRx * rScale;
+			const py = cy + Math.sin(angle) * outerRy * rScale;
+			if (i === 0) ctx.moveTo(px, py);
+			else ctx.lineTo(px, py);
+		}
 		ctx.closePath();
 	}
 

@@ -13,7 +13,7 @@ function makeRect(id: string, x: number, y: number, width: number, height: numbe
 	return {
 		id,
 		type: "shape",
-		shapeType: "rectangle",
+		shapeType: "polygon",
 		x,
 		y,
 		width,
@@ -23,6 +23,8 @@ function makeRect(id: string, x: number, y: number, width: number, height: numbe
 		stroke: "none",
 		strokeWidth: 2,
 		cornerRadius: 0,
+		sides: 4,
+		points: 5,
 	};
 }
 

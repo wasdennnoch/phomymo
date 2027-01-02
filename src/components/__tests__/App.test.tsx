@@ -111,7 +111,7 @@ describe("React UI components (jsdom)", () => {
 		expect(redoBtn).toBeDisabled();
 
 		act(() => {
-			useDesignStore.getState().addShape("rectangle");
+			useDesignStore.getState().addShape("polygon", { sides: 4 });
 		});
 		expect(useDesignStore.getState().elements).toHaveLength(1);
 		expect(undoBtn).not.toBeDisabled();

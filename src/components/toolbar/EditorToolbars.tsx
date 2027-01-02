@@ -7,10 +7,12 @@ import {
 	Minus,
 	MoreHorizontal,
 	Pencil,
+	Pentagon,
 	QrCode,
 	Redo2,
 	SlidersHorizontal,
 	Square,
+	Star,
 	Trash2,
 	Triangle,
 	Type,
@@ -46,7 +48,7 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
 			id: "rect",
 			label: "Rectangle",
 			icon: <Square className="h-3.5 w-3.5" />,
-			onSelect: () => select([addShape("rectangle")]),
+			onSelect: () => select([addShape("polygon", { sides: 4, cornerRadius: 8 })]),
 		},
 		{
 			id: "ellipse",
@@ -58,7 +60,19 @@ export function DesktopToolbar({ onOpenImagePicker }: { onOpenImagePicker: () =>
 			id: "triangle",
 			label: "Triangle",
 			icon: <Triangle className="h-3.5 w-3.5" />,
-			onSelect: () => select([addShape("triangle")]),
+			onSelect: () => select([addShape("polygon", { sides: 3, cornerRadius: 0 })]),
+		},
+		{
+			id: "polygon",
+			label: "Polygon",
+			icon: <Pentagon className="h-3.5 w-3.5" />,
+			onSelect: () => select([addShape("polygon", { sides: 5, cornerRadius: 0 })]),
+		},
+		{
+			id: "star",
+			label: "Star",
+			icon: <Star className="h-3.5 w-3.5" />,
+			onSelect: () => select([addShape("star", { points: 5 })]),
 		},
 		{
 			id: "line",
@@ -276,7 +290,7 @@ export function MobileBottomBar({ onOpenImagePicker }: { onOpenImagePicker: () =
 
 					<button
 						type="button"
-						onClick={() => select([addShape("rectangle")])}
+						onClick={() => select([addShape("polygon", { sides: 4, cornerRadius: 8 })])}
 						className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-medium text-neutral-800 active:bg-neutral-100">
 						<Square className="h-4 w-4" />
 						<span>Shape</span>

@@ -105,4 +105,26 @@ describe("Valibot label schemas", () => {
 		});
 		expect(res.success).toBe(valid);
 	});
+
+	it("migrates legacy rectangle and triangle shapes to polygon on parse", () => {
+		const res = safeParseExportedDesign({
+			labelSize: { mode: "custom", widthMm: 40, heightMm: 30, continuous: false, autoWidth: false },
+			elements: [
+				{ id: "rect-1", type: "shape", shapeType: "rectangle", x: 0, y: 0, width: 40, height: 40, cornerRadius: 10 },
+				{ id: "tri-1", type: "shape", shapeType: "triangle", x: 40, y: 0, width: 40, height: 40, cornerRadius: 5 },
+				{ id: "star-1", type: "shape", shapeType: "star", x: 80, y: 0, width: 40, height: 40, points: 6 },
+			],
+		});
+		expect(res.success).toBe(true);
+		if (res.success) {
+			const [rect, tri, star] = res.output.elements;
+			expect(
+				rect.type === "shape" && rect.shapeType === "polygon" && rect.sides === 4 && rect.cornerRadius === 10,
+			).toBe(true);
+			expect(tri.type === "shape" && tri.shapeType === "polygon" && tri.sides === 3 && tri.cornerRadius === 0).toBe(
+				true,
+			);
+			expect(star.type === "shape" && star.shapeType === "star" && star.points === 6).toBe(true);
+		}
+	});
 });

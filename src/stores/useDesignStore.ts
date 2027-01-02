@@ -8,6 +8,7 @@ import {
 	LABEL_LIMITS,
 	LabelElementSchema,
 	LabelSizeSchema,
+	migrateLegacyElements,
 	PX_PER_MM,
 	type BarcodeElement,
 	type LabelElement,
@@ -324,7 +325,7 @@ export const useDesignStore = create<DesignState>()(
 						});
 					},
 
-					addShape: (shapeType = "rectangle", overrides) => {
+					addShape: (shapeType = "polygon", overrides) => {
 						const { elements, labelSize, newElementPlacement } = get();
 						const labelHeightPx = labelSize.heightMm * PX_PER_MM;
 						const labelWidthPx = labelSize.widthMm * PX_PER_MM;
@@ -345,6 +346,7 @@ export const useDesignStore = create<DesignState>()(
 							labelSize,
 							placement: newElementPlacement,
 						});
+						const defaultSides = overrides?.sides ?? 4;
 
 						return appendElement({
 							id: createId(),
@@ -358,7 +360,9 @@ export const useDesignStore = create<DesignState>()(
 							fill: "none",
 							stroke: "black",
 							strokeWidth: 3,
-							cornerRadius: shapeType === "rectangle" ? 8 : 0,
+							cornerRadius: shapeType === "polygon" && defaultSides === 4 ? 8 : 0,
+							sides: defaultSides,
+							points: 5,
 							...overrides,
 						});
 					},
@@ -627,7 +631,9 @@ export const useDesignStore = create<DesignState>()(
 				const persistCurrentDesign =
 					typeof raw?.persistCurrentDesign === "boolean" ? raw.persistCurrentDesign : current.persistCurrentDesign;
 				const parsedSize = v.safeParse(LabelSizeSchema, raw?.labelSize);
-				const parsedElements = persistCurrentDesign ? v.safeParse(v.array(LabelElementSchema), raw?.elements) : null;
+				const parsedElements = persistCurrentDesign
+					? v.safeParse(v.array(LabelElementSchema), migrateLegacyElements(raw?.elements))
+					: null;
 				const elements = parsedElements?.success ? normalizeElementFonts(parsedElements.output) : current.elements;
 				const currentDesignName =
 					persistCurrentDesign && typeof raw?.currentDesignName === "string" && raw.currentDesignName.trim().length > 0

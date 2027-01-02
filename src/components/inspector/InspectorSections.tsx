@@ -58,9 +58,9 @@ const TEXT_BG_OPTIONS = [
 ];
 
 const SHAPE_OPTIONS: { value: ShapeType; label: string }[] = [
-	{ value: "rectangle", label: "Rectangle" },
+	{ value: "polygon", label: "Polygon" },
+	{ value: "star", label: "Star" },
 	{ value: "ellipse", label: "Ellipse" },
-	{ value: "triangle", label: "Triangle" },
 	{ value: "line", label: "Line" },
 ];
 
@@ -318,7 +318,33 @@ export function ShapeSection({ element, update }: { element: ShapeElement; updat
 				</div>
 			</div>
 
-			{element.shapeType === "rectangle" && (
+			{element.shapeType === "polygon" && (
+				<div className="space-y-1">
+					<Label htmlFor="prop-polygon-sides">Sides</Label>
+					<NumericInput
+						id="prop-polygon-sides"
+						min={3}
+						max={12}
+						value={element.sides}
+						onValueChange={val => update({ sides: Math.max(3, Math.min(12, Math.round(val))) })}
+					/>
+				</div>
+			)}
+
+			{element.shapeType === "star" && (
+				<div className="space-y-1">
+					<Label htmlFor="prop-star-points">Points</Label>
+					<NumericInput
+						id="prop-star-points"
+						min={4}
+						max={12}
+						value={element.points}
+						onValueChange={val => update({ points: Math.max(4, Math.min(12, Math.round(val))) })}
+					/>
+				</div>
+			)}
+
+			{element.shapeType === "polygon" && element.sides === 4 && (
 				<div className="space-y-1">
 					<div className="flex justify-between">
 						<Label>Corner Radius</Label>

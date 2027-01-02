@@ -163,7 +163,7 @@ describe("textMetrics", () => {
 				{
 					id: "s1",
 					type: "shape",
-					shapeType: "rectangle",
+					shapeType: "polygon",
 					x: 0,
 					y: 0,
 					width: 40,
@@ -173,6 +173,8 @@ describe("textMetrics", () => {
 					stroke: "black",
 					strokeWidth: 2,
 					cornerRadius: 4,
+					sides: 4,
+					points: 5,
 				},
 			];
 

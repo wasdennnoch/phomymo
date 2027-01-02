@@ -55,7 +55,7 @@ export const TextElementSchema = v.object({
 	autoWidth: v.optional(v.boolean(), true),
 });
 
-const ShapeTypeSchema = v.picklist(["rectangle", "ellipse", "triangle", "line"]);
+const ShapeTypeSchema = v.picklist(["polygon", "star", "ellipse", "line"]);
 const DitherFillSchema = v.picklist(["none", "white", "black", "dither-25", "dither-50", "dither-75"]);
 
 const ShapeElementSchema = v.object({
@@ -66,6 +66,8 @@ const ShapeElementSchema = v.object({
 	stroke: v.optional(v.picklist(["none", "black", "white"]), "none"),
 	strokeWidth: v.optional(v.pipe(v.number(), v.minValue(1), v.maxValue(20)), 2),
 	cornerRadius: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(50)), 0),
+	sides: v.optional(v.pipe(v.number(), v.integer(), v.minValue(3), v.maxValue(12)), 4),
+	points: v.optional(v.pipe(v.number(), v.integer(), v.minValue(4), v.maxValue(12)), 5),
 });
 
 const DitherAlgorithmSchema = v.picklist(["threshold", "floyd-steinberg", "atkinson", "ordered"]);
@@ -189,10 +191,41 @@ export type PrintSettings = v.InferOutput<typeof PrintSettingsSchema>;
 export type SavedDesign = v.InferOutput<typeof SavedDesignSchema>;
 export type ExportedDesign = v.InferOutput<typeof ExportedDesignSchema>;
 
+function migrateLegacyElement(input: unknown): unknown {
+	if (typeof input !== "object" || input === null) return input;
+	const el = input as Record<string, unknown>;
+	if (el.type !== "shape") return input;
+	if (el.shapeType === "rectangle") {
+		return { ...el, shapeType: "polygon", sides: 4 };
+	}
+	if (el.shapeType === "triangle") {
+		return { ...el, shapeType: "polygon", sides: 3, cornerRadius: 0 };
+	}
+	return input;
+}
+
+export function migrateLegacyElements(input: unknown): unknown {
+	return Array.isArray(input) ? input.map(migrateLegacyElement) : input;
+}
+
 export function safeParseExportedDesign(input: unknown) {
+	if (typeof input === "object" && input !== null && "elements" in input) {
+		const raw = input as Record<string, unknown>;
+		return v.safeParse(ExportedDesignSchema, { ...raw, elements: migrateLegacyElements(raw.elements) });
+	}
 	return v.safeParse(ExportedDesignSchema, input);
 }
 
 export function safeParseSavedDesigns(input: unknown) {
+	if (Array.isArray(input)) {
+		const migrated = (input as unknown[]).map((item: unknown) => {
+			if (typeof item === "object" && item !== null && "elements" in item) {
+				const raw = item as Record<string, unknown>;
+				return { ...raw, elements: migrateLegacyElements(raw.elements) };
+			}
+			return item;
+		});
+		return v.safeParse(v.array(SavedDesignSchema), migrated);
+	}
 	return v.safeParse(v.array(SavedDesignSchema), input);
 }
