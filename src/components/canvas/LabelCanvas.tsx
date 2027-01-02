@@ -40,6 +40,7 @@ interface GroupDragState {
 	leadId: string;
 	startBounds: Bounds;
 	startPositions: Map<string, { x: number; y: number; cx: number; cy: number }>;
+	remainingEndIds: Set<string>;
 }
 
 const ANCHOR_TO_HANDLE: Partial<Record<string, ResizeHandle>> = {
@@ -505,6 +506,7 @@ export function LabelCanvas() {
 						leadId: el.id,
 						startBounds,
 						startPositions,
+						remainingEndIds: new Set(startPositions.keys()),
 					};
 				}
 			}
@@ -618,24 +620,27 @@ export function LabelCanvas() {
 
 			const groupDrag = groupDragRef.current;
 			if (groupDrag && selectedIds.length > 1) {
-				if (el.id !== groupDrag.leadId) {
-					dragOriginRef.current.delete(el.id);
-					return;
-				}
-				const leadStart = groupDrag.startPositions.get(el.id);
-				groupDragRef.current = null;
+				groupDrag.remainingEndIds.delete(el.id);
 				dragOriginRef.current.delete(el.id);
-				if (!leadStart) return;
 
-				const dx = Math.round(e.target.x() - leadStart.cx);
-				const dy = Math.round(e.target.y() - leadStart.cy);
-				if (dx === 0 && dy === 0) return;
-
-				const patches: Partial<Record<string, Partial<LabelElement>>> = {};
-				for (const [id, startPos] of groupDrag.startPositions.entries()) {
-					patches[id] = { x: startPos.x + dx, y: startPos.y + dy };
+				if (el.id === groupDrag.leadId) {
+					const leadStart = groupDrag.startPositions.get(el.id);
+					if (leadStart) {
+						const dx = Math.round(e.target.x() - leadStart.cx);
+						const dy = Math.round(e.target.y() - leadStart.cy);
+						if (dx !== 0 || dy !== 0) {
+							const patches: Partial<Record<string, Partial<LabelElement>>> = {};
+							for (const [id, startPos] of groupDrag.startPositions.entries()) {
+								patches[id] = { x: startPos.x + dx, y: startPos.y + dy };
+							}
+							updateElements(patches);
+						}
+					}
 				}
-				updateElements(patches);
+
+				if (groupDrag.remainingEndIds.size === 0) {
+					groupDragRef.current = null;
+				}
 				return;
 			}
 
@@ -653,7 +658,6 @@ export function LabelCanvas() {
 	const handleElementTransform = useCallback(
 		(el: LabelElement, e: Konva.KonvaEventObject<Event>) => {
 			if (selectedIds.length > 1) {
-				setAlignmentGuides([]);
 				return;
 			}
 			const node = e.target as unknown as Konva.Group;
