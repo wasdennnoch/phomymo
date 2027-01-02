@@ -104,11 +104,15 @@ const BarcodeElementSchema = v.object({
 	showText: v.optional(v.boolean(), true),
 });
 
+const QrContentTypeSchema = v.picklist(["text", "url", "email", "phone", "sms", "wifi", "location", "vcard", "mecard"]);
+
 const QrElementSchema = v.object({
 	...BaseElementFields,
 	type: v.literal("qr"),
 	qrData: v.string(),
 	errorCorrection: v.optional(v.picklist(["L", "M", "Q", "H"]), "M"),
+	qrType: v.optional(QrContentTypeSchema, "text"),
+	qrFields: v.optional(v.record(v.string(), v.optional(v.string()))),
 });
 
 export const LabelElementSchema = v.variant("type", [

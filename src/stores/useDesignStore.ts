@@ -426,6 +426,7 @@ export const useDesignStore = create<DesignState>()(
 							rotation: 0,
 							qrData: "https://example.com",
 							errorCorrection: "M",
+							qrType: "text",
 							...overrides,
 						});
 					},

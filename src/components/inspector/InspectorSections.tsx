@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
 	AlignCenter,
 	AlignLeft,
@@ -10,6 +11,7 @@ import {
 	Italic,
 	Trash2,
 	Underline,
+	Upload,
 } from "lucide-react";
 import {
 	AVAILABLE_FONTS,
@@ -26,6 +28,14 @@ import {
 	type TextElement,
 } from "@/core/schemas/label";
 import { renderBarcodeCanvas, renderQrCanvas } from "@/core/rendering/barcode";
+import {
+	buildQrData,
+	isLikelyUrl,
+	parseVcf,
+	QR_TYPE_OPTIONS,
+	type QrContentType,
+	type QrFields,
+} from "@/core/rendering/qrPayloads";
 import { normalizeFontFamily } from "@/core/rendering/fonts";
 import { getEffectiveTextFontSize } from "@/core/rendering/textMetrics";
 import { Button } from "@/components/ui/button";
@@ -409,20 +419,291 @@ export function BarcodeSection({ element, update }: { element: BarcodeElement; u
 	);
 }
 
+const WIFI_ENCRYPTION_OPTIONS = [
+	{ value: "WPA", label: "WPA / WPA2 / WPA3" },
+	{ value: "WEP", label: "WEP" },
+	{ value: "nopass", label: "None (Open)" },
+];
+
 export function QrSection({ element, update }: { element: QrElement; update: UpdateElementFn }) {
+	const vcfInputRef = useRef<HTMLInputElement | null>(null);
 	const qrStatus = renderQrCanvas(element);
+	const qrType: QrContentType = element.qrType;
+	const fields: QrFields = element.qrFields ?? (qrType === "text" ? { text: element.qrData } : {});
+
+	const setField = (key: string, value: string) => {
+		const nextFields: QrFields = { ...fields, [key]: value };
+		update({ qrType, qrFields: nextFields, qrData: buildQrData(qrType, nextFields) });
+	};
+
+	const handleTypeChange = (nextType: QrContentType) => {
+		if (nextType === qrType) return;
+		if (nextType === "text") {
+			const nextFields: QrFields = { ...fields, text: element.qrData };
+			update({ qrType: "text", qrFields: nextFields, qrData: element.qrData });
+			return;
+		}
+		if (nextType === "url" && !fields.url && isLikelyUrl(element.qrData)) {
+			const nextFields: QrFields = { ...fields, url: element.qrData.trim() };
+			update({ qrType: "url", qrFields: nextFields, qrData: buildQrData("url", nextFields) });
+			return;
+		}
+		update({ qrType: nextType, qrFields: fields, qrData: buildQrData(nextType, fields) });
+	};
+
+	const handleVcfImport = async (file: File | undefined) => {
+		if (!file) return;
+		const parsed = parseVcf(await file.text());
+		const nextFields: QrFields = { ...fields, ...parsed };
+		const targetType = qrType === "mecard" ? "mecard" : "vcard";
+		update({ qrType: targetType, qrFields: nextFields, qrData: buildQrData(targetType, nextFields) });
+	};
 
 	return (
 		<div className="space-y-3">
 			<div className="space-y-1">
-				<Label htmlFor="prop-qr-data">QR Content</Label>
-				<Textarea
-					id="prop-qr-data"
-					value={element.qrData}
-					onChange={e => update({ qrData: e.target.value })}
-					rows={2}
+				<Label>QR Type</Label>
+				<AppSelect
+					ariaLabel="QR type"
+					value={qrType}
+					options={QR_TYPE_OPTIONS}
+					onValueChange={val => handleTypeChange(val as QrContentType)}
 				/>
 			</div>
+
+			{qrType === "text" && (
+				<div className="space-y-1">
+					<Label htmlFor="prop-qr-data">QR Content</Label>
+					<Textarea
+						id="prop-qr-data"
+						value={element.qrData}
+						onChange={e =>
+							update({ qrType: "text", qrFields: { ...fields, text: e.target.value }, qrData: e.target.value })
+						}
+						rows={2}
+					/>
+				</div>
+			)}
+
+			{qrType === "url" && (
+				<div className="space-y-1">
+					<Label htmlFor="prop-qr-url">URL</Label>
+					<Input
+						id="prop-qr-url"
+						type="url"
+						placeholder="https://example.com"
+						value={fields.url ?? ""}
+						onChange={e => setField("url", e.target.value)}
+					/>
+				</div>
+			)}
+
+			{qrType === "email" && (
+				<div className="space-y-2">
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-email">Email</Label>
+						<Input
+							id="prop-qr-email"
+							type="email"
+							value={fields.email ?? ""}
+							onChange={e => setField("email", e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-subject">Subject</Label>
+						<Input
+							id="prop-qr-subject"
+							value={fields.subject ?? ""}
+							onChange={e => setField("subject", e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-body">Body</Label>
+						<Textarea
+							id="prop-qr-body"
+							rows={2}
+							value={fields.body ?? ""}
+							onChange={e => setField("body", e.target.value)}
+						/>
+					</div>
+				</div>
+			)}
+
+			{qrType === "phone" && (
+				<div className="space-y-1">
+					<Label htmlFor="prop-qr-phone">Phone Number</Label>
+					<Input
+						id="prop-qr-phone"
+						type="tel"
+						value={fields.phone ?? ""}
+						onChange={e => setField("phone", e.target.value)}
+					/>
+				</div>
+			)}
+
+			{qrType === "sms" && (
+				<div className="space-y-2">
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-sms-phone">Phone Number</Label>
+						<Input
+							id="prop-qr-sms-phone"
+							type="tel"
+							value={fields.phone ?? ""}
+							onChange={e => setField("phone", e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-sms-msg">Message</Label>
+						<Textarea
+							id="prop-qr-sms-msg"
+							rows={2}
+							value={fields.message ?? ""}
+							onChange={e => setField("message", e.target.value)}
+						/>
+					</div>
+				</div>
+			)}
+
+			{qrType === "wifi" && (
+				<div className="space-y-2">
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-ssid">Network Name (SSID)</Label>
+						<Input id="prop-qr-ssid" value={fields.ssid ?? ""} onChange={e => setField("ssid", e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label>Security</Label>
+						<AppSelect
+							ariaLabel="Wi-Fi security"
+							value={fields.encryption ?? "WPA"}
+							options={WIFI_ENCRYPTION_OPTIONS}
+							onValueChange={val => setField("encryption", val)}
+						/>
+					</div>
+					{(fields.encryption ?? "WPA") !== "nopass" && (
+						<div className="space-y-1">
+							<Label htmlFor="prop-qr-wifi-pass">Password</Label>
+							<Input
+								id="prop-qr-wifi-pass"
+								value={fields.password ?? ""}
+								onChange={e => setField("password", e.target.value)}
+							/>
+						</div>
+					)}
+					<div className="flex items-center justify-between py-0.5">
+						<Label htmlFor="prop-qr-wifi-hidden">Hidden network</Label>
+						<AppSwitch
+							id="prop-qr-wifi-hidden"
+							checked={fields.hidden === "true"}
+							onCheckedChange={checked => setField("hidden", checked ? "true" : "false")}
+						/>
+					</div>
+				</div>
+			)}
+
+			{qrType === "location" && (
+				<div className="grid grid-cols-2 gap-2">
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-lat">Latitude</Label>
+						<Input id="prop-qr-lat" value={fields.lat ?? ""} onChange={e => setField("lat", e.target.value)} />
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-lon">Longitude</Label>
+						<Input id="prop-qr-lon" value={fields.lon ?? ""} onChange={e => setField("lon", e.target.value)} />
+					</div>
+				</div>
+			)}
+
+			{(qrType === "vcard" || qrType === "mecard") && (
+				<div className="space-y-2">
+					<div className="flex justify-end">
+						<input
+							ref={vcfInputRef}
+							type="file"
+							accept=".vcf,text/vcard"
+							className="hidden"
+							onChange={e => {
+								void handleVcfImport(e.target.files?.[0]);
+								e.target.value = "";
+							}}
+						/>
+						<Button variant="outline" size="sm" onClick={() => vcfInputRef.current?.click()}>
+							<Upload className="h-3.5 w-3.5" /> Import .vcf
+						</Button>
+					</div>
+					<div className="grid grid-cols-2 gap-2">
+						<div className="space-y-1">
+							<Label htmlFor="prop-qr-first">First Name</Label>
+							<Input
+								id="prop-qr-first"
+								value={fields.firstName ?? ""}
+								onChange={e => setField("firstName", e.target.value)}
+							/>
+						</div>
+						<div className="space-y-1">
+							<Label htmlFor="prop-qr-last">Last Name</Label>
+							<Input
+								id="prop-qr-last"
+								value={fields.lastName ?? ""}
+								onChange={e => setField("lastName", e.target.value)}
+							/>
+						</div>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-contact-phone">Phone</Label>
+						<Input
+							id="prop-qr-contact-phone"
+							type="tel"
+							value={fields.phone ?? ""}
+							onChange={e => setField("phone", e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-contact-email">Email</Label>
+						<Input
+							id="prop-qr-contact-email"
+							type="email"
+							value={fields.email ?? ""}
+							onChange={e => setField("email", e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-org">Organization</Label>
+						<Input id="prop-qr-org" value={fields.org ?? ""} onChange={e => setField("org", e.target.value)} />
+					</div>
+					{qrType === "vcard" && (
+						<div className="space-y-1">
+							<Label htmlFor="prop-qr-title">Title</Label>
+							<Input id="prop-qr-title" value={fields.title ?? ""} onChange={e => setField("title", e.target.value)} />
+						</div>
+					)}
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-website">Website</Label>
+						<Input
+							id="prop-qr-website"
+							value={fields.website ?? ""}
+							onChange={e => setField("website", e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-address">Address</Label>
+						<Input
+							id="prop-qr-address"
+							value={fields.address ?? ""}
+							onChange={e => setField("address", e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label htmlFor="prop-qr-note">Note</Label>
+						<Textarea
+							id="prop-qr-note"
+							rows={2}
+							value={fields.note ?? ""}
+							onChange={e => setField("note", e.target.value)}
+						/>
+					</div>
+				</div>
+			)}
+
 			<div className="space-y-1">
 				<Label>Error Correction</Label>
 				<AppSelect
