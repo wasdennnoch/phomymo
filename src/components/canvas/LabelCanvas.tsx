@@ -558,13 +558,19 @@ export function LabelCanvas() {
 			let nextW = rawWidth;
 			let nextH = rawHeight;
 
-			const lockAR = el.type === "qr" || (el.type === "image" && el.lockAspectRatio);
+			const isCorner = Boolean(
+				handle && (handle.includes("w") || handle.includes("e")) && (handle.includes("n") || handle.includes("s")),
+			);
+			const shiftKey = Boolean((e.evt as { shiftKey?: boolean } | undefined)?.shiftKey);
+			const lockAR = el.type === "qr" || (el.type === "image" && el.lockAspectRatio) || (shiftKey && isCorner);
 			const lockedAspectRatio =
 				el.type === "qr"
 					? 1
 					: el.type === "image" && el.lockAspectRatio
 						? el.naturalWidth / Math.max(1, el.naturalHeight)
-						: undefined;
+						: shiftKey && isCorner
+							? el.width / Math.max(1, el.height)
+							: undefined;
 
 			if (isAxisAligned && handle) {
 				const snapped = detectResizeSnap({

@@ -340,6 +340,7 @@ export function detectResizeSnap(input: ResizeSnapInput): {
 
 	let width = Math.max(input.minWidth, right - left);
 	let height = Math.max(input.minHeight, bottom - top);
+	let activeGuides = guides;
 
 	if (input.lockAspectRatio && input.aspectRatio && input.aspectRatio > 0) {
 		const ar = input.aspectRatio;
@@ -353,11 +354,14 @@ export function detectResizeSnap(input: ResizeSnapInput): {
 				const newHeight = Math.max(input.minHeight, width / ar);
 				if (movingTop) top = bottom - newHeight;
 				height = newHeight;
+				if (snappedX && snappedY) {
+					activeGuides = guides.filter(g => g.type === "vertical");
+				}
 			}
 		}
 	}
 
-	return { x: left, y: top, width, height, guides };
+	return { x: left, y: top, width, height, guides: activeGuides };
 }
 
 export interface ClampBoundsInput {

@@ -84,6 +84,48 @@ describe("geometry and snapping", () => {
 		expect(res.guides).toContainEqual({ type: "horizontal", position: 96 });
 	});
 
+	it("preserves aspect ratio when one or both axes snap during corner resize", () => {
+		const xOnly = detectResizeSnap({
+			x: 50,
+			y: 10,
+			width: 147, // right = 197, snaps to 200 -> width 150
+			height: 75,
+			handle: "se",
+			excludeIds: ["resizing"],
+			elements: [makeRect("other", 200, 0, 40, 96)],
+			labelWidth: 320,
+			labelHeight: 200,
+			autoWidth: false,
+			minWidth: 20,
+			minHeight: 16,
+			lockAspectRatio: true,
+			aspectRatio: 2,
+		});
+		expect(xOnly.width).toBe(150);
+		expect(xOnly.height).toBe(75);
+		expect(xOnly.guides).toEqual([{ type: "vertical", position: 200 }]);
+
+		const both = detectResizeSnap({
+			x: 50,
+			y: 10,
+			width: 147, // right = 197 -> snaps to 200 (width 150)
+			height: 83, // bottom = 93 -> snaps to 96 (height 86), dropped to keep AR=2
+			handle: "se",
+			excludeIds: ["resizing"],
+			elements: [makeRect("other", 200, 0, 40, 96)],
+			labelWidth: 320,
+			labelHeight: 96,
+			autoWidth: false,
+			minWidth: 20,
+			minHeight: 16,
+			lockAspectRatio: true,
+			aspectRatio: 2,
+		});
+		expect(both.width).toBe(150);
+		expect(both.height).toBe(75);
+		expect(both.guides).toEqual([{ type: "vertical", position: 200 }]);
+	});
+
 	it("omits dynamic label right/center snap in continuous auto-width mode", () => {
 		const res = detectResizeSnap({
 			x: 0,
