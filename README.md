@@ -4,6 +4,8 @@ A browser-based label designer for Phomemo thermal printers that connects over W
 
 This is a fork of [transcriptionstream/phomymo](https://github.com/transcriptionstream/phomymo), rewritten from scratch in React instead of a handful of large plain JavaScript files.
 
+Phomymo is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Phomemo.
+
 <p>
   <img src=".github/assets/screenshot-desktop.png" alt="Phomymo continuous tape editor" width="600" />
   <img src=".github/assets/screenshot-mobile.png" alt="Phomymo mobile split-view editor" width="200" />

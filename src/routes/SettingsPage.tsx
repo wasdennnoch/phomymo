@@ -799,25 +799,28 @@ export function SettingsPage() {
 					</div>
 				</section>
 
-				<footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pb-2 text-xs text-neutral-600">
-					<a
-						href="https://github.com/wasdennnoch/phomymo"
-						target="_blank"
-						rel="noreferrer"
-						className="inline-flex items-center gap-1.5 underline-offset-2 hover:text-neutral-900 hover:underline">
-						<GitHubIcon className="h-3.5 w-3.5" />
-						GitHub Repository
-					</a>
-					<span aria-hidden="true" className="text-neutral-400">
-						·
-					</span>
-					<button
-						type="button"
-						onClick={() => setLicensesOpen(true)}
-						className="inline-flex cursor-pointer items-center gap-1.5 underline-offset-2 hover:text-neutral-900 hover:underline">
-						<Scale className="h-3.5 w-3.5" aria-hidden="true" />
-						Open-Source Licenses
-					</button>
+				<footer className="space-y-4 text-center text-xs text-neutral-600">
+					<div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+						<a
+							href="https://github.com/wasdennnoch/phomymo"
+							target="_blank"
+							rel="noreferrer"
+							className="inline-flex items-center gap-1.5 underline-offset-2 hover:text-neutral-900 hover:underline">
+							<GitHubIcon className="h-3.5 w-3.5" />
+							GitHub Repository
+						</a>
+						<span aria-hidden="true" className="text-neutral-400">
+							·
+						</span>
+						<button
+							type="button"
+							onClick={() => setLicensesOpen(true)}
+							className="inline-flex cursor-pointer items-center gap-1.5 underline-offset-2 hover:text-neutral-900 hover:underline">
+							<Scale className="h-3.5 w-3.5" aria-hidden="true" />
+							Open-Source Licenses
+						</button>
+					</div>
+					<p className="text-xs text-neutral-500">Phomymo is not affiliated with Phomemo.</p>
 				</footer>
 			</div>
 

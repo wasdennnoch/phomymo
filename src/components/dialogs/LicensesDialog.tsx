@@ -13,7 +13,7 @@ export function LicensesDialog({ open, onOpenChange }: LicensesDialogProps) {
 			open={open}
 			onOpenChange={onOpenChange}
 			title="Open-Source Licenses"
-			description="Phomymo and bundled third-party licenses."
+			description="Phomymo is an independent project not affiliated with Phomemo."
 			className="w-[min(94vw,640px)]">
 			<div className="space-y-4">
 				<section className="space-y-1.5">

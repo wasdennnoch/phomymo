@@ -2,6 +2,7 @@
 	"name": "phomymo",
 	"version": "2.0.0",
 	"private": true,
+	"license": "MIT",
 	"type": "module",
 	"packageManager": "pnpm@12.26.0",
 	"description": "Offline-capable React + Konva PWA label designer for Phomemo thermal printers",
