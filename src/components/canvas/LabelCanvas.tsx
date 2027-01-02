@@ -91,6 +91,7 @@ export function LabelCanvas() {
 	const constrainToBounds = useDesignStore(s => s.constrainToBounds);
 	const labelBackgroundColor = useDesignStore(s => s.labelBackgroundColor);
 	const updateElement = useDesignStore(s => s.updateElement);
+	const updateElements = useDesignStore(s => s.updateElements);
 	const remeasureAutoWidthText = useDesignStore(s => s.remeasureAutoWidthText);
 	const fontsVersion = useFontsLoadedVersion();
 
@@ -525,6 +526,10 @@ export function LabelCanvas() {
 
 	const handleElementTransform = useCallback(
 		(el: LabelElement, e: Konva.KonvaEventObject<Event>) => {
+			if (selectedIds.length > 1) {
+				setAlignmentGuides([]);
+				return;
+			}
 			const node = e.target as unknown as Konva.Group;
 			const tr = transformerRef.current;
 			const activeAnchor = tr?.getActiveAnchor() ?? "";
@@ -659,11 +664,59 @@ export function LabelCanvas() {
 			liveOverridesRef.current = { ...liveOverridesRef.current, [el.id]: nextOverride };
 			setLiveOverrides(liveOverridesRef.current);
 		},
-		[elements, labelWidth, labelHeight, labelSize.autoWidth, constrainToBounds, setAlignmentGuides],
+		[elements, selectedIds.length, labelWidth, labelHeight, labelSize.autoWidth, constrainToBounds, setAlignmentGuides],
 	);
+
+	const handleGroupTransformEnd = useCallback(() => {
+		if (selectedIds.length <= 1) return;
+		setAlignmentGuides([]);
+		liveOverridesRef.current = {};
+		setLiveOverrides({});
+
+		const patches: Partial<Record<string, Partial<LabelElement>>> = {};
+		for (const id of selectedIds) {
+			const el = elements.find(item => item.id === id);
+			const node = nodeMapRef.current.get(id);
+			if (!el || !node) continue;
+
+			const scaleX = node.scaleX();
+			const scaleY = node.scaleY();
+			const minSize = ELEMENT_MIN_SIZES[el.type];
+			const nextW = Math.max(minSize.width, Math.round(el.width * Math.abs(scaleX)));
+			const nextH = Math.max(minSize.height, Math.round(el.height * Math.abs(scaleY)));
+			const nextX = Math.round(node.x() - nextW / 2);
+			const nextY = Math.round(node.y() - nextH / 2);
+			const nextRot = ((Math.round(node.rotation()) % 360) + 360) % 360;
+
+			node.scaleX(1);
+			node.scaleY(1);
+			node.width(nextW);
+			node.height(nextH);
+			node.offsetX(nextW / 2);
+			node.offsetY(nextH / 2);
+			node.x(nextX + nextW / 2);
+			node.y(nextY + nextH / 2);
+
+			const patch: Partial<LabelElement> = {
+				x: nextX,
+				y: nextY,
+				height: nextH,
+				rotation: nextRot,
+			};
+			if (!(el.type === "text" && el.autoWidth && Math.abs(nextW - el.width) <= 1)) {
+				patch.width = nextW;
+			}
+			patches[id] = patch;
+		}
+
+		if (Object.keys(patches).length > 0) {
+			updateElements(patches);
+		}
+	}, [elements, selectedIds, setAlignmentGuides, updateElements]);
 
 	const handleElementTransformEnd = useCallback(
 		(el: LabelElement, e: Konva.KonvaEventObject<Event>) => {
+			if (selectedIds.length > 1) return;
 			const node = e.target as unknown as Konva.Group;
 			const override = liveOverridesRef.current[el.id];
 			setAlignmentGuides([]);
@@ -695,7 +748,7 @@ export function LabelCanvas() {
 
 			updateElement(el.id, patch);
 		},
-		[setAlignmentGuides, updateElement],
+		[selectedIds.length, setAlignmentGuides, updateElement],
 	);
 
 	const printerId = usePrinterStore(s => s.settings.printerId);
@@ -916,6 +969,7 @@ export function LabelCanvas() {
 							anchorSize={isTouchDevice ? 16 : 10}
 							anchorCornerRadius={2}
 							rotateAnchorOffset={26}
+							onTransformEnd={handleGroupTransformEnd}
 						/>
 					</Layer>
 				</Stage>
