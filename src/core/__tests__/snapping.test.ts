@@ -7,6 +7,7 @@ import {
 	detectResizeSnap,
 	getElementBounds,
 	getNextElementX,
+	getSelectionBounds,
 } from "../geometry/snapping";
 
 function makeRect(id: string, x: number, y: number, width: number, height: number): LabelElement {
@@ -207,5 +208,20 @@ describe("geometry and snapping", () => {
 			autoWidth: false,
 		});
 		expect(rotated.y).toBe(-10); // centerY = 38 is inside [0, 96], so corner poke-out is preserved
+	});
+
+	it("computes union bounding box for a multi-element selection", () => {
+		expect(getSelectionBounds([])).toBeNull();
+		const bounds = getSelectionBounds([makeRect("a", 10, 20, 40, 30), makeRect("b", 60, 10, 50, 70)]);
+		expect(bounds).toEqual({
+			left: 10,
+			top: 10,
+			right: 110,
+			bottom: 80,
+			centerX: 60,
+			centerY: 45,
+			width: 100,
+			height: 70,
+		});
 	});
 });

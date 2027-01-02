@@ -2,7 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Konva from "konva";
 import { Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Transformer } from "react-konva";
 import { ELEMENT_MIN_SIZES, LABEL_LIMITS, PX_PER_MM, type LabelElement, type TextElement } from "@/core/schemas/label";
-import { clampElementToBounds, detectMoveSnap, detectResizeSnap, type ResizeHandle } from "@/core/geometry/snapping";
+import {
+	clampElementToBounds,
+	detectMoveSnap,
+	detectResizeSnap,
+	getSelectionBounds,
+	type Bounds,
+	type ResizeHandle,
+} from "@/core/geometry/snapping";
 import { classifyWheelGesture } from "@/core/geometry/wheel";
 import { getPrinterDriver } from "@/core/printers/registry";
 import { renderDitherPreviewCanvas } from "@/core/rendering/rasterizer";
@@ -28,6 +35,12 @@ const ALL_ANCHORS = [
 	"middle-left",
 ];
 const ROTATION_SNAPS = [0, 45, 90, 135, 180, 225, 270, 315];
+
+interface GroupDragState {
+	leadId: string;
+	startBounds: Bounds;
+	startPositions: Map<string, { x: number; y: number; cx: number; cy: number }>;
+}
 
 const ANCHOR_TO_HANDLE: Partial<Record<string, ResizeHandle>> = {
 	"top-left": "nw",
@@ -85,6 +98,7 @@ export function LabelCanvas() {
 	const blockSingleTouchRef = useRef(false);
 	const panRef = useRef<PanState | null>(null);
 	const dragOriginRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+	const groupDragRef = useRef<GroupDragState | null>(null);
 
 	const elements = useDesignStore(s => s.elements);
 	const labelSize = useDesignStore(s => s.labelSize);
@@ -286,6 +300,7 @@ export function LabelCanvas() {
 				}
 			}
 		}
+		groupDragRef.current = null;
 		setAlignmentGuides([]);
 		liveOverridesRef.current = {};
 		setLiveOverrides({});
@@ -464,13 +479,38 @@ export function LabelCanvas() {
 		[spacePressed, selectedIds, toggleSelect, select, editingTextId, setEditingTextId],
 	);
 
-	const handleElementDragStart = useCallback((el: LabelElement, e: Konva.KonvaEventObject<DragEvent>) => {
-		if (blockSingleTouchRef.current || pinchRef.current) {
-			e.target.stopDrag();
-			return;
-		}
-		dragOriginRef.current.set(el.id, { x: e.target.x(), y: e.target.y() });
-	}, []);
+	const handleElementDragStart = useCallback(
+		(el: LabelElement, e: Konva.KonvaEventObject<DragEvent>) => {
+			if (blockSingleTouchRef.current || pinchRef.current) {
+				e.target.stopDrag();
+				return;
+			}
+			dragOriginRef.current.set(el.id, { x: e.target.x(), y: e.target.y() });
+
+			if (selectedIds.length > 1 && selectedIds.includes(el.id) && !groupDragRef.current) {
+				const selectedEls = elements.filter(item => selectedIds.includes(item.id));
+				const startBounds = getSelectionBounds(selectedEls);
+				if (startBounds) {
+					const startPositions = new Map<string, { x: number; y: number; cx: number; cy: number }>();
+					for (const item of selectedEls) {
+						const node = nodeMapRef.current.get(item.id);
+						startPositions.set(item.id, {
+							x: item.x,
+							y: item.y,
+							cx: node ? node.x() : item.x + item.width / 2,
+							cy: node ? node.y() : item.y + item.height / 2,
+						});
+					}
+					groupDragRef.current = {
+						leadId: el.id,
+						startBounds,
+						startPositions,
+					};
+				}
+			}
+		},
+		[elements, selectedIds],
+	);
 
 	const handleElementDragMove = useCallback(
 		(el: LabelElement, e: Konva.KonvaEventObject<DragEvent>) => {
@@ -478,6 +518,59 @@ export function LabelCanvas() {
 				e.target.stopDrag();
 				return;
 			}
+
+			const groupDrag = groupDragRef.current;
+			if (groupDrag && selectedIds.length > 1) {
+				if (el.id !== groupDrag.leadId) return;
+				const leadStart = groupDrag.startPositions.get(el.id);
+				if (!leadStart) return;
+
+				const rawDx = e.target.x() - leadStart.cx;
+				const rawDy = e.target.y() - leadStart.cy;
+				const { startBounds } = groupDrag;
+
+				const snapped = detectMoveSnap({
+					x: startBounds.left + rawDx,
+					y: startBounds.top + rawDy,
+					width: startBounds.width,
+					height: startBounds.height,
+					excludeIds: selectedIds,
+					elements,
+					labelWidth,
+					labelHeight,
+					autoWidth: labelSize.autoWidth,
+				});
+
+				let finalLeft = snapped.x;
+				let finalTop = snapped.y;
+				if (constrainToBounds) {
+					const clamped = clampElementToBounds({
+						x: finalLeft,
+						y: finalTop,
+						width: startBounds.width,
+						height: startBounds.height,
+						labelWidth,
+						labelHeight,
+						autoWidth: labelSize.autoWidth,
+					});
+					finalLeft = clamped.x;
+					finalTop = clamped.y;
+				}
+
+				const dx = finalLeft - startBounds.left;
+				const dy = finalTop - startBounds.top;
+
+				for (const [id, startPos] of groupDrag.startPositions.entries()) {
+					const node = nodeMapRef.current.get(id);
+					if (node) {
+						node.x(startPos.cx + dx);
+						node.y(startPos.cy + dy);
+					}
+				}
+				setAlignmentGuides(snapped.guides);
+				return;
+			}
+
 			const node = e.target;
 			const candX = node.x() - el.width / 2;
 			const candY = node.y() - el.height / 2;
@@ -515,13 +608,37 @@ export function LabelCanvas() {
 			node.y(finalY + el.height / 2);
 			setAlignmentGuides(snapped.guides);
 		},
-		[elements, labelWidth, labelHeight, labelSize.autoWidth, constrainToBounds, setAlignmentGuides],
+		[elements, selectedIds, labelWidth, labelHeight, labelSize.autoWidth, constrainToBounds, setAlignmentGuides],
 	);
 
 	const handleElementDragEnd = useCallback(
 		(el: LabelElement, e: Konva.KonvaEventObject<DragEvent>) => {
 			setAlignmentGuides([]);
 			if (blockSingleTouchRef.current) return;
+
+			const groupDrag = groupDragRef.current;
+			if (groupDrag && selectedIds.length > 1) {
+				if (el.id !== groupDrag.leadId) {
+					dragOriginRef.current.delete(el.id);
+					return;
+				}
+				const leadStart = groupDrag.startPositions.get(el.id);
+				groupDragRef.current = null;
+				dragOriginRef.current.delete(el.id);
+				if (!leadStart) return;
+
+				const dx = Math.round(e.target.x() - leadStart.cx);
+				const dy = Math.round(e.target.y() - leadStart.cy);
+				if (dx === 0 && dy === 0) return;
+
+				const patches: Partial<Record<string, Partial<LabelElement>>> = {};
+				for (const [id, startPos] of groupDrag.startPositions.entries()) {
+					patches[id] = { x: startPos.x + dx, y: startPos.y + dy };
+				}
+				updateElements(patches);
+				return;
+			}
+
 			const node = e.target;
 			const nextX = Math.round(node.x() - el.width / 2);
 			const nextY = Math.round(node.y() - el.height / 2);
@@ -530,7 +647,7 @@ export function LabelCanvas() {
 				updateElement(el.id, { x: nextX, y: nextY });
 			}
 		},
-		[setAlignmentGuides, updateElement],
+		[selectedIds.length, setAlignmentGuides, updateElement, updateElements],
 	);
 
 	const handleElementTransform = useCallback(
@@ -676,8 +793,104 @@ export function LabelCanvas() {
 		[elements, selectedIds.length, labelWidth, labelHeight, labelSize.autoWidth, constrainToBounds, setAlignmentGuides],
 	);
 
+	const handleGroupTransform = useCallback(
+		(e: Konva.KonvaEventObject<Event>) => {
+			if (selectedIds.length <= 1) return;
+			const tr = transformerRef.current;
+			if (!tr) return;
+
+			// Konva fires Transformer's 'transform' inside its per-node loop after updating all nodes.
+			const attached = tr.nodes();
+			if (attached.length === 0 || e.target !== attached[0]) return;
+
+			const activeAnchor = tr.getActiveAnchor() ?? "";
+			if (activeAnchor.startsWith("rotater")) {
+				setAlignmentGuides([]);
+				return;
+			}
+			const handle = ANCHOR_TO_HANDLE[activeAnchor];
+			const isAxisAligned = Math.abs(((tr.rotation() % 360) + 360) % 360) < 0.5;
+			if (!isAxisAligned || !handle) {
+				setAlignmentGuides([]);
+				return;
+			}
+
+			const items: {
+				id: string;
+				node: Konva.Group;
+				x: number;
+				y: number;
+				width: number;
+				height: number;
+				rotation: number;
+			}[] = [];
+			for (const id of selectedIds) {
+				const el = elements.find(item => item.id === id);
+				const node = nodeMapRef.current.get(id);
+				if (!el || !node) continue;
+				const w = el.width * Math.abs(node.scaleX());
+				const h = el.height * Math.abs(node.scaleY());
+				items.push({
+					id,
+					node,
+					x: node.x() - w / 2,
+					y: node.y() - h / 2,
+					width: w,
+					height: h,
+					rotation: node.rotation(),
+				});
+			}
+
+			const rawBounds = getSelectionBounds(items);
+			if (!rawBounds || rawBounds.width <= 0 || rawBounds.height <= 0) {
+				setAlignmentGuides([]);
+				return;
+			}
+
+			const isCorner = (handle.includes("w") || handle.includes("e")) && (handle.includes("n") || handle.includes("s"));
+			const shiftKey = Boolean((e.evt as { shiftKey?: boolean } | undefined)?.shiftKey);
+
+			const snapped = detectResizeSnap({
+				x: rawBounds.left,
+				y: rawBounds.top,
+				width: rawBounds.width,
+				height: rawBounds.height,
+				handle,
+				excludeIds: selectedIds,
+				elements,
+				labelWidth,
+				labelHeight,
+				autoWidth: labelSize.autoWidth,
+				minWidth: 20,
+				minHeight: 16,
+				lockAspectRatio: shiftKey && isCorner,
+				aspectRatio: rawBounds.width / rawBounds.height,
+			});
+
+			const rx = snapped.width / rawBounds.width;
+			const ry = snapped.height / rawBounds.height;
+			const changed =
+				Math.abs(snapped.x - rawBounds.left) > 0.01 ||
+				Math.abs(snapped.y - rawBounds.top) > 0.01 ||
+				Math.abs(rx - 1) > 0.0001 ||
+				Math.abs(ry - 1) > 0.0001;
+
+			if (changed) {
+				for (const item of items) {
+					item.node.scaleX(item.node.scaleX() * rx);
+					item.node.scaleY(item.node.scaleY() * ry);
+					item.node.x(snapped.x + (item.node.x() - rawBounds.left) * rx);
+					item.node.y(snapped.y + (item.node.y() - rawBounds.top) * ry);
+				}
+			}
+			setAlignmentGuides(snapped.guides);
+		},
+		[elements, selectedIds, labelWidth, labelHeight, labelSize.autoWidth, setAlignmentGuides],
+	);
+
 	const handleGroupTransformEnd = useCallback(() => {
 		if (selectedIds.length <= 1) return;
+		groupDragRef.current = null;
 		setAlignmentGuides([]);
 		liveOverridesRef.current = {};
 		setLiveOverrides({});
@@ -978,6 +1191,7 @@ export function LabelCanvas() {
 							anchorSize={isTouchDevice ? 16 : 10}
 							anchorCornerRadius={2}
 							rotateAnchorOffset={26}
+							onTransform={handleGroupTransform}
 							onTransformEnd={handleGroupTransformEnd}
 						/>
 					</Layer>

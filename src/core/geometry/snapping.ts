@@ -58,6 +58,37 @@ export function getElementBounds(el: Pick<LabelElement, "x" | "y" | "width" | "h
 	};
 }
 
+export function getSelectionBounds(
+	items: Pick<LabelElement, "x" | "y" | "width" | "height" | "rotation">[],
+): Bounds | null {
+	if (items.length === 0) return null;
+	let left = Infinity;
+	let top = Infinity;
+	let right = -Infinity;
+	let bottom = -Infinity;
+
+	for (const item of items) {
+		const b = getElementBounds(item);
+		if (b.left < left) left = b.left;
+		if (b.top < top) top = b.top;
+		if (b.right > right) right = b.right;
+		if (b.bottom > bottom) bottom = b.bottom;
+	}
+
+	const width = right - left;
+	const height = bottom - top;
+	return {
+		left,
+		top,
+		right,
+		bottom,
+		centerX: left + width / 2,
+		centerY: top + height / 2,
+		width,
+		height,
+	};
+}
+
 /**
  * Place newly added elements flush with the right edge of the rightmost item (or 0 when empty).
  */
