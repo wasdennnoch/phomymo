@@ -801,6 +801,7 @@ export function LabelCanvas() {
 
 						{/* Label elements */}
 						<Group
+							opacity={ditherPreview ? 0 : 1}
 							clipFunc={
 								labelSize.shape === "round"
 									? ctx => {
@@ -917,7 +918,7 @@ export function LabelCanvas() {
 			{/* Dimension badge (top-left of viewport) */}
 			<div
 				data-testid="label-dimensions-badge"
-				className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-neutral-200/80 bg-white/90 px-2 py-1 text-[11px] font-medium text-neutral-600 tabular-nums shadow-xs backdrop-blur-xs">
+				className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-neutral-200/80 bg-white/90 px-2 py-1 text-xs font-medium text-neutral-600 tabular-nums shadow-xs backdrop-blur-xs">
 				{labelSize.widthMm} × {labelSize.heightMm} mm
 				{labelSize.autoWidth ? " · Auto" : ""}
 				{ditherPreview ? " · 1-bit Preview" : ""}
