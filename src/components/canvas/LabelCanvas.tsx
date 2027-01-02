@@ -192,6 +192,15 @@ export function LabelCanvas() {
 		}
 	}, []);
 
+	// Clear stale editingTextId if the text element is deleted, undone, or replaced.
+	useEffect(() => {
+		if (!editingTextId) return;
+		const exists = elements.some(el => el.id === editingTextId && el.type === "text");
+		if (!exists) {
+			setEditingTextId(null);
+		}
+	}, [editingTextId, elements, setEditingTextId]);
+
 	// Sync Konva Transformer attached nodes with selection
 	useEffect(() => {
 		const tr = transformerRef.current;

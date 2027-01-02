@@ -50,7 +50,10 @@ export function EditorPage() {
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
 			const target = e.target as HTMLElement | null;
-			if (isTextEditableTarget(target) || editingTextId) return;
+			const isEditingText = Boolean(
+				editingTextId && useDesignStore.getState().elements.some(el => el.id === editingTextId && el.type === "text"),
+			);
+			if (isTextEditableTarget(target) || isEditingText) return;
 
 			const mod = e.ctrlKey || e.metaKey;
 

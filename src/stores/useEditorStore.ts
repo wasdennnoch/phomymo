@@ -37,7 +37,11 @@ export const useEditorStore = create<EditorState>(set => ({
 	editingTextId: null,
 	mobileInspectorOpen: false,
 
-	select: ids => set({ selectedIds: ids }),
+	select: ids =>
+		set(state => ({
+			selectedIds: ids,
+			editingTextId: state.editingTextId && ids.includes(state.editingTextId) ? state.editingTextId : null,
+		})),
 	toggleSelect: id =>
 		set(state => ({
 			selectedIds: state.selectedIds.includes(id)
