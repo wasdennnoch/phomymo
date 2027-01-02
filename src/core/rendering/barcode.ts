@@ -195,8 +195,9 @@ export function drawCodeCanvasInBox(
 	codeCanvas: HTMLCanvasElement,
 	boxWidth: number,
 	boxHeight: number,
+	backgroundColor = "#ffffff",
 ): void {
-	ctx.fillStyle = "#ffffff";
+	ctx.fillStyle = backgroundColor;
 	ctx.fillRect(0, 0, boxWidth, boxHeight);
 
 	const cw = codeCanvas.width;

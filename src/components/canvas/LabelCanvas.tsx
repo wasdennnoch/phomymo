@@ -89,6 +89,7 @@ export function LabelCanvas() {
 	const elements = useDesignStore(s => s.elements);
 	const labelSize = useDesignStore(s => s.labelSize);
 	const constrainToBounds = useDesignStore(s => s.constrainToBounds);
+	const labelBackgroundColor = useDesignStore(s => s.labelBackgroundColor);
 	const updateElement = useDesignStore(s => s.updateElement);
 	const remeasureAutoWidthText = useDesignStore(s => s.remeasureAutoWidthText);
 	const fontsVersion = useFontsLoadedVersion();
@@ -703,8 +704,24 @@ export function LabelCanvas() {
 
 	const ditherPreviewCanvas = useMemo(() => {
 		if (!ditherPreview || fontsVersion < 0) return null;
-		return renderDitherPreviewCanvas(elements, labelWidth, labelHeight, labelSize.shape, activeDpi);
-	}, [ditherPreview, elements, labelWidth, labelHeight, labelSize.shape, activeDpi, fontsVersion]);
+		return renderDitherPreviewCanvas(
+			elements,
+			labelWidth,
+			labelHeight,
+			labelSize.shape,
+			activeDpi,
+			labelBackgroundColor,
+		);
+	}, [
+		ditherPreview,
+		elements,
+		labelWidth,
+		labelHeight,
+		labelSize.shape,
+		activeDpi,
+		labelBackgroundColor,
+		fontsVersion,
+	]);
 
 	const editingTextElement = useMemo(
 		() =>
@@ -762,7 +779,7 @@ export function LabelCanvas() {
 								y={labelHeight / 2}
 								radiusX={labelWidth / 2}
 								radiusY={labelHeight / 2}
-								fill="#ffffff"
+								fill={labelBackgroundColor}
 								shadowColor="rgba(0,0,0,0.18)"
 								shadowBlur={14 / zoom}
 								shadowOffsetY={3 / zoom}
@@ -774,7 +791,7 @@ export function LabelCanvas() {
 								y={0}
 								width={labelWidth}
 								height={labelHeight}
-								fill="#ffffff"
+								fill={labelBackgroundColor}
 								cornerRadius={labelSize.continuous ? 2 : 6}
 								shadowColor="rgba(0,0,0,0.18)"
 								shadowBlur={14 / zoom}
@@ -798,6 +815,7 @@ export function LabelCanvas() {
 									override={liveOverrides[el.id]}
 									draggable={!spacePressed && editingTextId !== el.id}
 									hidden={editingTextId === el.id}
+									labelBackgroundColor={labelBackgroundColor}
 									onSelect={e => handleElementSelect(el, e)}
 									onDoubleActivate={() => {
 										if (el.type === "text") {

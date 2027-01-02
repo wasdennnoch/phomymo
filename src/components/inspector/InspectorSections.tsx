@@ -58,12 +58,12 @@ const VERTICAL_ALIGN_OPTIONS = [
 
 const TEXT_COLOR_OPTIONS = [
 	{ value: "black", label: "Black" },
-	{ value: "white", label: "White" },
+	{ value: "white", label: "Label Color" },
 ];
 
 const TEXT_BG_OPTIONS = [
 	{ value: "transparent", label: "Transparent" },
-	{ value: "white", label: "White" },
+	{ value: "white", label: "Label Color" },
 	{ value: "black", label: "Black" },
 ];
 
@@ -76,7 +76,7 @@ const SHAPE_OPTIONS: { value: ShapeType; label: string }[] = [
 
 const FILL_OPTIONS: { value: DitherFill; label: string }[] = [
 	{ value: "black", label: "Black" },
-	{ value: "white", label: "White" },
+	{ value: "white", label: "Label Color" },
 	{ value: "none", label: "None" },
 	{ value: "dither-25", label: "25% Dither" },
 	{ value: "dither-50", label: "50% Dither" },
@@ -86,7 +86,7 @@ const FILL_OPTIONS: { value: DitherFill; label: string }[] = [
 const STROKE_OPTIONS = [
 	{ value: "none", label: "None" },
 	{ value: "black", label: "Black" },
-	{ value: "white", label: "White" },
+	{ value: "white", label: "Label Color" },
 ];
 
 const BARCODE_FORMAT_OPTIONS: { value: BarcodeFormat; label: string }[] = [

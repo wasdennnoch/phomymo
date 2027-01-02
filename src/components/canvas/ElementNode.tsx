@@ -19,6 +19,7 @@ export interface ElementNodeProps {
 	override?: ElementGeometryOverride;
 	draggable: boolean;
 	hidden?: boolean;
+	labelBackgroundColor?: string;
 	onSelect: (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void;
 	onDoubleActivate: () => void;
 	onDragStart: (e: Konva.KonvaEventObject<DragEvent>) => void;
@@ -35,6 +36,7 @@ export function ElementNode({
 	override,
 	draggable,
 	hidden = false,
+	labelBackgroundColor = "#ffffff",
 	onSelect,
 	onDoubleActivate,
 	onDragStart,
@@ -122,18 +124,18 @@ export function ElementNode({
 				sceneFunc={context => {
 					const ctx = context._context;
 					if (effectiveElement.type === "text") {
-						drawTextElement(ctx, effectiveElement);
+						drawTextElement(ctx, effectiveElement, labelBackgroundColor);
 					} else if (effectiveElement.type === "shape") {
-						drawShapeElement(ctx, effectiveElement);
+						drawShapeElement(ctx, effectiveElement, labelBackgroundColor);
 					} else if (effectiveElement.type === "barcode") {
 						if (codeResult?.canvas) {
-							drawCodeCanvasInBox(ctx, codeResult.canvas, width, height);
+							drawCodeCanvasInBox(ctx, codeResult.canvas, width, height, labelBackgroundColor);
 						} else {
 							drawPlaceholder(ctx, width, height, codeResult?.error ?? "Barcode error");
 						}
 					} else if (effectiveElement.type === "qr") {
 						if (codeResult?.canvas) {
-							drawCodeCanvasInBox(ctx, codeResult.canvas, width, height);
+							drawCodeCanvasInBox(ctx, codeResult.canvas, width, height, labelBackgroundColor);
 						} else {
 							drawPlaceholder(ctx, width, height, codeResult?.error ?? "QR error");
 						}

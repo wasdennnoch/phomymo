@@ -14,6 +14,7 @@ describe("useDesignStore", () => {
 			currentDesignName: "Untitled Label",
 			newElementPlacement: "auto",
 			persistCurrentDesign: true,
+			labelBackgroundColor: "#ffffff",
 		});
 		useDesignStore.temporal.getState().clear();
 	});
@@ -285,5 +286,20 @@ describe("useDesignStore", () => {
 		expect(useDesignStore.getState().elements).toEqual([]);
 		expect(useDesignStore.getState().currentDesignName).toBe("Untitled Label");
 		expect(useDesignStore.getState().labelSize.widthMm).toBe(60);
+	});
+
+	it("defaults labelBackgroundColor to white, validates hex values, and persists valid colors", async () => {
+		expect(useDesignStore.getState().labelBackgroundColor).toBe("#ffffff");
+		useDesignStore.getState().setLabelBackgroundColor("#FDBA74");
+		expect(useDesignStore.getState().labelBackgroundColor).toBe("#fdba74");
+
+		useDesignStore.getState().setLabelBackgroundColor("not-a-color");
+		expect(useDesignStore.getState().labelBackgroundColor).toBe("#fdba74");
+
+		const snapshot = localStorage.getItem("phomymo-label-size-v2");
+		useDesignStore.setState({ labelBackgroundColor: "#ffffff" });
+		localStorage.setItem("phomymo-label-size-v2", snapshot!);
+		await useDesignStore.persist.rehydrate();
+		expect(useDesignStore.getState().labelBackgroundColor).toBe("#fdba74");
 	});
 });

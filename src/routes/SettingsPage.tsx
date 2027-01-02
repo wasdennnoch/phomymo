@@ -16,6 +16,16 @@ import { AppSwitch } from "@/components/ui/switch";
 
 const MARGIN_PRESETS_MM = [0, 2, 4, 6, 10] as const;
 
+const LABEL_BG_PRESETS = [
+	{ color: "#ffffff", label: "White" },
+	{ color: "#fff8e7", label: "Cream" },
+	{ color: "#fef08a", label: "Yellow" },
+	{ color: "#fdba74", label: "Orange" },
+	{ color: "#fbcfe8", label: "Pink" },
+	{ color: "#bbf7d0", label: "Mint" },
+	{ color: "#bae6fd", label: "Sky" },
+] as const;
+
 const MEDIA_TRACKING_LABELS: Record<Exclude<MediaTrackingMode, "auto">, string> = {
 	gap: "Gap / Die-Cut",
 	"black-mark": "Black Mark",
@@ -118,6 +128,8 @@ export function SettingsPage() {
 	const setNewElementPlacement = useDesignStore(s => s.setNewElementPlacement);
 	const persistCurrentDesign = useDesignStore(s => s.persistCurrentDesign);
 	const setPersistCurrentDesign = useDesignStore(s => s.setPersistCurrentDesign);
+	const labelBackgroundColor = useDesignStore(s => s.labelBackgroundColor);
+	const setLabelBackgroundColor = useDesignStore(s => s.setLabelBackgroundColor);
 
 	const {
 		activeDriver,
@@ -631,6 +643,42 @@ export function SettingsPage() {
 							onValueChange={val => setNewElementPlacement(val as NewElementPlacement)}
 						/>
 						<p className="text-[11px] text-neutral-500">Controls where newly added elements are placed on the label.</p>
+					</div>
+
+					<div className="space-y-2 border-t border-neutral-100 pt-3">
+						<Label htmlFor="settings-label-bg">Label background color</Label>
+						<div className="flex flex-wrap items-center gap-1.5">
+							{LABEL_BG_PRESETS.map(preset => {
+								const selected = labelBackgroundColor.toLowerCase() === preset.color;
+								return (
+									<button
+										key={preset.color}
+										type="button"
+										aria-label={`Set label background to ${preset.label}`}
+										title={`${preset.label} (${preset.color})`}
+										onClick={() => setLabelBackgroundColor(preset.color)}
+										className={`h-7 w-7 cursor-pointer rounded-md border transition-transform hover:scale-105 ${
+											selected ? "border-neutral-900 ring-2 ring-neutral-900/20" : "border-neutral-300"
+										}`}
+										style={{ backgroundColor: preset.color }}
+									/>
+								);
+							})}
+							<label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-neutral-50 px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100">
+								<input
+									id="settings-label-bg"
+									type="color"
+									aria-label="Custom label background color"
+									value={labelBackgroundColor}
+									onChange={e => setLabelBackgroundColor(e.target.value)}
+									className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+								/>
+								<span className="font-mono uppercase">{labelBackgroundColor}</span>
+							</label>
+						</div>
+						<p className="text-[11px] text-neutral-500">
+							Matches colored thermal label stock on screen. Printed output is always black and white.
+						</p>
 					</div>
 				</section>
 

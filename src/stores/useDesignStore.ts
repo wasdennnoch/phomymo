@@ -69,6 +69,7 @@ export interface DesignState {
 	constrainToBounds: boolean;
 	newElementPlacement: NewElementPlacement;
 	persistCurrentDesign: boolean;
+	labelBackgroundColor: string;
 
 	addText: (overrides?: Partial<Omit<TextElement, "id" | "type">>) => string;
 	addShape: (shapeType?: ShapeType, overrides?: Partial<Omit<ShapeElement, "id" | "type" | "shapeType">>) => string;
@@ -87,6 +88,7 @@ export interface DesignState {
 	setConstrainToBounds: (enabled: boolean) => void;
 	setNewElementPlacement: (placement: NewElementPlacement) => void;
 	setPersistCurrentDesign: (enabled: boolean) => void;
+	setLabelBackgroundColor: (color: string) => void;
 	loadDesign: (name: string, labelSize: LabelSize, elements: LabelElement[]) => void;
 	remeasureAutoWidthText: () => void;
 	clearDesign: () => void;
@@ -276,6 +278,7 @@ export const useDesignStore = create<DesignState>()(
 					constrainToBounds: true,
 					newElementPlacement: "auto",
 					persistCurrentDesign: true,
+					labelBackgroundColor: "#ffffff",
 
 					addText: overrides => {
 						const { elements, labelSize, newElementPlacement } = get();
@@ -562,6 +565,12 @@ export const useDesignStore = create<DesignState>()(
 
 					setPersistCurrentDesign: persistCurrentDesign => set({ persistCurrentDesign }),
 
+					setLabelBackgroundColor: color => {
+						if (/^#[0-9a-f]{6}$/i.test(color)) {
+							set({ labelBackgroundColor: color.toLowerCase() });
+						}
+					},
+
 					loadDesign: (name, labelSize, elements) => {
 						const normalized = normalizeElementFonts(elements);
 						set({
@@ -617,6 +626,7 @@ export const useDesignStore = create<DesignState>()(
 				constrainToBounds: state.constrainToBounds,
 				newElementPlacement: state.newElementPlacement,
 				persistCurrentDesign: state.persistCurrentDesign,
+				labelBackgroundColor: state.labelBackgroundColor,
 			}),
 			merge: (persisted, current) => {
 				const raw = persisted as
@@ -627,10 +637,15 @@ export const useDesignStore = create<DesignState>()(
 							constrainToBounds?: unknown;
 							newElementPlacement?: unknown;
 							persistCurrentDesign?: unknown;
+							labelBackgroundColor?: unknown;
 					  }
 					| undefined;
 				const persistCurrentDesign =
 					typeof raw?.persistCurrentDesign === "boolean" ? raw.persistCurrentDesign : current.persistCurrentDesign;
+				const labelBackgroundColor =
+					typeof raw?.labelBackgroundColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.labelBackgroundColor)
+						? raw.labelBackgroundColor.toLowerCase()
+						: current.labelBackgroundColor;
 				const parsedSize = v.safeParse(LabelSizeSchema, raw?.labelSize);
 				const parsedElements = persistCurrentDesign
 					? v.safeParse(v.array(LabelElementSchema), migrateLegacyElements(raw?.elements))
@@ -654,6 +669,7 @@ export const useDesignStore = create<DesignState>()(
 					constrainToBounds,
 					newElementPlacement,
 					persistCurrentDesign,
+					labelBackgroundColor,
 					labelSize: syncAutoWidth(elements, nextLabelSize),
 				};
 			},

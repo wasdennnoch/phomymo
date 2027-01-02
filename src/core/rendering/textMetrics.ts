@@ -218,14 +218,18 @@ export function getEffectiveTextFontSize(el: TextElement): number {
  * Shared text renderer used by both the interactive Konva canvas and the 203 DPI
  * thermal print rasterizer so preview and printed output match pixel-for-pixel.
  */
-export function drawTextElement(ctx: CanvasRenderingContext2D, el: TextElement): { effectiveFontSize: number } {
+export function drawTextElement(
+	ctx: CanvasRenderingContext2D,
+	el: TextElement,
+	backgroundColor = "#ffffff",
+): { effectiveFontSize: number } {
 	const { width, height } = el;
 	const effectiveFontSize = el.autoScale ? calculateAutoScaleFontSize(ctx, el, width, height) : el.fontSize;
 
 	ctx.save();
 
 	if (el.background === "white" || el.background === "black") {
-		ctx.fillStyle = el.background === "black" ? "#000000" : "#ffffff";
+		ctx.fillStyle = el.background === "black" ? "#000000" : backgroundColor;
 		ctx.fillRect(0, 0, width, height);
 	}
 
@@ -236,7 +240,7 @@ export function drawTextElement(ctx: CanvasRenderingContext2D, el: TextElement):
 	}
 
 	ctx.font = buildFontString(el, effectiveFontSize);
-	ctx.fillStyle = el.color === "white" ? "#ffffff" : "#000000";
+	ctx.fillStyle = el.color === "white" ? backgroundColor : "#000000";
 	ctx.textBaseline = "alphabetic";
 
 	const padX = TEXT_HORIZONTAL_PADDING / 2;
